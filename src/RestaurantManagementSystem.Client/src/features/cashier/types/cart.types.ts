@@ -1,0 +1,26 @@
+
+export interface CartItemOption {
+    productOptionId: string
+    name: string
+    type: number
+    additionalPrice: number
+}
+
+export interface CartItemAvailableOption {
+    id: string
+    name: string
+    type: number
+    additionalPrice: number
+}
+
+export interface CartItem {
+    id: string
+    productId: string
+    name: string
+    basePrice: number
+    price: number
+    sendToKitchen: boolean
+    quantity: number
+    options: CartItemOption[]
+    availableOptions: CartItemAvailableOption[]
+}

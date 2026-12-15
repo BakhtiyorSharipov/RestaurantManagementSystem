@@ -1,0 +1,233 @@
+
+@import "tailwindcss";
+
+/* =========================================================
+   Tailwind Theme Configuration
+   ========================================================= */
+
+@theme {
+  /* Restaurant Branding */
+  --color-brand-yellow: var(--restaurant-accent-color, #FACC15);
+  --color-brand-red: #DC2626;
+  --color-brand-primary: var(--restaurant-primary-color, #171717);
+
+  /* Primary */
+  --color-primary: var(--restaurant-primary-color, #171717);
+  --color-primary-foreground: #FFFFFF;
+
+  /* Accent */
+  --color-accent: var(--restaurant-accent-color, #FACC15);
+  --color-accent-foreground: #171717;
+
+  /* Background */
+  --color-background: #FFFFFF;
+  --color-foreground: #171717;
+
+  /* Surfaces */
+  --color-card: #FFFFFF;
+  --color-surface: #FFFFFF;
+  --color-surface-light: #EEEEEE;
+
+  /* Borders and Muted Elements */
+  --color-border: #E5E5E5;
+  --color-muted: #F5F5F5;
+  --color-muted-foreground: #737373;
+
+  /* Text */
+  --color-text-primary: #171717;
+  --color-text-secondary: #737373;
+
+  /* Typography */
+  --font-sans: Inter, system-ui, sans-serif;
+}
+
+/* =========================================================
+   Default Restaurant Colors
+   ========================================================= */
+
+:root {
+  color-scheme: light;
+
+  --restaurant-primary-color: #171717;
+  --restaurant-accent-color: #FACC15;
+}
+
+/* =========================================================
+   Dark Theme
+   ========================================================= */
+
+:root.dark {
+  color-scheme: dark;
+
+  --color-background: #111111;
+  --color-foreground: #FFFFFF;
+
+  --color-primary-foreground: #FFFFFF;
+
+  /* Surfaces */
+  --color-card: #1C1C1C;
+  --color-surface: #1C1C1C;
+  --color-surface-light: #262626;
+
+  /* Borders */
+  --color-border: #333333;
+  --color-muted: #262626;
+  --color-muted-foreground: #A3A3A3;
+
+  /* Text */
+  --color-text-primary: #FFFFFF;
+  --color-text-secondary: #A3A3A3;
+}
+
+/* =========================================================
+   Light Theme
+   ========================================================= */
+
+:root.light {
+  color-scheme: light;
+
+  --color-background: #F5F5F5;
+  --color-foreground: #171717;
+
+  --color-primary-foreground: #FFFFFF;
+
+  /* Surfaces */
+  --color-card: #FFFFFF;
+  --color-surface: #FFFFFF;
+  --color-surface-light: #EEEEEE;
+
+  /* Borders */
+  --color-border: #E5E5E5;
+  --color-muted: #F5F5F5;
+  --color-muted-foreground: #737373;
+
+  /* Text */
+  --color-text-primary: #171717;
+  --color-text-secondary: #737373;
+}
+
+/* =========================================================
+   Base Styles
+   ========================================================= */
+
+@layer base {
+  * {
+    box-sizing: border-box;
+  }
+
+  html {
+    font-family: Inter, system-ui, sans-serif;
+    min-width: 320px;
+  }
+
+  body {
+    margin: 0;
+    min-width: 320px;
+    min-height: 100vh;
+
+    font-family: Inter, system-ui, sans-serif;
+
+    background-color: var(--color-background);
+    color: var(--color-foreground);
+
+    transition:
+            background-color 200ms ease,
+            color 200ms ease;
+  }
+
+  button,
+  input,
+  textarea,
+  select {
+    font: inherit;
+  }
+
+  button {
+    cursor: pointer;
+  }
+
+  button:disabled {
+    cursor: not-allowed;
+  }
+
+  img {
+    max-width: 100%;
+    display: block;
+  }
+}
+
+/* =========================================================
+   Weather Animations
+   ========================================================= */
+
+.weather-animation {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.weather-sunny svg {
+  animation: weather-sun-spin 20s linear infinite;
+}
+
+.weather-cloudy svg {
+  animation: weather-cloud-move 4s ease-in-out infinite;
+}
+
+.weather-rain {
+  animation: weather-rain-move 1.2s ease-in-out infinite;
+}
+
+.weather-snow {
+  animation: weather-snow-float 3s ease-in-out infinite;
+}
+
+@keyframes weather-sun-spin {
+  from {
+    transform: rotate(0deg);
+  }
+
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes weather-cloud-move {
+  0%, 100% {
+    transform: translateX(0);
+  }
+
+  50% {
+    transform: translateX(4px);
+  }
+}
+
+@keyframes weather-rain-move {
+  0%, 100% {
+    transform: translateY(0);
+  }
+
+  50% {
+    transform: translateY(4px);
+  }
+}
+
+@keyframes weather-snow-float {
+  0%, 100% {
+    transform: translateY(0) rotate(0deg);
+  }
+
+  50% {
+    transform: translateY(-4px) rotate(8deg);
+  }
+}
+
+/* Accessibility */
+
+@media (prefers-reduced-motion: reduce) {
+  .weather-animation,
+  .weather-animation svg {
+    animation: none !important;
+  }
+}

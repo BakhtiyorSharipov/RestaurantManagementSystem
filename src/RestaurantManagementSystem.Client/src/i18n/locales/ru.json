@@ -1,0 +1,697 @@
+{
+  "app": {
+    "name": "SHEFBURGER",
+    "description": "Система управления рестораном"
+  },
+  "navigation": {
+    "dashboard": "Панель управления",
+    "orders": "Заказы",
+    "products": "Товары",
+    "categories": "Категории",
+    "employees": "Сотрудники",
+    "expenses": "Расходы",
+    "reports": "Отчёты",
+    "settings": "Настройки",
+    "logout": "Выйти",
+    "cashier": "Касса",
+    "kitchen": "Кухня"
+  },
+  "common": {
+    "save": "Сохранить",
+    "cancel": "Отмена",
+    "delete": "Удалить",
+    "edit": "Редактировать",
+    "search": "Поиск",
+    "loading": "Загрузка...",
+    "language": "Язык",
+    "refresh": "Обновить",
+    "next": "Далее",
+    "previous": "Назад",
+    "yes": "Да",
+    "no": "Нет",
+    "unknown": "Неизвестно"
+  },
+  "auth": {
+    "welcome": "Добро пожаловать!",
+    "loginDescription": "Войдите в систему, чтобы продолжить.",
+    "username": "Имя пользователя",
+    "password": "Пароль",
+    "usernamePlaceholder": "Введите имя пользователя",
+    "passwordPlaceholder": "Введите пароль",
+    "usernameRequired": "Введите имя пользователя.",
+    "usernameMaxLength": "Имя пользователя не должно превышать 100 символов.",
+    "passwordRequired": "Введите пароль.",
+    "invalidCredentials": "Неверное имя пользователя или пароль.",
+    "login": "Войти"
+  },
+  "cashier": {
+    "title": "Касса",
+    "description": "Выберите товары, чтобы создать новый заказ.",
+    "searchProducts": "Поиск товаров...",
+    "allProducts": "Все товары",
+    "noProducts": "Товары не найдены.",
+    "loadingProducts": "Загрузка товаров...",
+    "retry": "Повторить",
+    "loadError": "Не удалось загрузить категории и товары.",
+
+    "orderCreated": "Заказ успешно создан!",
+    "orderNumber": "Номер заказа",
+    "status": "Статус",
+    "total": "Итого",
+
+    "paymentMethod": "Способ оплаты",
+    "paymentMethodSelected": "Способ оплаты выбран",
+    "method": "Способ",
+    "paymentStatus": "Статус оплаты",
+    "amount": "Сумма",
+    "cash": "Наличные",
+    "qrPayment": "Оплата по QR",
+    "selectingPayment": "Выбор способа оплаты...",
+    "confirmPayment": "Подтвердить оплату",
+    "confirmingPayment": "Подтверждение оплаты...",
+    "paymentConfirmed": "Оплата успешно подтверждена!",
+    "orderStatus": "Статус заказа",
+    "paymentSucceeded": "Оплачено",
+    "paymentPending": "Ожидает оплаты",
+    "paymentFailed": "Не удалось",
+
+    "orderType": "Тип заказа",
+    "dineIn": "В ресторане",
+    "takeaway": "С собой",
+    "delivery": "Доставка",
+
+    "customerDetails": "Данные клиента",
+    "customerName": "Имя клиента",
+    "customerPhone": "Номер телефона",
+    "deliveryAddress": "Адрес доставки",
+    "deliveryInstructions": "Инструкции для доставки (необязательно)",
+
+    "customerNameRequired": "Для доставки необходимо указать имя клиента.",
+    "customerPhoneRequired": "Для доставки необходимо указать номер телефона клиента.",
+    "deliveryAddressRequired": "Необходимо указать адрес доставки.",
+
+    "selectPaymentError": "Не удалось выбрать способ оплаты.",
+    "confirmPaymentError": "Не удалось подтвердить оплату.",
+    "createOrderError": "Не удалось создать заказ. Попробуйте ещё раз.",
+    "unexpectedError": "Произошла непредвиденная ошибка.",
+    "unknown": "Неизвестно",
+    "currentOrder": "Текущий заказ",
+    "itemsCount": "{{count}} шт.",
+    "emptyCart": "Корзина пуста",
+    "emptyCartDescription": "Выберите товары, чтобы добавить их в заказ.",
+    "removeItem": "Удалить {{name}}",
+    "decreaseQuantity": "Уменьшить количество",
+    "increaseQuantity": "Увеличить количество",
+    "clearOrder": "Очистить заказ",
+    "creatingOrder": "Создание заказа...",
+    "continueToPayment": "Перейти к оплате",
+    "enableSound": "Включить звук",
+    "disableSound": "Выключить звук",
+    "enableDesktopNotifications": "Включить уведомления",
+    "desktopNotificationsEnabled": "Уведомления включены",
+    "desktopNotificationsBlocked": "Уведомления заблокированы",
+    "desktopNotificationsUnsupported": "Уведомления не поддерживаются",
+    "readyNotificationTitle": "Заказ готов!",
+    "readyNotificationBody": "Заказ №{{orderNumber}} готов.",
+    "customizeProduct": "Настроить продукт",
+    "saveCustomization": "Сохранить изменения",
+    "removeOption": "Убрать",
+    "extraOption": "Добавить",
+    "free": "Бесплатно",
+    "itemPrice": "Цена продукта",
+    "loadProductOptionsError": "Не удалось загрузить опции продукта.",
+    "customize": "Настроить"
+  },
+  "orders": {
+    "title": "Заказы",
+    "description": "Управление заказами ресторана и отслеживание их статусов.",
+    "loadError": "Не удалось загрузить заказы. Попробуйте ещё раз.",
+    "searchPlaceholder": "Поиск заказов...",
+    "allStatuses": "Все статусы",
+    "order": "Заказ",
+    "type": "Тип",
+    "customer": "Клиент",
+    "status": "Статус",
+    "total": "Итого",
+    "created": "Дата создания",
+    "loading": "Загрузка заказов...",
+    "empty": "Заказы не найдены.",
+    "walkIn": "Без имени",
+    "totalOrders": "Всего заказов",
+    "page": "Страница {{current}} из {{total}}",
+    "statuses": {
+      "pendingPayment": "Ожидает оплаты",
+      "paid": "Оплачен",
+      "preparing": "Готовится",
+      "ready": "Готов",
+      "completed": "Завершён",
+      "cancelled": "Отменён"
+    },
+    "types": {
+      "dineIn": "В ресторане",
+      "takeaway": "С собой",
+      "delivery": "Доставка"
+    }
+  },
+  "orderDetails": {
+    "missingOrderId": "Не указан номер заказа.",
+    "loadError": "Не удалось загрузить информацию о заказе.",
+    "actionError": "Не удалось выполнить действие. Попробуйте ещё раз.",
+    "preparationStarted": "Приготовление заказа началось.",
+    "markedReady": "Заказ отмечен как готовый.",
+    "completed": "Заказ успешно завершён.",
+    "cancelled": "Заказ отменён.",
+    "cancelConfirmation": "Вы уверены, что хотите отменить этот заказ?",
+    "loading": "Загрузка информации о заказе...",
+    "backToOrders": "Назад к заказам",
+    "notFound": "Заказ не найден.",
+    "orderNumber": "Заказ №{{number}}",
+    "createdAt": "Создан: {{date}}",
+    "actions": "Действия",
+    "startPreparing": "Начать приготовление",
+    "markReady": "Отметить как готовый",
+    "completeOrder": "Завершить заказ",
+    "cancellationReason": "Причина отмены (необязательно)",
+    "cancellationPlaceholder": "Введите причину отмены...",
+    "cancelOrder": "Отменить заказ",
+    "processing": "Выполняется...",
+    "orderInformation": "Информация о заказе",
+    "orderType": "Тип заказа",
+    "status": "Статус",
+    "customer": "Клиент",
+    "phone": "Телефон",
+    "address": "Адрес",
+    "instructions": "Инструкции",
+    "paymentInformation": "Информация об оплате",
+    "method": "Способ оплаты",
+    "amount": "Сумма",
+    "transactionReference": "Номер транзакции",
+    "confirmedAt": "Время подтверждения",
+    "noPayment": "Информация об оплате недоступна.",
+    "orderItems": "Товары заказа",
+    "product": "Товар",
+    "unitPrice": "Цена за единицу",
+    "quantity": "Количество",
+    "kitchen": "Кухня",
+    "total": "Итого",
+    "grandTotal": "Общая сумма"
+  },
+  "kitchen": {
+    "title": "Кухня",
+    "description": "Управление активными заказами",
+    "loading": "Загрузка заказов...",
+    "loadError": "Не удалось загрузить заказы.",
+    "empty": "Нет активных заказов",
+    "emptyDescription": "Когда новый заказ будет оплачен, он появится здесь.",
+    "actionError": "Не удалось обновить статус заказа.",
+    "preparationStarted": "Приготовление заказа начато.",
+    "markedReady": "Заказ готов к выдаче.",
+    "startPreparing": "Начать приготовление",
+    "markReady": "Отметить как готовый",
+    "enableSound": "Включить звук",
+    "disableSound": "Выключить звук"
+  },
+  "hall": {
+    "title": "Статус заказов",
+    "subtitle": "Отслеживайте статус заказов в реальном времени",
+    "orderNumber": "Номер заказа",
+    "loading": "Загрузка заказов...",
+    "enableSound": "Включить звук",
+    "disableSound": "Выключить звук",
+    "emptyColumn": "Здесь пока нет заказов",
+    "columns": {
+      "preparing": "Готовятся",
+      "preparingDescription": "Заказы на кухне",
+      "ready": "Готовы",
+      "readyDescription": "Заказы готовы к выдаче"
+    },
+    "errors": {
+      "loadFailed": "Не удалось загрузить заказы."
+    }
+  },
+  "dashboard": {
+    "title": "Панель управления",
+    "subtitle": "Обзор работы ресторана",
+    "overview": "Общая информация",
+    "loading": "Загрузка данных...",
+    "periods": {
+      "daily": "Сегодня",
+      "weekly": "Эта неделя",
+      "monthly": "Этот месяц"
+    },
+    "cards": {
+      "revenue": "Выручка",
+      "cogs": "Себестоимость",
+      "expenses": "Расходы",
+      "netProfit": "Чистая прибыль",
+      "completedOrders": "Завершённые заказы",
+      "cancelledOrders": "Отменённые заказы",
+      "averageOrderValue": "Средний чек",
+      "completionRate": "Процент выполнения"
+    },
+    "noData": "Нет данных",
+    "orderTypes": {
+      "dineIn": "В ресторане",
+      "takeaway": "С собой",
+      "delivery": "Доставка",
+      "unknown": "Другое"
+    },
+    "charts": {
+      "salesTrend": "Динамика продаж",
+      "salesTrendDescription": "Выручка и количество заказов",
+      "orders": "заказов",
+      "ordersPerPeriod": "Количество заказов за период",
+      "revenueByCategory": "Выручка по категориям",
+      "expensesByCategory": "Расходы по категориям",
+      "ordersByType": "Заказы по типам",
+      "orderTypes": "Типы заказов",
+      "totalOrders": "Всего заказов",
+      "totalRevenue": "Общая выручка"
+    },
+    "errors": {
+      "loadFailed": "Не удалось загрузить данные панели"
+    }
+  },
+  "products": {
+    "title": "Продукты",
+    "subtitle": "Управление меню и ценами продуктов ресторана",
+    "loading": "Загрузка продуктов...",
+    "actions": {
+      "refresh": "Обновить",
+      "add": "Добавить продукт",
+      "create": "Создать",
+      "edit": "Редактировать",
+      "save": "Сохранить изменения",
+      "cancel": "Отмена",
+      "deactivate": "Деактивировать",
+      "reactivate": "Активировать"
+    },
+    "stats": {
+      "matchingProducts": "Продукты по выбранным фильтрам",
+      "availableCategories": "Доступные категории"
+    },
+    "filters": {
+      "search": "Поиск продуктов...",
+      "allCategories": "Все категории",
+      "active": "Активные продукты",
+      "inactive": "Неактивные продукты",
+      "allStatuses": "Все статусы",
+      "kitchenAll": "Кухня: все",
+      "kitchenYes": "Отправляются на кухню",
+      "kitchenNo": "Не отправляются на кухню"
+    },
+    "table": {
+      "title": "Список продуктов",
+      "found": "Найдено: {{count}} продуктов",
+      "emptyTitle": "Продукты не найдены",
+      "emptyDescription": "Попробуйте изменить фильтры или добавьте новый продукт.",
+      "product": "Продукт",
+      "category": "Категория",
+      "price": "Цена продажи",
+      "kitchen": "Кухня",
+      "status": "Статус",
+      "actions": "Действия",
+      "empty": "Товары не найдены"
+    },
+    "status": {
+      "yes": "Да",
+      "no": "Нет",
+      "active": "Активный",
+      "inactive": "Неактивный"
+    },
+    "pagination": {
+      "page": "Страница {{page}} из {{totalPages}}",
+      "total": "Всего продуктов: {{count}}",
+      "previous": "Назад",
+      "next": "Далее"
+    },
+    "modal": {
+      "createTitle": "Добавить новый продукт",
+      "editTitle": "Редактировать продукт",
+      "createDescription": "Введите информацию о новом продукте.",
+      "editDescription": "Измените информацию о продукте."
+    },
+    "form": {
+      "name": "Название продукта",
+      "namePlaceholder": "Например: Классический бургер",
+      "category": "Категория",
+      "categoryPlaceholder": "Выберите категорию",
+      "price": "Цена продажи (TJS)",
+      "unitCost": "Себестоимость (TJS)",
+      "sendToKitchen": "Отправлять продукт на кухню",
+      "sendToKitchenDescription": "Включите для блюд, которые должны отображаться на кухонном экране после оплаты. Напитки можно исключить.",
+      "image": "Изображение товара",
+      "selectImage": "Выбрать изображение",
+      "replaceImage": "Заменить изображение",
+      "removeImage": "Удалить изображение",
+      "imageHint": "JPEG, PNG или WebP. Максимальный размер: 5 МБ"
+    },
+    "confirm": {
+      "deactivate": "Вы уверены, что хотите деактивировать продукт «{{name}}»?",
+      "reactivate": "Вы уверены, что хотите активировать продукт «{{name}}»?"
+    },
+    "options": {
+      "title": "Опции продукта",
+      "description": "Настройте доступные варианты изменения продукта.",
+      "add": "Добавить опцию",
+      "empty": "Опции не добавлены.",
+      "name": "Название опции",
+      "namePlaceholder": "Например, Дополнительный сыр",
+      "type": "Тип опции",
+      "remove": "Убрать",
+      "extra": "Добавить",
+      "additionalPrice": "Дополнительная цена",
+      "removeOption": "Удалить опцию"
+    },
+    "validation": {
+      "nameRequired": "Название продукта обязательно.",
+      "categoryRequired": "Выберите категорию.",
+      "priceRequired": "Цена продажи должна быть больше нуля.",
+      "unitCostRequired": "Себестоимость должна быть равна нулю или больше.",
+      "imageType": "Разрешены только изображения JPEG, PNG и WebP.",
+      "imageSize": "Размер изображения не должен превышать 5 МБ.",
+      "optionNameRequired": "Укажите название каждой опции.",
+      "optionPriceInvalid": "Цена опции должна быть не меньше нуля.",
+      "removeOptionPrice": "Для опций типа «Убрать» дополнительная цена не допускается.",
+      "duplicateOption": "Опции с одинаковым названием и типом не допускаются."
+    },
+    "errors": {
+      "load": "Не удалось загрузить продукты.",
+      "create": "Не удалось создать продукт.",
+      "update": "Не удалось обновить продукт.",
+      "status": "Не удалось изменить статус продукта.",
+      "categories": "Не удалось загрузить категории."
+    }
+  },
+  "categories": {
+    "title": "Категории",
+    "subtitle": "Управление категориями продуктов",
+    "loading": "Загрузка...",
+    "actions": {
+      "refresh": "Обновить",
+      "add": "Добавить категорию",
+      "create": "Создать",
+      "edit": "Редактировать",
+      "save": "Сохранить",
+      "cancel": "Отмена",
+      "deactivate": "Деактивировать",
+      "reactivate": "Активировать"
+    },
+    "stats": {
+      "total": "Всего категорий",
+      "active": "Активные",
+      "inactive": "Неактивные"
+    },
+    "filters": {
+      "search": "Поиск категории...",
+      "active": "Активные",
+      "inactive": "Неактивные",
+      "allStatuses": "Все статусы"
+    },
+    "table": {
+      "title": "Список категорий",
+      "found": "Найдено: {{count}} категорий",
+      "emptyTitle": "Категории не найдены",
+      "emptyDescription": "Категорий пока нет или они не соответствуют выбранным фильтрам.",
+      "name": "Название",
+      "createdAt": "Дата создания",
+      "status": "Статус",
+      "actions": "Действия"
+    },
+    "status": {
+      "active": "Активна",
+      "inactive": "Неактивна"
+    },
+    "pagination": {
+      "page": "Страница {{page}} из {{totalPages}}",
+      "total": "Всего {{count}} категорий",
+      "previous": "Назад",
+      "next": "Далее"
+    },
+    "modal": {
+      "createTitle": "Новая категория",
+      "editTitle": "Редактирование категории",
+      "createDescription": "Введите информацию о новой категории.",
+      "editDescription": "Измените название категории."
+    },
+    "form": {
+      "name": "Название категории",
+      "namePlaceholder": "Например: Бургеры"
+    },
+    "confirm": {
+      "deactivate": "Вы уверены, что хотите деактивировать категорию «{{name}}»?",
+      "reactivate": "Вы уверены, что хотите активировать категорию «{{name}}»?"
+    },
+    "validation": {
+      "nameRequired": "Название категории обязательно."
+    },
+    "errors": {
+      "load": "Не удалось загрузить категории.",
+      "create": "Не удалось создать категорию.",
+      "update": "Не удалось обновить категорию.",
+      "status": "Не удалось изменить статус категории."
+    }
+  },
+  "employees": {
+    "title": "Сотрудники",
+    "description": "Управление сотрудниками и их ролями",
+    "addEmployee": "Добавить сотрудника",
+    "createEmployee": "Создать сотрудника",
+    "editEmployee": "Редактировать сотрудника",
+    "totalEmployees": "Всего сотрудников",
+    "currentPage": "Текущая страница",
+    "searchPlaceholder": "Поиск по имени или логину...",
+    "empty": "Сотрудники не найдены",
+    "fields": {
+      "fullName": "Полное имя",
+      "username": "Имя пользователя",
+      "password": "Пароль",
+      "role": "Роль"
+    },
+    "roles": {
+      "SystemAdmin": "Системный администратор",
+      "Admin": "Администратор",
+      "Cashier": "Кассир",
+      "Cook": "Повар"
+    },
+    "status": {
+      "active": "Активен",
+      "inactive": "Неактивен"
+    },
+    "filters": {
+      "allRoles": "Все роли",
+      "active": "Активные",
+      "inactive": "Неактивные",
+      "allStatuses": "Все статусы"
+    },
+    "table": {
+      "employee": "Сотрудник",
+      "username": "Имя пользователя",
+      "role": "Роль",
+      "status": "Статус",
+      "actions": "Действия"
+    },
+    "actions": {
+      "deactivate": "Деактивировать",
+      "reactivate": "Активировать",
+      "resetPassword": "Сбросить пароль"
+    },
+    "resetPassword": {
+      "title": "Сброс пароля",
+      "newPassword": "Новый пароль",
+      "submit": "Изменить пароль"
+    },
+    "pagination": {
+      "showing": "Показано: {{count}} из {{total}}",
+      "page": "Страница {{page}} из {{totalPages}}"
+    },
+    "confirmStatusChange": "Вы уверены, что хотите {{action}} сотрудника {{name}}?",
+    "errors": {
+      "load": "Не удалось загрузить сотрудников",
+      "save": "Не удалось сохранить сотрудника",
+      "statusChange": "Не удалось изменить статус сотрудника",
+      "resetPassword": "Не удалось изменить пароль",
+      "requiredFields": "Пожалуйста, заполните все обязательные поля",
+      "passwordRequired": "Пароль обязателен",
+      "passwordLength": "Пароль должен содержать не менее 8 символов",
+      "passwordReset": "Не удалось сбросить пароль"
+    }
+  },
+  "expenses": {
+    "title": "Расходы",
+    "subtitle": "Управление расходами ресторана и их категориями.",
+    "addExpense": "Добавить расход",
+    "addCategory": "Добавить категорию",
+    "editCategory": "Редактировать категорию",
+    "tabs": {
+      "expenses": "Расходы",
+      "categories": "Категории расходов"
+    },
+    "currentPageTotal": "Сумма расходов на текущей странице",
+    "currentPageTotalHint": "Сумма расходов, отображаемых на этой странице.",
+    "totalRecords": "Всего расходов",
+    "recordsHint": "Записи, соответствующие выбранным фильтрам.",
+    "searchPlaceholder": "Поиск по описанию или категории...",
+    "category": "Категория",
+    "allCategories": "Все категории",
+    "startDate": "Дата начала",
+    "endDate": "Дата окончания",
+    "minAmount": "Минимальная сумма",
+    "maxAmount": "Максимальная сумма",
+    "listTitle": "История расходов",
+    "description": "Описание",
+    "amount": "Сумма",
+    "createdAt": "Дата создания",
+    "emptyTitle": "Расходы не найдены",
+    "emptyDescription": "Добавьте расход или измените фильтры.",
+    "categorySearchPlaceholder": "Поиск категорий...",
+    "categoriesTitle": "Категории расходов",
+    "categoriesFound": "категорий найдено",
+    "noCategoriesTitle": "Категории не найдены",
+    "noCategoriesDescription": "Создайте категорию расходов, чтобы начать.",
+    "selectCategory": "Выберите категорию",
+    "noActiveCategories": "Сначала создайте или активируйте категорию.",
+    "descriptionPlaceholder": "Дополнительная информация о расходе...",
+    "categoryNamePlaceholder": "Введите название категории",
+    "errors": {
+      "loadExpenses": "Не удалось загрузить расходы.",
+      "loadCategories": "Не удалось загрузить категории расходов.",
+      "invalidDateRange": "Дата начала не может быть позже даты окончания.",
+      "invalidAmountRange": "Минимальная сумма не может превышать максимальную.",
+      "invalidExpense": "Выберите категорию и введите сумму больше нуля.",
+      "createExpense": "Не удалось создать расход.",
+      "categoryNameRequired": "Название категории обязательно.",
+      "saveCategory": "Не удалось сохранить категорию расходов.",
+      "updateCategoryStatus": "Не удалось изменить статус категории."
+    },
+    "messages": {
+      "expenseCreated": "Расход успешно создан.",
+      "categoryUpdated": "Категория успешно обновлена.",
+      "categoryCreated": "Категория успешно создана.",
+      "categoryDeactivated": "Категория деактивирована.",
+      "categoryReactivated": "Категория активирована."
+    }
+  },
+  "settings": {
+    "title": "Настройки",
+    "subtitle": "Управляйте настройками своей учётной записи.",
+    "changePassword": "Изменить пароль",
+    "changePasswordDescription": "Установите новый пароль для защиты своей учётной записи.",
+    "currentPassword": "Текущий пароль",
+    "currentPasswordPlaceholder": "Введите текущий пароль",
+    "newPassword": "Новый пароль",
+    "newPasswordPlaceholder": "Введите новый пароль",
+    "confirmNewPassword": "Подтвердите новый пароль",
+    "confirmNewPasswordPlaceholder": "Повторно введите новый пароль",
+    "showPassword": "Показать пароль",
+    "hidePassword": "Скрыть пароль",
+    "updatePassword": "Изменить пароль",
+    "changingPassword": "Изменение пароля...",
+    "passwordChangedSuccessfully": "Пароль успешно изменён.",
+    "passwordChangeFailed": "Не удалось изменить пароль.",
+    "validation": {
+      "allFieldsRequired": "Заполните все поля.",
+      "passwordMustBeDifferent": "Новый пароль должен отличаться от текущего.",
+      "passwordsDoNotMatch": "Новые пароли не совпадают.",
+      "restaurantNameRequired": "Название ресторана обязательно.",
+      "invalidColor": "Введите корректные HEX-цвета (например, #FACC15).",
+      "weatherLocationRequired": "Укажите местоположение для включения погоды."
+    },
+  "restaurantSettings": "Настройки ресторана",
+  "savedSuccessfully": "Настройки ресторана успешно сохранены.",
+  "saving": "Сохранение...",
+  "saveSettings": "Сохранить настройки",
+  "errors": {
+    "loadFailed": "Не удалось загрузить настройки ресторана.",
+    "saveFailed": "Не удалось сохранить настройки ресторана."
+  },
+  "restaurantInformation": {
+    "title": "Информация о ресторане",
+    "description": "Настройте название и контактную информацию ресторана.",
+    "logo": "Логотип ресторана",
+    "logoAlt": "Предпросмотр логотипа ресторана",
+    "logoHint": "JPEG, PNG или WebP. Максимальный размер: 5 МБ.",
+    "uploadLogo": "Загрузить логотип",
+    "name": "Название ресторана",
+    "namePlaceholder": "Введите название ресторана",
+    "phone": "Номер телефона",
+    "phonePlaceholder": "Введите номер телефона",
+    "address": "Адрес",
+    "addressPlaceholder": "Введите адрес ресторана"
+  },
+  "appearance": {
+    "title": "Внешний вид",
+    "description": "Настройте цветовую схему приложения ресторана.",
+    "primaryColor": "Основной цвет",
+    "primaryColorDescription": "Основные кнопки и элементы интерфейса.",
+    "accentColor": "Акцентный цвет",
+    "accentColorDescription": "Выделения и второстепенные элементы.",
+    "backgroundColor": "Цвет фона",
+    "backgroundColorDescription": "Основной фон приложения.",
+    "reset": "Сбросить",
+    "preview": "Предпросмотр",
+    "primaryPreview": "Основной",
+    "accentPreview": "Акцент"
+  },
+  "widgets": {
+    "title": "Виджеты панели",
+    "description": "Настройте виджеты, отображаемые на мониторах.",
+    "clock": "Часы",
+    "clockDescription": "Показывать текущее время.",
+    "weather": "Погода",
+    "weatherDescription": "Показывать текущие погодные условия.",
+    "weatherLocation": "Местоположение",
+    "weatherLocationPlaceholder": "Например, Душанбе, Таджикистан",
+    "weatherLocationHint": "Укажите город для получения информации о погоде.",
+    "weatherEffectsTitle": "Погодная анимация",
+    "weatherEffectsDescription": "Дождь, снег, облака и другие погодные эффекты будут отображаться в соответствии с текущими погодными условиями."
+  }
+},
+  "reports": {
+    "title": "Отчёты",
+    "subtitle": "Анализ продаж, расходов и финансовых результатов.",
+    "loading": "Загрузка отчётов...",
+    "cards": {
+      "revenue": "Выручка",
+      "cogs": "Себестоимость товаров",
+      "expenses": "Расходы",
+      "netProfit": "Чистая прибыль"
+    },
+    "dateRange": {
+      "title": "Период отчёта",
+      "from": "Дата начала",
+      "to": "Дата окончания",
+      "apply": "Применить"
+    },
+    "errors": {
+      "loadFailed": "Не удалось загрузить отчёты.",
+      "invalidDateRange": "Дата начала не может быть позже даты окончания."
+    },
+    "noData": "Нет данных",
+    "sales": {
+      "title": "Статистика продаж",
+      "completedOrders": "Завершённые заказы",
+      "cancelledOrders": "Отменённые заказы",
+      "averageOrderValue": "Средний чек"
+    },
+    "topProducts": {
+      "title": "Самые продаваемые товары",
+      "product": "Товар",
+      "quantity": "Продано",
+      "revenue": "Выручка"
+    },
+    "expenses": {
+      "title": "Расходы по категориям",
+      "count": "расходов",
+      "total": "Общие расходы"
+    },
+    "profitLoss": {
+      "title": "Прибыли и убытки",
+      "revenue": "Выручка",
+      "cogs": "Себестоимость товаров",
+      "grossProfit": "Валовая прибыль",
+      "expenses": "Расходы",
+      "netProfit": "Чистая прибыль"
+    }
+  }
+}

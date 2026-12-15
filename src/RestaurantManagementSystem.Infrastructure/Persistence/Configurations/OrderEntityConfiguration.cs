@@ -1,0 +1,77 @@
+
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using RestaurantManagementSystem.Domain.Entities;
+
+namespace RestaurantManagementSystem.Infrastructure.Persistence.Configurations;
+
+public class OrderEntityConfiguration : IEntityTypeConfiguration<OrderEntity>
+{
+    public void Configure(EntityTypeBuilder<OrderEntity> builder)
+    {
+        builder.ToTable("orders");
+
+        builder.HasKey(x => x.Id);
+
+        builder.Property(x => x.BusinessDate)
+            .IsRequired();
+
+        builder.Property(x => x.DailyOrderNumber)
+            .IsRequired();
+
+        builder.Property(x => x.OrderType)
+            .IsRequired();
+
+        builder.Property(x => x.Status)
+            .IsRequired();
+
+        builder.Property(x => x.TotalAmount)
+            .HasPrecision(18, 2)
+            .IsRequired();
+
+        builder.Property(x => x.CustomerName)
+            .HasMaxLength(150);
+
+        builder.Property(x => x.CustomerPhone)
+            .HasMaxLength(30);
+
+        builder.Property(x => x.DeliveryAddress)
+            .HasMaxLength(500);
+
+        builder.Property(x => x.DeliveryInstructions)
+            .HasMaxLength(500);
+
+        builder.Property(x => x.CancellationReason)
+            .HasMaxLength(500);
+
+        builder.Property(x => x.CreatedAtUtc)
+            .IsRequired();
+
+        builder.HasIndex(x => new { x.BusinessDate, x.DailyOrderNumber })
+            .IsUnique();
+
+        builder.HasIndex(x => x.CreatedAtUtc);
+        builder.HasIndex(x => x.Status);
+
+        builder.HasOne<EmployeeEntity>()
+            .WithMany()
+            .HasForeignKey(x => x.CreatedBy)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne<EmployeeEntity>()
+            .WithMany()
+            .HasForeignKey(x => x.CancelledBy)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.ToTable(table =>
+        {
+            table.HasCheckConstraint(
+                "ck_orders_daily_order_number",
+                "\"DailyOrderNumber\" > 0");
+
+            table.HasCheckConstraint(
+                "ck_orders_total_amount",
+                "\"TotalAmount\" >= 0");
+        });
+    }
+}

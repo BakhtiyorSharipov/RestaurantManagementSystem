@@ -1,0 +1,691 @@
+{
+  "app": {
+    "name": "SHEFBURGER",
+    "description": "Restaurant Management System"
+  },
+  "navigation": {
+    "dashboard": "Dashboard",
+    "orders": "Orders",
+    "products": "Products",
+    "categories": "Categories",
+    "employees": "Employees",
+    "expenses": "Expenses",
+    "reports": "Reports",
+    "settings": "Settings",
+    "logout": "Logout",
+    "cashier": "Cashier",
+    "kitchen": "Kitchen"
+  },
+  "common": {
+    "save": "Save",
+    "cancel": "Cancel",
+    "delete": "Delete",
+    "edit": "Edit",
+    "search": "Search",
+    "loading": "Loading...",
+    "language": "Language",
+    "refresh": "Refresh",
+    "next": "Next",
+    "previous": "Previous",
+    "yes": "Yes",
+    "no": "No",
+    "unknown": "Unknown"
+  },
+  "auth": {
+    "welcome": "Welcome!",
+    "loginDescription": "Sign in to continue.",
+    "username": "Username",
+    "password": "Password",
+    "usernamePlaceholder": "Enter your username",
+    "passwordPlaceholder": "Enter your password",
+    "usernameRequired": "Username is required.",
+    "usernameMaxLength": "Username cannot exceed 100 characters.",
+    "passwordRequired": "Password is required.",
+    "invalidCredentials": "Invalid username or password.",
+    "login": "Sign in"
+  },
+  "cashier": {
+    "title": "Cashier POS",
+    "description": "Select products to create a new order.",
+    "searchProducts": "Search products...",
+    "allProducts": "All products",
+    "noProducts": "No products found.",
+    "loadingProducts": "Loading products...",
+    "retry": "Retry",
+    "loadError": "Failed to load categories and products.",
+    "orderCreated": "Order created successfully!",
+    "orderNumber": "Order number",
+    "status": "Status",
+    "total": "Total",
+    "paymentMethod": "Payment method",
+    "paymentMethodSelected": "Payment method selected",
+    "method": "Method",
+    "paymentStatus": "Payment status",
+    "amount": "Amount",
+    "cash": "Cash",
+    "qrPayment": "QR Payment",
+    "selectingPayment": "Selecting payment method...",
+    "confirmPayment": "Confirm Payment",
+    "confirmingPayment": "Confirming payment...",
+    "paymentConfirmed": "Payment confirmed successfully!",
+    "orderStatus": "Order status",
+    "paymentSucceeded": "Succeeded",
+    "paymentPending": "Pending",
+    "paymentFailed": "Failed",
+    "orderType": "Order type",
+    "dineIn": "Dine in",
+    "takeaway": "Takeaway",
+    "delivery": "Delivery",
+    "customerDetails": "Customer details",
+    "customerName": "Customer name",
+    "customerPhone": "Phone number",
+    "deliveryAddress": "Delivery address",
+    "deliveryInstructions": "Delivery instructions (optional)",
+    "customerNameRequired": "Customer name is required for delivery.",
+    "customerPhoneRequired": "Customer phone is required for delivery.",
+    "deliveryAddressRequired": "Delivery address is required.",
+    "selectPaymentError": "Failed to select payment method.",
+    "confirmPaymentError": "Failed to confirm payment.",
+    "createOrderError": "Failed to create order. Please try again.",
+    "unexpectedError": "An unexpected error occurred.",
+    "unknown": "Unknown",
+    "currentOrder": "Current Order",
+    "itemsCount": "{{count}} items",
+    "emptyCart": "Your cart is empty",
+    "emptyCartDescription": "Select products to add them to your order.",
+    "removeItem": "Remove {{name}}",
+    "decreaseQuantity": "Decrease quantity",
+    "increaseQuantity": "Increase quantity",
+    "clearOrder": "Clear order",
+    "creatingOrder": "Creating order...",
+    "continueToPayment": "Continue to payment",
+    "enableSound": "Enable sound",
+    "disableSound": "Disable sound",
+    "enableDesktopNotifications": "Enable notifications",
+    "desktopNotificationsEnabled": "Notifications enabled",
+    "desktopNotificationsBlocked": "Notifications blocked",
+    "desktopNotificationsUnsupported": "Notifications unsupported",
+    "readyNotificationTitle": "Order is ready!",
+    "readyNotificationBody": "Order #{{orderNumber}} is ready.",
+    "customizeProduct": "Customize product",
+    "saveCustomization": "Save customization",
+    "removeOption": "Remove",
+    "extraOption": "Extra",
+    "free": "Free",
+    "itemPrice": "Item price",
+    "loadProductOptionsError": "Could not load product options.",
+    "customize": "Customize"
+  },
+  "orders": {
+    "title": "Orders",
+    "description": "Manage and track restaurant orders.",
+    "loadError": "Failed to load orders. Please try again.",
+    "searchPlaceholder": "Search orders...",
+    "allStatuses": "All statuses",
+    "order": "Order",
+    "type": "Type",
+    "customer": "Customer",
+    "status": "Status",
+    "total": "Total",
+    "created": "Created",
+    "loading": "Loading orders...",
+    "empty": "No orders found.",
+    "walkIn": "Walk-in",
+    "totalOrders": "Total orders",
+    "page": "Page {{current}} of {{total}}",
+    "statuses": {
+      "pendingPayment": "Pending Payment",
+      "paid": "Paid",
+      "preparing": "Preparing",
+      "ready": "Ready",
+      "completed": "Completed",
+      "cancelled": "Cancelled"
+    },
+    "types": {
+      "dineIn": "Dine in",
+      "takeaway": "Takeaway",
+      "delivery": "Delivery"
+    }
+  },
+  "orderDetails": {
+    "missingOrderId": "Order ID is missing.",
+    "loadError": "Failed to load order details.",
+    "actionError": "The action failed. Please try again.",
+    "preparationStarted": "Order preparation started successfully.",
+    "markedReady": "Order marked as ready successfully.",
+    "completed": "Order completed successfully.",
+    "cancelled": "Order cancelled successfully.",
+    "cancelConfirmation": "Are you sure you want to cancel this order?",
+    "loading": "Loading order details...",
+    "backToOrders": "Back to Orders",
+    "notFound": "Order not found.",
+    "orderNumber": "Order #{{number}}",
+    "createdAt": "Created: {{date}}",
+    "actions": "Order Actions",
+    "startPreparing": "Start Preparing",
+    "markReady": "Mark Ready",
+    "completeOrder": "Complete Order",
+    "cancellationReason": "Cancellation Reason (optional)",
+    "cancellationPlaceholder": "Enter cancellation reason...",
+    "cancelOrder": "Cancel Order",
+    "processing": "Processing...",
+    "orderInformation": "Order Information",
+    "orderType": "Order Type",
+    "status": "Status",
+    "customer": "Customer",
+    "phone": "Phone",
+    "address": "Address",
+    "instructions": "Instructions",
+    "paymentInformation": "Payment Information",
+    "method": "Payment Method",
+    "amount": "Amount",
+    "transactionReference": "Transaction Reference",
+    "confirmedAt": "Confirmed At",
+    "noPayment": "No payment information available.",
+    "orderItems": "Order Items",
+    "product": "Product",
+    "unitPrice": "Unit Price",
+    "quantity": "Quantity",
+    "kitchen": "Kitchen",
+    "total": "Total",
+    "grandTotal": "Grand Total"
+  },
+  "kitchen": {
+    "title": "Kitchen",
+    "description": "Manage active kitchen orders",
+    "loading": "Loading orders...",
+    "loadError": "Failed to load orders.",
+    "empty": "No active orders",
+    "emptyDescription": "When a new order is paid, it will appear here.",
+    "actionError": "Failed to update order status.",
+    "preparationStarted": "Order preparation started.",
+    "markedReady": "Order is ready for collection.",
+    "startPreparing": "Start Preparing",
+    "markReady": "Mark as Ready",
+    "enableSound": "Enable sound",
+    "disableSound": "Disable sound"
+  },
+  "hall": {
+    "title": "Order Status",
+    "subtitle": "Track order statuses in real time",
+    "orderNumber": "Order Number",
+    "loading": "Loading orders...",
+    "enableSound": "Enable sound",
+    "disableSound": "Disable sound",
+    "emptyColumn": "No orders here yet",
+    "columns": {
+      "preparing": "Preparing",
+      "preparingDescription": "Orders in the kitchen",
+      "ready": "Ready",
+      "readyDescription": "Orders ready for collection"
+    },
+    "errors": {
+      "loadFailed": "Failed to load orders."
+    }
+  },
+  "dashboard": {
+    "title": "Dashboard",
+    "subtitle": "Restaurant performance overview",
+    "overview": "Overview",
+    "loading": "Loading dashboard...",
+    "periods": {
+      "daily": "Today",
+      "weekly": "This week",
+      "monthly": "This month"
+    },
+    "cards": {
+      "revenue": "Revenue",
+      "cogs": "Cost of Goods Sold",
+      "expenses": "Expenses",
+      "netProfit": "Net Profit",
+      "completedOrders": "Completed Orders",
+      "cancelledOrders": "Cancelled Orders",
+      "averageOrderValue": "Average Order Value",
+      "completionRate": "Completion Rate"
+    },
+    "noData": "No data available",
+    "orderTypes": {
+      "dineIn": "Dine-in",
+      "takeaway": "Takeaway",
+      "delivery": "Delivery",
+      "unknown": "Other"
+    },
+    "charts": {
+      "salesTrend": "Sales Trend",
+      "salesTrendDescription": "Revenue and order count",
+      "orders": "orders",
+      "ordersPerPeriod": "Orders per period",
+      "revenueByCategory": "Revenue by Category",
+      "expensesByCategory": "Expenses by Category",
+      "ordersByType": "Orders by Type",
+      "orderTypes": "Order types",
+      "totalOrders": "Total orders",
+      "totalRevenue": "Total revenue"
+    },
+    "errors": {
+      "loadFailed": "Failed to load dashboard data"
+    }
+  },
+  "products": {
+    "title": "Products",
+    "subtitle": "Manage restaurant menu and product prices",
+    "loading": "Loading products...",
+    "actions": {
+      "refresh": "Refresh",
+      "add": "Add product",
+      "create": "Create product",
+      "edit": "Edit",
+      "save": "Save changes",
+      "cancel": "Cancel",
+      "deactivate": "Deactivate",
+      "reactivate": "Activate"
+    },
+    "stats": {
+      "matchingProducts": "Products matching filters",
+      "availableCategories": "Available categories"
+    },
+    "filters": {
+      "search": "Search products...",
+      "allCategories": "All categories",
+      "active": "Active products",
+      "inactive": "Inactive products",
+      "allStatuses": "All statuses",
+      "kitchenAll": "Kitchen: all",
+      "kitchenYes": "Sent to kitchen",
+      "kitchenNo": "Not sent to kitchen"
+    },
+    "table": {
+      "title": "Product list",
+      "found": "Found: {{count}} products",
+      "emptyTitle": "No products found",
+      "emptyDescription": "Try changing your filters or add a new product to your menu.",
+      "product": "Product",
+      "category": "Category",
+      "price": "Selling price",
+      "kitchen": "Kitchen",
+      "status": "Status",
+      "actions": "Actions",
+      "empty": "No products found"
+    },
+    "status": {
+      "yes": "Yes",
+      "no": "No",
+      "active": "Active",
+      "inactive": "Inactive"
+    },
+    "pagination": {
+      "page": "Page {{page}} of {{totalPages}}",
+      "total": "{{count}} total products",
+      "previous": "Previous",
+      "next": "Next"
+    },
+    "modal": {
+      "createTitle": "Add new product",
+      "editTitle": "Edit product",
+      "createDescription": "Enter the details of the new product.",
+      "editDescription": "Update the product information."
+    },
+    "form": {
+      "name": "Product name",
+      "namePlaceholder": "e.g. Classic Burger",
+      "category": "Category",
+      "categoryPlaceholder": "Select a category",
+      "price": "Selling price (TJS)",
+      "unitCost": "Unit cost (TJS)",
+      "sendToKitchen": "Send product to kitchen",
+      "sendToKitchenDescription": "Enable this for food items that should appear on the kitchen display after payment. Drinks can be excluded.",
+      "image": "Product image",
+      "selectImage": "Select an image",
+      "replaceImage": "Replace image",
+      "removeImage": "Remove image",
+      "imageHint": "JPEG, PNG or WebP. Maximum size: 5 MB"
+    },
+    "confirm": {
+      "deactivate": "Are you sure you want to deactivate \"{{name}}\"?",
+      "reactivate": "Are you sure you want to activate \"{{name}}\"?"
+    },
+    "options": {
+      "title": "Product options",
+      "description": "Configure customizations available for this product.",
+      "add": "Add option",
+      "empty": "No options configured.",
+      "name": "Option name",
+      "namePlaceholder": "e.g. Extra cheese",
+      "type": "Option type",
+      "remove": "Remove",
+      "extra": "Extra",
+      "additionalPrice": "Additional price",
+      "removeOption": "Remove option"
+    },
+    "validation": {
+      "nameRequired": "Product name is required.",
+      "categoryRequired": "Please select a category.",
+      "priceRequired": "Selling price must be greater than zero.",
+      "unitCostRequired": "Unit cost must be zero or greater.",
+      "imageType": "Only JPEG, PNG and WebP images are allowed.",
+      "imageSize": "Image size cannot exceed 5 MB.",
+      "optionNameRequired": "Enter a name for every option.",
+      "optionPriceInvalid": "Option price must be zero or greater.",
+      "removeOptionPrice": "Remove options cannot have an additional price.",
+      "duplicateOption": "Duplicate options with the same name and type are not allowed."
+    },
+    "errors": {
+      "load": "Failed to load products.",
+      "create": "Failed to create product.",
+      "update": "Failed to update product.",
+      "status": "Failed to change product status.",
+      "categories": "Failed to load categories."
+    }
+  },
+  "categories": {
+    "title": "Categories",
+    "subtitle": "Manage product categories",
+    "loading": "Loading...",
+    "actions": {
+      "refresh": "Refresh",
+      "add": "Add category",
+      "create": "Create",
+      "edit": "Edit",
+      "save": "Save changes",
+      "cancel": "Cancel",
+      "deactivate": "Deactivate",
+      "reactivate": "Activate"
+    },
+    "stats": {
+      "total": "Total categories",
+      "active": "Active",
+      "inactive": "Inactive"
+    },
+    "filters": {
+      "search": "Search categories...",
+      "active": "Active",
+      "inactive": "Inactive",
+      "allStatuses": "All statuses"
+    },
+    "table": {
+      "title": "Categories list",
+      "found": "Found: {{count}} categories",
+      "emptyTitle": "No categories found",
+      "emptyDescription": "There are no categories yet or none match your filters.",
+      "name": "Name",
+      "createdAt": "Created at",
+      "status": "Status",
+      "actions": "Actions"
+    },
+    "status": {
+      "active": "Active",
+      "inactive": "Inactive"
+    },
+    "pagination": {
+      "page": "Page {{page}} of {{totalPages}}",
+      "total": "{{count}} total categories",
+      "previous": "Previous",
+      "next": "Next"
+    },
+    "modal": {
+      "createTitle": "New category",
+      "editTitle": "Edit category",
+      "createDescription": "Enter the details for the new category.",
+      "editDescription": "Update the category name."
+    },
+    "form": {
+      "name": "Category name",
+      "namePlaceholder": "For example: Burgers"
+    },
+    "confirm": {
+      "deactivate": "Are you sure you want to deactivate the category \"{{name}}\"?",
+      "reactivate": "Are you sure you want to activate the category \"{{name}}\"?"
+    },
+    "validation": {
+      "nameRequired": "Category name is required."
+    },
+    "errors": {
+      "load": "Failed to load categories.",
+      "create": "Failed to create category.",
+      "update": "Failed to update category.",
+      "status": "Failed to change category status."
+    }
+  },
+  "employees": {
+    "title": "Employees",
+    "description": "Manage employees and their roles",
+    "addEmployee": "Add employee",
+    "createEmployee": "Create employee",
+    "editEmployee": "Edit employee",
+    "totalEmployees": "Total employees",
+    "currentPage": "Current page",
+    "searchPlaceholder": "Search by name or username...",
+    "empty": "No employees found",
+    "fields": {
+      "fullName": "Full name",
+      "username": "Username",
+      "password": "Password",
+      "role": "Role"
+    },
+    "roles": {
+      "SystemAdmin": "System Administrator",
+      "Admin": "Administrator",
+      "Cashier": "Cashier",
+      "Cook": "Cook"
+    },
+    "status": {
+      "active": "Active",
+      "inactive": "Inactive"
+    },
+    "filters": {
+      "allRoles": "All roles",
+      "active": "Active",
+      "inactive": "Inactive",
+      "allStatuses": "All statuses"
+    },
+    "table": {
+      "employee": "Employee",
+      "username": "Username",
+      "role": "Role",
+      "status": "Status",
+      "actions": "Actions"
+    },
+    "actions": {
+      "deactivate": "Deactivate",
+      "reactivate": "Reactivate",
+      "resetPassword": "Reset password"
+    },
+    "resetPassword": {
+      "title": "Reset password",
+      "newPassword": "New password",
+      "submit": "Change password"
+    },
+    "pagination": {
+      "showing": "Showing: {{count}} of {{total}}",
+      "page": "Page {{page}} of {{totalPages}}"
+    },
+    "confirmStatusChange": "Are you sure you want to {{action}} employee {{name}}?",
+    "errors": {
+      "load": "Failed to load employees",
+      "save": "Failed to save employee",
+      "statusChange": "Failed to change employee status",
+      "resetPassword": "Failed to change password",
+      "requiredFields": "Please fill in all required fields",
+      "passwordRequired": "Password is required",
+      "passwordLength": "Password must be at least 8 characters long",
+      "passwordReset": "Failed to reset password"
+    }
+  },
+  "expenses": {
+    "title": "Expenses",
+    "subtitle": "Manage restaurant expenses and their categories.",
+    "addExpense": "Add expense",
+    "addCategory": "Add category",
+    "editCategory": "Edit category",
+    "tabs": {
+      "expenses": "Expenses",
+      "categories": "Expense categories"
+    },
+    "currentPageTotal": "Current page total",
+    "currentPageTotalHint": "Sum of expenses displayed on this page.",
+    "totalRecords": "Matching expenses",
+    "recordsHint": "Records matching the selected filters.",
+    "searchPlaceholder": "Search description or category...",
+    "category": "Category",
+    "allCategories": "All categories",
+    "startDate": "Start date",
+    "endDate": "End date",
+    "minAmount": "Minimum amount",
+    "maxAmount": "Maximum amount",
+    "listTitle": "Expense history",
+    "description": "Description",
+    "amount": "Amount",
+    "createdAt": "Created at",
+    "emptyTitle": "No expenses found",
+    "emptyDescription": "Create an expense or change your filters.",
+    "categorySearchPlaceholder": "Search categories...",
+    "categoriesTitle": "Expense categories",
+    "categoriesFound": "categories found",
+    "noCategoriesTitle": "No categories found",
+    "noCategoriesDescription": "Create an expense category to get started.",
+    "selectCategory": "Select a category",
+    "noActiveCategories": "Create or activate a category first.",
+    "descriptionPlaceholder": "Optional expense details...",
+    "categoryNamePlaceholder": "Enter category name",
+    "errors": {
+      "loadExpenses": "Failed to load expenses.",
+      "loadCategories": "Failed to load expense categories.",
+      "invalidDateRange": "Start date cannot be after end date.",
+      "invalidAmountRange": "Minimum amount cannot exceed maximum amount.",
+      "invalidExpense": "Select a category and enter an amount greater than zero.",
+      "createExpense": "Failed to create expense.",
+      "categoryNameRequired": "Category name is required.",
+      "saveCategory": "Failed to save expense category.",
+      "updateCategoryStatus": "Failed to update category status."
+    },
+    "messages": {
+      "expenseCreated": "Expense created successfully.",
+      "categoryUpdated": "Category updated successfully.",
+      "categoryCreated": "Category created successfully.",
+      "categoryDeactivated": "Category deactivated.",
+      "categoryReactivated": "Category reactivated."
+    }
+  },
+  "settings": {
+    "title": "Settings",
+    "subtitle": "Manage your account settings.",
+    "changePassword": "Change Password",
+    "changePasswordDescription": "Set a new password to keep your account secure.",
+    "currentPassword": "Current Password",
+    "currentPasswordPlaceholder": "Enter your current password",
+    "newPassword": "New Password",
+    "newPasswordPlaceholder": "Enter your new password",
+    "confirmNewPassword": "Confirm New Password",
+    "confirmNewPasswordPlaceholder": "Re-enter your new password",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password",
+    "updatePassword": "Update Password",
+    "changingPassword": "Changing password...",
+    "passwordChangedSuccessfully": "Your password has been changed successfully.",
+    "passwordChangeFailed": "Failed to change your password.",
+    "validation": {
+      "allFieldsRequired": "Please fill in all fields.",
+      "passwordMustBeDifferent": "Your new password must be different from your current password.",
+      "passwordsDoNotMatch": "The new passwords do not match.",
+      "restaurantNameRequired": "Restaurant name is required.",
+      "invalidColor": "Please enter valid HEX colors (for example, #FACC15).",
+      "weatherLocationRequired": "Weather location is required when weather is enabled."
+    },
+    "restaurantSettings": "Restaurant Settings",
+    "savedSuccessfully": "Restaurant settings saved successfully.",
+    "saving": "Saving...",
+    "saveSettings": "Save Settings",
+    "errors": {
+      "loadFailed": "Failed to load restaurant settings.",
+      "saveFailed": "Failed to save restaurant settings."
+    },
+    "restaurantInformation": {
+      "title": "Restaurant Information",
+      "description": "Configure your restaurant's identity and contact information.",
+      "logo": "Restaurant Logo",
+      "logoAlt": "Restaurant logo preview",
+      "logoHint": "JPEG, PNG or WebP. Maximum size: 5 MB.",
+      "uploadLogo": "Upload Logo",
+      "name": "Restaurant Name",
+      "namePlaceholder": "Enter restaurant name",
+      "phone": "Phone Number",
+      "phonePlaceholder": "Enter phone number",
+      "address": "Address",
+      "addressPlaceholder": "Enter restaurant address"
+    },
+    "appearance": {
+      "title": "Appearance",
+      "description": "Customize your restaurant application's colors.",
+      "primaryColor": "Primary Color",
+      "primaryColorDescription": "Main buttons and UI elements.",
+      "accentColor": "Accent Color",
+      "accentColorDescription": "Highlights and secondary elements.",
+      "backgroundColor": "Background Color",
+      "backgroundColorDescription": "Main application background.",
+      "reset": "Reset",
+      "preview": "Preview",
+      "primaryPreview": "Primary",
+      "accentPreview": "Accent"
+    },
+    "widgets": {
+      "title": "Dashboard Widgets",
+      "description": "Configure the widgets displayed on your monitors.",
+      "clock": "Clock",
+      "clockDescription": "Display the current time.",
+      "weather": "Weather",
+      "weatherDescription": "Display current weather conditions.",
+      "weatherLocation": "Weather Location",
+      "weatherLocationPlaceholder": "e.g. Dushanbe, Tajikistan",
+      "weatherLocationHint": "Enter the city used to retrieve weather information.",
+      "weatherEffectsTitle": "Weather Animations",
+      "weatherEffectsDescription": "Rain, snow, clouds and other weather effects will be displayed according to current conditions."
+    }
+  },
+  "reports": {
+    "title": "Reports",
+    "subtitle": "Review sales, expenses, and business performance.",
+    "loading": "Loading reports...",
+    "cards": {
+      "revenue": "Revenue",
+      "cogs": "Cost of Goods Sold",
+      "expenses": "Expenses",
+      "netProfit": "Net Profit"
+    },
+    "dateRange": {
+      "title": "Report Period",
+      "from": "From Date",
+      "to": "To Date",
+      "apply": "Apply"
+    },
+    "errors": {
+      "loadFailed": "Failed to load reports.",
+      "invalidDateRange": "The start date cannot be later than the end date."
+    },
+    "noData": "No data available",
+    "sales": {
+      "title": "Sales Statistics",
+      "completedOrders": "Completed Orders",
+      "cancelledOrders": "Cancelled Orders",
+      "averageOrderValue": "Average Order Value"
+    },
+    "topProducts": {
+      "title": "Top Selling Products",
+      "product": "Product",
+      "quantity": "Quantity Sold",
+      "revenue": "Revenue"
+    },
+    "expenses": {
+      "title": "Expenses by Category",
+      "count": "expenses",
+      "total": "Total Expenses"
+    },
+    "profitLoss": {
+      "title": "Profit & Loss",
+      "revenue": "Revenue",
+      "cogs": "Cost of Goods Sold",
+      "grossProfit": "Gross Profit",
+      "expenses": "Expenses",
+      "netProfit": "Net Profit"
+    }
+  }
+}

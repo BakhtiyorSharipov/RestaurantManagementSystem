@@ -1,0 +1,5 @@
+using RestaurantManagementSystem.Application.Enums;
+
+namespace RestaurantManagementSystem.Application.Requests.Dashboard;
+
+public record GetDashboardBreakdownRequest(DashboardPeriod Period);

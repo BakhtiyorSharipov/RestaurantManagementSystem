@@ -1,0 +1,3 @@
+namespace RestaurantManagementSystem.Application.Requests.Employees;
+
+public record ResetEmployeePasswordRequest(string NewPassword);

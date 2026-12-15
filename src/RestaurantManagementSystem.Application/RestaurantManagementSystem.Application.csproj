@@ -7,7 +7,15 @@
     </PropertyGroup>
 
     <ItemGroup>
-      <ProjectReference Include="..\RestaurantManagementSystem.Infrastructure\RestaurantManagementSystem.Infrastructure.csproj" />
+      <ProjectReference Include="..\RestaurantManagementSystem.Domain\RestaurantManagementSystem.Domain.csproj" />
+    </ItemGroup>
+
+    <ItemGroup>
+      <PackageReference Include="FluentValidation" Version="12.2.0" />
+      <PackageReference Include="FluentValidation.DependencyInjectionExtensions" Version="12.2.0" />
+      <PackageReference Include="MediatR" Version="15.0.0" />
+      <PackageReference Include="Microsoft.AspNetCore.Http" Version="2.3.15" />
+      <PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.0.16" />
     </ItemGroup>
 
 </Project>

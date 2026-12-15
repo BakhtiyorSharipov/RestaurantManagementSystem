@@ -1,0 +1,21 @@
+using RestaurantManagementSystem.Domain.Enums;
+
+namespace RestaurantManagementSystem.Application.Responses.Orders;
+
+public record KitchenOrderResponse(
+    Guid OrderId,
+    int DailyOrderNumber,
+    OrderType OrderType,
+    OrderStatus Status,
+    List<KitchenOrderItemResponse> Items,
+    DateTimeOffset CreatedAtUtc,
+    DateTimeOffset? PaidAtUtc);
+
+public record KitchenOrderItemResponse(
+    string ProductName,
+    int Quantity,
+    List<KitchenOrderItemOptionResponse> Options);
+
+public record KitchenOrderItemOptionResponse(
+    string OptionName,
+    ProductOptionType Type);

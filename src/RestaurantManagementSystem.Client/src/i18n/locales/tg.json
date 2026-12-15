@@ -1,0 +1,692 @@
+{
+  "app": {
+    "name": "SHEFBURGER",
+    "description": "Системаи идоракунии тарабхона"
+  },
+  "navigation": {
+    "dashboard": "Панели идоракунӣ",
+    "orders": "Фармоишҳо",
+    "products": "Маҳсулот",
+    "categories": "Категорияҳо",
+    "employees": "Кормандон",
+    "expenses": "Хароҷот",
+    "reports": "Ҳисоботҳо",
+    "settings": "Танзимот",
+    "logout": "Баромадан",
+    "cashier": "Касса",
+    "kitchen": "Ошхона"
+  },
+  "common": {
+    "save": "Сабт кардан",
+    "cancel": "Бекор кардан",
+    "delete": "Нест кардан",
+    "edit": "Таҳрир кардан",
+    "search": "Ҷустуҷӯ",
+    "loading": "Бор шуда истодааст...",
+    "language": "Забон",
+    "refresh": "Навсозӣ",
+    "next": "Навбатӣ",
+    "previous": "Қаблӣ",
+    "yes": "Ҳа",
+    "no": "Не",
+    "noData": "Маълумот нест",
+    "unknown": "Номаълум"
+  },
+  "auth": {
+    "welcome": "Хуш омадед!",
+    "loginDescription": "Барои идома ба система ворид шавед.",
+    "username": "Номи корбар",
+    "password": "Парол",
+    "usernamePlaceholder": "Номи корбарро ворид кунед",
+    "passwordPlaceholder": "Паролро ворид кунед",
+    "usernameRequired": "Номи корбар ҳатмист.",
+    "usernameMaxLength": "Номи корбар набояд аз 100 аломат зиёд бошад.",
+    "passwordRequired": "Парол ҳатмист.",
+    "invalidCredentials": "Номи корбар ё парол нодуруст аст.",
+    "login": "Ворид шудан"
+  },
+  "cashier": {
+    "title": "Касса",
+    "description": "Барои сохтани фармоиши нав маҳсулотро интихоб кунед.",
+    "searchProducts": "Ҷустуҷӯи маҳсулот...",
+    "allProducts": "Ҳамаи маҳсулот",
+    "noProducts": "Маҳсулот ёфт нашуд.",
+    "loadingProducts": "Маҳсулот бор шуда истодааст...",
+    "retry": "Аз нав кӯшиш кардан",
+    "loadError": "Бор кардани категорияҳо ва маҳсулот муваффақ нашуд.",
+    "orderCreated": "Фармоиш бомуваффақият сохта шуд!",
+    "orderNumber": "Рақами фармоиш",
+    "status": "Ҳолат",
+    "total": "Ҳамагӣ",
+    "paymentMethod": "Тарзи пардохт",
+    "paymentMethodSelected": "Тарзи пардохт интихоб шуд",
+    "method": "Тарз",
+    "paymentStatus": "Ҳолати пардохт",
+    "amount": "Маблағ",
+    "cash": "Нақдӣ",
+    "qrPayment": "Пардохти QR",
+    "selectingPayment": "Интихоби тарзи пардохт...",
+    "confirmPayment": "Тасдиқи пардохт",
+    "confirmingPayment": "Пардохт тасдиқ шуда истодааст...",
+    "paymentConfirmed": "Пардохт бомуваффақият тасдиқ шуд!",
+    "orderStatus": "Ҳолати фармоиш",
+    "paymentSucceeded": "Пардохтшуда",
+    "paymentPending": "Дар интизорӣ",
+    "paymentFailed": "Ноком",
+    "orderType": "Навъи фармоиш",
+    "dineIn": "Дар тарабхона",
+    "takeaway": "Бо худ",
+    "delivery": "Расонидан",
+    "customerDetails": "Маълумоти муштарӣ",
+    "customerName": "Номи муштарӣ",
+    "customerPhone": "Рақами телефон",
+    "deliveryAddress": "Суроғаи расонидан",
+    "deliveryInstructions": "Дастурҳо барои расонидан (ихтиёрӣ)",
+    "customerNameRequired": "Номи муштарӣ барои расонидан ҳатмист.",
+    "customerPhoneRequired": "Рақами телефони муштарӣ барои расонидан ҳатмист.",
+    "deliveryAddressRequired": "Суроғаи расонидан ҳатмист.",
+    "selectPaymentError": "Интихоби тарзи пардохт муваффақ нашуд.",
+    "confirmPaymentError": "Тасдиқи пардохт муваффақ нашуд.",
+    "createOrderError": "Сохтани фармоиш муваффақ нашуд. Лутфан, аз нав кӯшиш кунед.",
+    "unexpectedError": "Хатои ғайричашмдошт рух дод.",
+    "unknown": "Номаълум",
+    "currentOrder": "Фармоиши ҷорӣ",
+    "itemsCount": "{{count}} адад",
+    "emptyCart": "Сабад холӣ аст",
+    "emptyCartDescription": "Барои илова кардан ба фармоиш маҳсулотро интихоб кунед.",
+    "removeItem": "Ҳазфи {{name}}",
+    "decreaseQuantity": "Кам кардани миқдор",
+    "increaseQuantity": "Зиёд кардани миқдор",
+    "clearOrder": "Тоза кардани фармоиш",
+    "creatingOrder": "Фармоиш сохта шуда истодааст...",
+    "continueToPayment": "Гузаштан ба пардохт",
+    "enableSound": "Фаъол кардани садо",
+    "disableSound": "Хомӯш кардани садо",
+    "enableDesktopNotifications": "Фаъол кардани огоҳиҳо",
+    "desktopNotificationsEnabled": "Огоҳиҳо фаъоланд",
+    "desktopNotificationsBlocked": "Огоҳиҳо манъ шудаанд",
+    "desktopNotificationsUnsupported": "Огоҳиҳо дастгирӣ намешаванд",
+    "readyNotificationTitle": "Фармоиш омода аст!",
+    "readyNotificationBody": "Фармоиши №{{orderNumber}} омода аст.",
+    "customizeProduct": "Танзими маҳсулот",
+    "saveCustomization": "Захира кардани тағйирот",
+    "removeOption": "Хориҷ кардан",
+    "extraOption": "Илова кардан",
+    "free": "Ройгон",
+    "itemPrice": "Нархи маҳсулот",
+    "loadProductOptionsError": "Бор кардани имконоти маҳсулот муваффақ нашуд.",
+    "customize": "Танзим кардан"
+  },
+  "orders": {
+    "title": "Фармоишҳо",
+    "description": "Идоракунӣ ва пайгирии фармоишҳои тарабхона.",
+    "loadError": "Бор кардани фармоишҳо муваффақ нашуд. Лутфан, аз нав кӯшиш кунед.",
+    "searchPlaceholder": "Ҷустуҷӯи фармоишҳо...",
+    "allStatuses": "Ҳамаи ҳолатҳо",
+    "order": "Фармоиш",
+    "type": "Навъ",
+    "customer": "Муштарӣ",
+    "status": "Ҳолат",
+    "total": "Ҳамагӣ",
+    "created": "Санаи сохтан",
+    "loading": "Фармоишҳо бор шуда истодаанд...",
+    "empty": "Фармоиш ёфт нашуд.",
+    "walkIn": "Муштарии беном",
+    "totalOrders": "Ҳамагӣ фармоишҳо",
+    "page": "Саҳифаи {{current}} аз {{total}}",
+    "statuses": {
+      "pendingPayment": "Интизори пардохт",
+      "paid": "Пардохтшуда",
+      "preparing": "Дар ҳоли тайёркунӣ",
+      "ready": "Омода",
+      "completed": "Анҷомёфта",
+      "cancelled": "Бекоршуда"
+    },
+    "types": {
+      "dineIn": "Дар тарабхона",
+      "takeaway": "Бо худ",
+      "delivery": "Расонидан"
+    }
+  },
+  "orderDetails": {
+    "missingOrderId": "Рақами фармоиш муайян нашудааст.",
+    "loadError": "Бор кардани маълумоти фармоиш муваффақ нашуд.",
+    "actionError": "Иҷрои амал муваффақ нашуд. Лутфан, аз нав кӯшиш кунед.",
+    "preparationStarted": "Тайёр кардани фармоиш оғоз шуд.",
+    "markedReady": "Фармоиш ҳамчун омода қайд карда шуд.",
+    "completed": "Фармоиш бомуваффақият анҷом ёфт.",
+    "cancelled": "Фармоиш бекор карда шуд.",
+    "cancelConfirmation": "Оё мутмаин ҳастед, ки мехоҳед ин фармоишро бекор кунед?",
+    "loading": "Маълумоти фармоиш бор шуда истодааст...",
+    "backToOrders": "Бозгашт ба фармоишҳо",
+    "notFound": "Фармоиш ёфт нашуд.",
+    "orderNumber": "Фармоиши №{{number}}",
+    "createdAt": "Сохта шуд: {{date}}",
+    "actions": "Амалҳо",
+    "startPreparing": "Оғози тайёркунӣ",
+    "markReady": "Қайд кардан ҳамчун омода",
+    "completeOrder": "Анҷом додани фармоиш",
+    "cancellationReason": "Сабаби бекоркунӣ (ихтиёрӣ)",
+    "cancellationPlaceholder": "Сабаби бекоркуниро ворид кунед...",
+    "cancelOrder": "Бекор кардани фармоиш",
+    "processing": "Дар ҳоли иҷро...",
+    "orderInformation": "Маълумоти фармоиш",
+    "orderType": "Навъи фармоиш",
+    "status": "Ҳолат",
+    "customer": "Муштарӣ",
+    "phone": "Телефон",
+    "address": "Суроға",
+    "instructions": "Дастурҳо",
+    "paymentInformation": "Маълумоти пардохт",
+    "method": "Усули пардохт",
+    "amount": "Маблағ",
+    "transactionReference": "Рақами транзаксия",
+    "confirmedAt": "Вақти тасдиқ",
+    "noPayment": "Маълумоти пардохт дастрас нест.",
+    "orderItems": "Маҳсулоти фармоиш",
+    "product": "Маҳсулот",
+    "unitPrice": "Нархи як адад",
+    "quantity": "Миқдор",
+    "kitchen": "Ошхона",
+    "total": "Ҳамагӣ",
+    "grandTotal": "Маблағи умумӣ"
+  },
+  "kitchen": {
+    "title": "Ошхона",
+    "description": "Фармоишҳои фаъолро идора кунед",
+    "loading": "Боркунии фармоишҳо...",
+    "loadError": "Ҳангоми боркунии фармоишҳо хато рух дод.",
+    "empty": "Фармоиши фаъол нест",
+    "emptyDescription": "Вақте ки фармоиши нав пардохт мешавад, он дар ин ҷо пайдо мешавад.",
+    "actionError": "Ҳангоми навсозии ҳолати фармоиш хато рух дод.",
+    "preparationStarted": "Тайёр кардани фармоиш оғоз шуд.",
+    "markedReady": "Фармоиш барои супоридан омода аст.",
+    "startPreparing": "Оғози тайёркунӣ",
+    "markReady": "Омода аст",
+    "enableSound": "Фаъол кардани садо",
+    "disableSound": "Хомӯш кардани садо"
+  },
+  "hall": {
+    "title": "Ҳолати фармоишҳо",
+    "subtitle": "Ҳолати фармоишҳоро дар вақти воқеӣ пайгирӣ кунед",
+    "orderNumber": "Рақами фармоиш",
+    "loading": "Фармоишҳо бор шуда истодаанд...",
+    "enableSound": "Фаъол кардани садо",
+    "disableSound": "Хомӯш кардани садо",
+    "emptyColumn": "Дар ин ҷо фармоиш нест",
+    "columns": {
+      "preparing": "Омода шуда истодааст",
+      "preparingDescription": "Фармоишҳо дар ошхона",
+      "ready": "Омода",
+      "readyDescription": "Фармоишҳои барои гирифтан омода"
+    },
+    "errors": {
+      "loadFailed": "Бор кардани фармоишҳо муваффақ нашуд."
+    }
+  },
+  "dashboard": {
+    "title": "Панели идоракунӣ",
+    "subtitle": "Шарҳи фаъолияти тарабхона",
+    "overview": "Маълумоти умумӣ",
+    "loading": "Боркунии маълумот...",
+    "periods": {
+      "daily": "Имрӯз",
+      "weekly": "Ин ҳафта",
+      "monthly": "Ин моҳ"
+    },
+    "cards": {
+      "revenue": "Даромад",
+      "cogs": "Арзиши маҳсулот",
+      "expenses": "Хароҷот",
+      "netProfit": "Фоидаи соф",
+      "completedOrders": "Фармоишҳои анҷомшуда",
+      "cancelledOrders": "Фармоишҳои бекоршуда",
+      "averageOrderValue": "Маблағи миёнаи фармоиш",
+      "completionRate": "Фоизи иҷроиш"
+    },
+    "noData": "Маълумот нест",
+    "orderTypes": {
+      "dineIn": "Дар тарабхона",
+      "takeaway": "Бо худ",
+      "delivery": "Расонидан",
+      "unknown": "Дигар"
+    },
+    "charts": {
+      "salesTrend": "Динамикаи фурӯш",
+      "salesTrendDescription": "Даромад ва шумораи фармоишҳо",
+      "orders": "фармоиш",
+      "ordersPerPeriod": "Шумораи фармоишҳо дар ҳар давра",
+      "revenueByCategory": "Даромад аз рӯи категория",
+      "expensesByCategory": "Хароҷот аз рӯи категория",
+      "ordersByType": "Фармоишҳо аз рӯи намуд",
+      "orderTypes": "Намудҳои фармоиш",
+      "totalOrders": "Ҳамагӣ фармоишҳо",
+      "totalRevenue": "Даромади умумӣ"
+    },
+    "errors": {
+      "loadFailed": "Маълумоти панелро бор кардан муяссар нашуд"
+    }
+  },
+  "products": {
+    "title": "Маҳсулот",
+    "subtitle": "Идоракунии меню ва нархҳои маҳсулоти тарабхона",
+    "loading": "Боркунии маҳсулот...",
+    "actions": {
+      "refresh": "Навсозӣ",
+      "add": "Иловаи маҳсулот",
+      "create": "Эҷод кардан",
+      "edit": "Таҳрир",
+      "save": "Захира кардани тағйирот",
+      "cancel": "Бекор кардан",
+      "deactivate": "Ғайрифаъол кардан",
+      "reactivate": "Фаъол кардан"
+    },
+    "stats": {
+      "matchingProducts": "Маҳсулоти мувофиқ ба филтрҳо",
+      "availableCategories": "Категорияҳои дастрас"
+    },
+    "filters": {
+      "search": "Ҷустуҷӯи маҳсулот...",
+      "allCategories": "Ҳамаи категорияҳо",
+      "active": "Маҳсулоти фаъол",
+      "inactive": "Маҳсулоти ғайрифаъол",
+      "allStatuses": "Ҳамаи ҳолатҳо",
+      "kitchenAll": "Ошхона: ҳама",
+      "kitchenYes": "Ба ошхона фиристода мешавад",
+      "kitchenNo": "Ба ошхона фиристода намешавад"
+    },
+    "table": {
+      "title": "Рӯйхати маҳсулот",
+      "found": "Ёфт шуд: {{count}} маҳсулот",
+      "emptyTitle": "Маҳсулот ёфт нашуд",
+      "emptyDescription": "Филтрҳоро тағйир диҳед ё маҳсулоти нав илова кунед.",
+      "product": "Маҳсулот",
+      "category": "Категория",
+      "price": "Нархи фурӯш",
+      "kitchen": "Ошхона",
+      "status": "Ҳолат",
+      "actions": "Амалҳо",
+      "empty": "Маҳсулот ёфт нашуд"
+    },
+    "status": {
+      "yes": "Ҳа",
+      "no": "Не",
+      "active": "Фаъол",
+      "inactive": "Ғайрифаъол"
+    },
+    "pagination": {
+      "page": "Саҳифаи {{page}} аз {{totalPages}}",
+      "total": "Ҳамагӣ {{count}} маҳсулот",
+      "previous": "Қаблӣ",
+      "next": "Баъдӣ"
+    },
+    "modal": {
+      "createTitle": "Иловаи маҳсулоти нав",
+      "editTitle": "Таҳрири маҳсулот",
+      "createDescription": "Маълумоти маҳсулоти навро ворид кунед.",
+      "editDescription": "Маълумоти маҳсулотро тағйир диҳед."
+    },
+    "form": {
+      "name": "Номи маҳсулот",
+      "namePlaceholder": "Масалан: Бургери классикӣ",
+      "category": "Категория",
+      "categoryPlaceholder": "Категорияро интихоб кунед",
+      "price": "Нархи фурӯш (TJS)",
+      "unitCost": "Арзиши аслӣ (TJS)",
+      "sendToKitchen": "Ба ошхона фиристодани маҳсулот",
+      "sendToKitchenDescription": "Барои маҳсулоти хӯрокворӣ фаъол кунед, то баъд аз пардохт дар экрани ошхона нишон дода шавад. Нӯшокиҳоро метавонед истисно кунед.",
+      "image": "Расми маҳсулот",
+      "selectImage": "Интихоби расм",
+      "replaceImage": "Иваз кардани расм",
+      "removeImage": "Ҳазф кардани расм",
+      "imageHint": "JPEG, PNG ё WebP. Андозаи максималӣ: 5 МБ"
+    },
+    "confirm": {
+      "deactivate": "Оё мутмаин ҳастед, ки маҳсулоти «{{name}}»-ро ғайрифаъол кардан мехоҳед?",
+      "reactivate": "Оё мутмаин ҳастед, ки маҳсулоти «{{name}}»-ро фаъол кардан мехоҳед?"
+    },
+    "options": {
+      "title": "Имконоти маҳсулот",
+      "description": "Имконоти тағйир додани ин маҳсулотро танзим кунед.",
+      "add": "Илова кардани имконот",
+      "empty": "Ҳоло имконот илова нашудааст.",
+      "name": "Номи имконот",
+      "namePlaceholder": "Масалан, Панири иловагӣ",
+      "type": "Навъи имконот",
+      "remove": "Хориҷ кардан",
+      "extra": "Илова кардан",
+      "additionalPrice": "Нархи иловагӣ",
+      "removeOption": "Ҳазф кардани имконот"
+    },
+    "validation": {
+      "nameRequired": "Номи маҳсулот ҳатмист.",
+      "categoryRequired": "Категорияро интихоб кунед.",
+      "priceRequired": "Нархи фурӯш бояд аз сифр зиёд бошад.",
+      "unitCostRequired": "Арзиши аслӣ бояд сифр ё аз он зиёд бошад.",
+      "imageType": "Танҳо расмҳои JPEG, PNG ва WebP иҷозат дода мешаванд.",
+      "imageSize": "Андозаи расм набояд аз 5 МБ зиёд бошад.",
+      "optionNameRequired": "Номи ҳамаи имконотро ворид кунед.",
+      "optionPriceInvalid": "Нархи имконот бояд сифр ё аз он зиёд бошад.",
+      "removeOptionPrice": "Барои имконоти навъи «Хориҷ кардан» нархи иловагӣ иҷозат нест.",
+      "duplicateOption": "Имконоти дорои ном ва навъи якхела иҷозат нестанд."
+    },
+    "errors": {
+      "load": "Ҳангоми боркунии маҳсулот хато рух дод.",
+      "create": "Ҳангоми эҷоди маҳсулот хато рух дод.",
+      "update": "Ҳангоми навсозии маҳсулот хато рух дод.",
+      "status": "Ҳангоми тағйир додани ҳолати маҳсулот хато рух дод.",
+      "categories": "Ҳангоми боркунии категорияҳо хато рух дод."
+    }
+  },
+  "categories": {
+    "title": "Категорияҳо",
+    "subtitle": "Идоракунии категорияҳои маҳсулот",
+    "loading": "Бор шуда истодааст...",
+    "actions": {
+      "refresh": "Навсозӣ",
+      "add": "Иловаи категория",
+      "create": "Эҷод кардан",
+      "edit": "Таҳрир",
+      "save": "Сабт кардан",
+      "cancel": "Бекор кардан",
+      "deactivate": "Ғайрифаъол кардан",
+      "reactivate": "Фаъол кардан"
+    },
+    "stats": {
+      "total": "Ҳамагӣ категорияҳо",
+      "active": "Фаъол",
+      "inactive": "Ғайрифаъол"
+    },
+    "filters": {
+      "search": "Ҷустуҷӯи категория...",
+      "active": "Фаъол",
+      "inactive": "Ғайрифаъол",
+      "allStatuses": "Ҳамаи ҳолатҳо"
+    },
+    "table": {
+      "title": "Рӯйхати категорияҳо",
+      "found": "Ёфт шуд: {{count}} категория",
+      "emptyTitle": "Категория ёфт нашуд",
+      "emptyDescription": "Категорияҳо ҳоло вуҷуд надоранд ё ба филтрҳо мувофиқат намекунанд.",
+      "name": "Ном",
+      "createdAt": "Санаи эҷод",
+      "status": "Ҳолат",
+      "actions": "Амалҳо"
+    },
+    "status": {
+      "active": "Фаъол",
+      "inactive": "Ғайрифаъол"
+    },
+    "pagination": {
+      "page": "Саҳифаи {{page}} аз {{totalPages}}",
+      "total": "Ҳамагӣ {{count}} категория",
+      "previous": "Қаблӣ",
+      "next": "Баъдӣ"
+    },
+    "modal": {
+      "createTitle": "Категорияи нав",
+      "editTitle": "Таҳрири категория",
+      "createDescription": "Маълумоти категорияи навро ворид кунед.",
+      "editDescription": "Номи категорияро тағйир диҳед."
+    },
+    "form": {
+      "name": "Номи категория",
+      "namePlaceholder": "Масалан: Бургерҳо"
+    },
+    "confirm": {
+      "deactivate": "Шумо мутмаин ҳастед, ки категорияи «{{name}}»-ро ғайрифаъол кардан мехоҳед?",
+      "reactivate": "Шумо мутмаин ҳастед, ки категорияи «{{name}}»-ро фаъол кардан мехоҳед?"
+    },
+    "validation": {
+      "nameRequired": "Номи категория ҳатмист."
+    },
+    "errors": {
+      "load": "Ҳангоми бор кардани категорияҳо хато рух дод.",
+      "create": "Эҷоди категория ноком шуд.",
+      "update": "Навсозии категория ноком шуд.",
+      "status": "Тағйир додани ҳолати категория ноком шуд."
+    }
+  },
+  "employees": {
+    "title": "Кормандон",
+    "description": "Идоракунии кормандон ва нақшҳои онҳо",
+    "addEmployee": "Иловаи корманд",
+    "createEmployee": "Эҷоди корманд",
+    "editEmployee": "Таҳрири корманд",
+    "totalEmployees": "Ҳамагӣ кормандон",
+    "currentPage": "Саҳифаи ҷорӣ",
+    "searchPlaceholder": "Ҷустуҷӯ аз рӯи ном ё номи корбар...",
+    "empty": "Кормандон ёфт нашуданд",
+    "fields": {
+      "fullName": "Ному насаб",
+      "username": "Номи корбар",
+      "password": "Рамз",
+      "role": "Нақш"
+    },
+    "roles": {
+      "SystemAdmin": "Администратори система",
+      "Admin": "Администратор",
+      "Cashier": "Хазинадор",
+      "Cook": "Ошпаз"
+    },
+    "status": {
+      "active": "Фаъол",
+      "inactive": "Ғайрифаъол"
+    },
+    "filters": {
+      "allRoles": "Ҳамаи нақшҳо",
+      "active": "Фаъол",
+      "inactive": "Ғайрифаъол",
+      "allStatuses": "Ҳамаи ҳолатҳо"
+    },
+    "table": {
+      "employee": "Корманд",
+      "username": "Номи корбар",
+      "role": "Нақш",
+      "status": "Ҳолат",
+      "actions": "Амалҳо"
+    },
+    "actions": {
+      "deactivate": "Ғайрифаъол кардан",
+      "reactivate": "Фаъол кардан",
+      "resetPassword": "Аз нав танзим кардани рамз"
+    },
+    "resetPassword": {
+      "title": "Тағйири рамз",
+      "newPassword": "Рамзи нав",
+      "submit": "Тағйир додани рамз"
+    },
+    "pagination": {
+      "showing": "Намоиш: {{count}} аз {{total}}",
+      "page": "Саҳифаи {{page}} аз {{totalPages}}"
+    },
+    "confirmStatusChange": "Шумо мутмаин ҳастед, ки мехоҳед корманди {{name}}-ро {{action}} кунед?",
+    "errors": {
+      "load": "Ҳангоми гирифтани кормандон хатогӣ рух дод",
+      "save": "Ҳангоми нигоҳ доштани корманд хатогӣ рух дод",
+      "statusChange": "Ҳангоми тағйири ҳолати корманд хатогӣ рух дод",
+      "resetPassword": "Ҳангоми тағйири рамз хатогӣ рух дод",
+      "requiredFields": "Лутфан ҳамаи майдонҳои заруриро пур кунед",
+      "passwordRequired": "Рамз ҳатмист",
+      "passwordLength": "Рамз бояд ҳадди ақал 8 аломат дошта бошад",
+      "passwordReset": "Рамз тағйир дода нашуд"
+    }
+  },
+  "expenses": {
+    "title": "Хароҷот",
+    "subtitle": "Идоракунии хароҷот ва категорияҳои тарабхона.",
+    "addExpense": "Иловаи хароҷот",
+    "addCategory": "Иловаи категория",
+    "editCategory": "Таҳрири категория",
+    "tabs": {
+      "expenses": "Хароҷот",
+      "categories": "Категорияҳои хароҷот"
+    },
+    "currentPageTotal": "Ҷамъи хароҷоти саҳифаи ҷорӣ",
+    "currentPageTotalHint": "Ҷамъи хароҷотҳое, ки дар ин саҳифа нишон дода шудаанд.",
+    "totalRecords": "Ҳамагӣ хароҷот",
+    "recordsHint": "Сабтҳое, ки ба филтрҳои интихобшуда мувофиқат мекунанд.",
+    "searchPlaceholder": "Ҷустуҷӯи тавсиф ё категория...",
+    "category": "Категория",
+    "allCategories": "Ҳамаи категорияҳо",
+    "startDate": "Аз сана",
+    "endDate": "То сана",
+    "minAmount": "Ҳадди ақали маблағ",
+    "maxAmount": "Ҳадди аксари маблағ",
+    "listTitle": "Таърихи хароҷот",
+    "description": "Тавсиф",
+    "amount": "Маблағ",
+    "createdAt": "Санаи сабт",
+    "emptyTitle": "Хароҷот ёфт нашуд",
+    "emptyDescription": "Хароҷот илова кунед ё филтрҳоро тағйир диҳед.",
+    "categorySearchPlaceholder": "Ҷустуҷӯи категорияҳо...",
+    "categoriesTitle": "Категорияҳои хароҷот",
+    "categoriesFound": "категория ёфт шуд",
+    "noCategoriesTitle": "Категория ёфт нашуд",
+    "noCategoriesDescription": "Барои оғоз категорияи хароҷот илова кунед.",
+    "selectCategory": "Категорияро интихоб кунед",
+    "noActiveCategories": "Аввал категория илова кунед ё фаъол созед.",
+    "descriptionPlaceholder": "Тафсилоти иловагии хароҷот...",
+    "categoryNamePlaceholder": "Номи категорияро ворид кунед",
+    "errors": {
+      "loadExpenses": "Боркунии хароҷот имконнопазир аст.",
+      "loadCategories": "Боркунии категорияҳои хароҷот имконнопазир аст.",
+      "invalidDateRange": "Санаи оғоз наметавонад аз санаи анҷом дертар бошад.",
+      "invalidAmountRange": "Ҳадди ақали маблағ наметавонад аз ҳадди аксар зиёд бошад.",
+      "invalidExpense": "Категорияро интихоб кунед ва маблағи аз сифр зиёд ворид намоед.",
+      "createExpense": "Сабти хароҷот имконнопазир аст.",
+      "categoryNameRequired": "Номи категория ҳатмист.",
+      "saveCategory": "Сабти категория имконнопазир аст.",
+      "updateCategoryStatus": "Тағйир додани ҳолати категория имконнопазир аст."
+    },
+    "messages": {
+      "expenseCreated": "Хароҷот бомуваффақият сабт шуд.",
+      "categoryUpdated": "Категория бомуваффақият навсозӣ шуд.",
+      "categoryCreated": "Категория бомуваффақият илова шуд.",
+      "categoryDeactivated": "Категория ғайрифаъол карда шуд.",
+      "categoryReactivated": "Категория фаъол карда шуд."
+    }
+  },
+  "settings": {
+    "title": "Танзимот",
+    "subtitle": "Танзимоти ҳисоби худро идора кунед.",
+    "changePassword": "Иваз кардани парол",
+    "changePasswordDescription": "Барои бехатар нигоҳ доштани ҳисоби худ пароли нав таъин кунед.",
+    "currentPassword": "Пароли ҷорӣ",
+    "currentPasswordPlaceholder": "Пароли ҷории худро ворид кунед",
+    "newPassword": "Пароли нав",
+    "newPasswordPlaceholder": "Пароли навро ворид кунед",
+    "confirmNewPassword": "Тасдиқи пароли нав",
+    "confirmNewPasswordPlaceholder": "Пароли навро такроран ворид кунед",
+    "showPassword": "Нишон додани парол",
+    "hidePassword": "Пинҳон кардани парол",
+    "updatePassword": "Иваз кардани парол",
+    "changingPassword": "Парол иваз шуда истодааст...",
+    "passwordChangedSuccessfully": "Парол бомуваффақият иваз карда шуд.",
+    "passwordChangeFailed": "Ҳангоми иваз кардани парол хатогӣ ба вуҷуд омад.",
+    "validation": {
+      "allFieldsRequired": "Ҳамаи майдонҳоро пур кунед.",
+      "passwordMustBeDifferent": "Пароли нав бояд аз пароли ҷорӣ фарқ кунад.",
+      "passwordsDoNotMatch": "Паролҳои нав мувофиқат намекунанд.",
+      "restaurantNameRequired": "Номи тарабхона ҳатмист.",
+      "invalidColor": "Рангҳои HEX-и дурустро ворид кунед (масалан, #FACC15).",
+      "weatherLocationRequired": "Барои фаъол кардани обу ҳаво маконро ворид кунед."
+    },
+    "restaurantSettings": "Танзимоти тарабхона",
+    "savedSuccessfully": "Танзимоти тарабхона бомуваффақият нигоҳ дошта шуд.",
+    "saving": "Нигоҳдорӣ...",
+    "saveSettings": "Нигоҳ доштани танзимот",
+    "errors": {
+      "loadFailed": "Бор кардани танзимоти тарабхона муваффақ нашуд.",
+      "saveFailed": "Нигоҳ доштани танзимоти тарабхона муваффақ нашуд."
+    },
+    "restaurantInformation": {
+      "title": "Маълумот дар бораи тарабхона",
+      "description": "Ном ва маълумоти тамосии тарабхонаро танзим кунед.",
+      "logo": "Логотипи тарабхона",
+      "logoAlt": "Пешнамоиши логотипи тарабхона",
+      "logoHint": "JPEG, PNG ё WebP. Андозаи максималӣ: 5 МБ.",
+      "uploadLogo": "Бор кардани логотип",
+      "name": "Номи тарабхона",
+      "namePlaceholder": "Номи тарабхонаро ворид кунед",
+      "phone": "Рақами телефон",
+      "phonePlaceholder": "Рақами телефонро ворид кунед",
+      "address": "Суроға",
+      "addressPlaceholder": "Суроғаи тарабхонаро ворид кунед"
+    },
+    "appearance": {
+      "title": "Намуди зоҳирӣ",
+      "description": "Рангҳои барномаи тарабхонаро танзим кунед.",
+      "primaryColor": "Ранги асосӣ",
+      "primaryColorDescription": "Тугмаҳо ва унсурҳои асосии интерфейс.",
+      "accentColor": "Ранги таъкидӣ",
+      "accentColorDescription": "Унсурҳои таъкидӣ ва дуюмдараҷа.",
+      "backgroundColor": "Ранги замина",
+      "backgroundColorDescription": "Заминаи асосии барнома.",
+      "reset": "Барқарор кардан",
+      "preview": "Пешнамоиш",
+      "primaryPreview": "Асосӣ",
+      "accentPreview": "Таъкидӣ"
+    },
+    "widgets": {
+      "title": "Виҷетҳои панели идоракунӣ",
+      "description": "Виҷетҳои дар мониторҳо намоишшавандаро танзим кунед.",
+      "clock": "Соат",
+      "clockDescription": "Намоиши вақти ҷорӣ.",
+      "weather": "Обу ҳаво",
+      "weatherDescription": "Намоиши ҳолати ҷории обу ҳаво.",
+      "weatherLocation": "Макон барои обу ҳаво",
+      "weatherLocationPlaceholder": "Масалан, Душанбе, Тоҷикистон",
+      "weatherLocationHint": "Шаҳреро ворид кунед, ки барои гирифтани маълумоти обу ҳаво истифода мешавад.",
+      "weatherEffectsTitle": "Аниматсияи обу ҳаво",
+      "weatherEffectsDescription": "Борон, барф, абрҳо ва дигар эффектҳо мувофиқи ҳолати ҷории обу ҳаво намоиш дода мешаванд."
+    }
+  },
+  "reports": {
+    "title": "Ҳисоботҳо",
+    "subtitle": "Таҳлили фурӯш, хароҷот ва натиҷаҳои молиявӣ.",
+    "loading": "Ҳисоботҳо бор шуда истодаанд...",
+    "cards": {
+      "revenue": "Даромад",
+      "cogs": "Арзиши аслии мол",
+      "expenses": "Хароҷот",
+      "netProfit": "Фоидаи соф"
+    },
+    "dateRange": {
+      "title": "Давраи ҳисобот",
+      "from": "Аз сана",
+      "to": "То сана",
+      "apply": "Татбиқ кардан"
+    },
+    "errors": {
+      "loadFailed": "Боркунии ҳисоботҳо ноком шуд.",
+      "invalidDateRange": "Санаи оғоз набояд аз санаи анҷом дертар бошад."
+    },
+    "noData": "Маълумот мавҷуд нест",
+    "sales": {
+      "title": "Омори фурӯш",
+      "completedOrders": "Фармоишҳои анҷомёфта",
+      "cancelledOrders": "Фармоишҳои бекоршуда",
+      "averageOrderValue": "Чеки миёна"
+    },
+    "topProducts": {
+      "title": "Маҳсулоти серфурӯш",
+      "product": "Маҳсулот",
+      "quantity": "Миқдори фурӯхташуда",
+      "revenue": "Даромад"
+    },
+    "expenses": {
+      "title": "Хароҷот аз рӯи категория",
+      "count": "хароҷот",
+      "total": "Ҳамагӣ хароҷот"
+    },
+    "profitLoss": {
+      "title": "Фоида ва зарар",
+      "revenue": "Даромад",
+      "cogs": "Арзиши аслии мол",
+      "grossProfit": "Фоидаи умумӣ",
+      "expenses": "Хароҷот",
+      "netProfit": "Фоидаи соф"
+    }
+  }
+}

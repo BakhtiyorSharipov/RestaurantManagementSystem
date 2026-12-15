@@ -1,0 +1,6 @@
+open src file in terminal 
+
+dotnet ef migrations add MigrationName --project .\RestaurantManagementSystem.Infrastructure\RestaurantManagementSystem.Infrastructure.csproj --startup-project .\RestaurantManagementSystem.API\RestaurantManagementSystem.API.csproj
+
+
+dotnet ef database update --project .\RestaurantManagementSystem.Infrastructure\RestaurantManagementSystem.Infrastructure.csproj --startup-project .\RestaurantManagementSystem.API\RestaurantManagementSystem.API.csproj

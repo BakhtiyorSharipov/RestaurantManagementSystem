@@ -1,0 +1,221 @@
+
+import { Minus, Plus, ShoppingCart, Trash2 } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+
+import type { CartItem } from '../types/cart.types'
+
+interface OrderCartProps {
+    items: CartItem[]
+    onIncrease: (cartItemId: string) => void
+    onDecrease: (cartItemId: string) => void
+    onRemove: (cartItemId: string) => void
+    onCustomize: (cartItemId: string) => void
+    onClear: () => void
+    onContinue: () => void
+    isSubmitting: boolean
+}
+
+function OrderCart({
+                       items,
+                       onIncrease,
+                       onDecrease,
+                       onRemove,
+                       onCustomize,
+                       onClear,
+                       onContinue,
+                       isSubmitting,
+                   }: OrderCartProps) {
+    const { t } = useTranslation()
+
+    const totalQuantity = items.reduce(
+        (total, item) => total + item.quantity,
+        0,
+    )
+
+    const totalAmount = items.reduce(
+        (total, item) => total + item.price * item.quantity,
+        0,
+    )
+
+    const formatPrice = (price: number) =>
+        new Intl.NumberFormat('tg-TJ', {
+            style: 'currency',
+            currency: 'TJS',
+        }).format(price)
+
+    return (
+        <div className="min-w-0 rounded-2xl bg-surface p-4">
+            {/* Cart header */}
+            <div className="flex items-center justify-between border-b border-white/10 pb-3">
+                <div>
+                    <h2 className="text-lg font-bold">
+                        {t('cashier.currentOrder')}
+                    </h2>
+
+                    <p className="text-sm text-text-secondary">
+                        {t('cashier.itemsCount', { count: totalQuantity })}
+                    </p>
+                </div>
+
+                <ShoppingCart className="text-brand-yellow" size={24} />
+            </div>
+
+            {/* Cart items */}
+            <div className="min-w-0 pt-3 pb-3">
+                {items.length === 0 ? (
+                    <div className="flex min-h-40 flex-col items-center justify-center text-center">
+                        <ShoppingCart
+                            size={40}
+                            className="mb-3 text-text-secondary"
+                        />
+
+                        <p className="font-medium">
+                            {t('cashier.emptyCart')}
+                        </p>
+
+                        <p className="mt-1 text-sm text-text-secondary">
+                            {t('cashier.emptyCartDescription')}
+                        </p>
+                    </div>
+                ) : (
+                    <div className="space-y-3">
+                        {items.map((item) => (
+                            <div
+                                key={item.id}
+                                className="rounded-xl bg-surface-light p-3"
+                            >
+                                {/* Product header */}
+                                <div className="flex items-start justify-between gap-2">
+                                    <div className="min-w-0">
+                                        <h3 className="break-words font-semibold">
+                                            {item.name}
+                                        </h3>
+
+                                        <p className="mt-1 text-sm text-text-secondary">
+                                            {formatPrice(item.price)}
+                                        </p>
+                                    </div>
+
+                                    <button
+                                        type="button"
+                                        onClick={() => onRemove(item.id)}
+                                        disabled={isSubmitting}
+                                        className="shrink-0 rounded-lg p-2 text-text-secondary transition hover:bg-red-500/10 hover:text-red-500 disabled:opacity-50"
+                                        aria-label={t('cashier.removeItem', {
+                                            name: item.name,
+                                        })}
+                                    >
+                                        <Trash2 size={16} />
+                                    </button>
+                                </div>
+
+                                {/* Selected options */}
+                                {item.options.length > 0 && (
+                                    <div className="mt-2 space-y-1">
+                                        {item.options.map((option) => (
+                                            <div
+                                                key={option.productOptionId}
+                                                className="flex justify-between gap-2 text-xs text-text-secondary"
+                                            >
+                                                <span className="min-w-0 break-words">
+                                                    {option.type === 1 ? '−' : '+'}{' '}
+                                                    {option.name}
+                                                </span>
+
+                                                {option.additionalPrice > 0 && (
+                                                    <span className="shrink-0">
+                                                        +{formatPrice(option.additionalPrice)}
+                                                    </span>
+                                                )}
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+
+                                {/* Customize */}
+                                {item.availableOptions.length > 0 && (
+                                    <button
+                                        type="button"
+                                        onClick={() => onCustomize(item.id)}
+                                        disabled={isSubmitting}
+                                        className="mt-2 text-sm font-semibold text-brand-yellow transition hover:underline disabled:opacity-50"
+                                    >
+                                        {t('cashier.customize')}
+                                    </button>
+                                )}
+
+                                {/* Quantity and line total */}
+                                <div className="mt-3 flex items-center justify-between gap-2">
+                                    <div className="flex items-center gap-3">
+                                        <button
+                                            type="button"
+                                            onClick={() => onDecrease(item.id)}
+                                            disabled={isSubmitting}
+                                            className="rounded-lg bg-surface p-2 hover:text-brand-yellow disabled:opacity-50"
+                                            aria-label={t('cashier.decreaseQuantity')}
+                                        >
+                                            <Minus size={16} />
+                                        </button>
+
+                                        <span className="min-w-5 text-center font-semibold">
+                                            {item.quantity}
+                                        </span>
+
+                                        <button
+                                            type="button"
+                                            onClick={() => onIncrease(item.id)}
+                                            disabled={isSubmitting}
+                                            className="rounded-lg bg-surface p-2 hover:text-brand-yellow disabled:opacity-50"
+                                            aria-label={t('cashier.increaseQuantity')}
+                                        >
+                                            <Plus size={16} />
+                                        </button>
+                                    </div>
+
+                                    <p className="shrink-0 font-bold text-brand-yellow">
+                                        {formatPrice(item.price * item.quantity)}
+                                    </p>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                )}
+            </div>
+
+            {/* Total and actions */}
+            <div className="border-t border-white/10 pt-3">
+                <div className="mb-3 flex items-center justify-between gap-2">
+                    <span className="text-text-secondary">
+                        {t('cashier.total')}
+                    </span>
+
+                    <span className="text-xl font-bold text-brand-yellow">
+                        {formatPrice(totalAmount)}
+                    </span>
+                </div>
+
+                <button
+                    type="button"
+                    onClick={onClear}
+                    disabled={items.length === 0 || isSubmitting}
+                    className="w-full rounded-xl border border-white/10 py-2.5 text-sm font-semibold transition hover:bg-surface-light disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                    {t('cashier.clearOrder')}
+                </button>
+
+                <button
+                    type="button"
+                    onClick={onContinue}
+                    disabled={items.length === 0 || isSubmitting}
+                    className="mt-2 w-full rounded-xl bg-brand-yellow py-2.5 font-bold text-black transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                    {isSubmitting
+                        ? t('cashier.creatingOrder')
+                        : t('cashier.continueToPayment')}
+                </button>
+            </div>
+        </div>
+    )
+}
+
+export default OrderCart

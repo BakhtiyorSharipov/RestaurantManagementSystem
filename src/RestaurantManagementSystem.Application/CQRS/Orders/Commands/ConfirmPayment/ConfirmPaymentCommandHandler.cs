@@ -1,0 +1,145 @@
+using MediatR;
+using Microsoft.EntityFrameworkCore;
+using RestaurantManagementSystem.Application.Interfaces.Authentication;
+using RestaurantManagementSystem.Application.Interfaces.Data;
+using RestaurantManagementSystem.Application.Interfaces.Notifications;
+using RestaurantManagementSystem.Application.Responses.Notifications;
+using RestaurantManagementSystem.Application.Responses.Orders;
+using RestaurantManagementSystem.Domain.Enums;
+
+namespace RestaurantManagementSystem.Application.CQRS.Orders.Commands.ConfirmPayment;
+
+public class ConfirmPaymentCommandHandler(
+    IRestaurantDbContext context,
+    IUserDataProvider userDataProvider,
+    IOrderNotificationService orderNotificationService)
+    : IRequestHandler<ConfirmPaymentCommand, ConfirmPaymentResponse>
+{
+    public async Task<ConfirmPaymentResponse> Handle(
+        ConfirmPaymentCommand command,
+        CancellationToken cancellationToken)
+    {
+        var order = await context.Orders
+            .FirstOrDefaultAsync(
+                x => x.Id == command.OrderId,
+                cancellationToken);
+
+        if (order is null)
+        {
+            throw new KeyNotFoundException("Order not found.");
+        }
+        
+        var currentUser = userDataProvider.GetCurrentUser();
+
+        if (currentUser.Role == nameof(EmployeeRole.Cashier) &&
+            order.CreatedBy != currentUser.Id)
+        {
+            throw new UnauthorizedAccessException(
+                "You cannot modify another cashier's order.");
+        }
+
+        if (order.Status != OrderStatus.PendingPayment)
+        {
+            throw new InvalidOperationException(
+                "Only orders awaiting payment can be paid.");
+        }
+
+        var payment = await context.Payments
+            .FirstOrDefaultAsync(
+                x => x.OrderId == order.Id,
+                cancellationToken);
+
+        if (payment is null)
+        {
+            throw new InvalidOperationException(
+                "Payment record not found for this order.");
+        }
+
+        if (payment.Status != PaymentStatus.Pending)
+        {
+            throw new InvalidOperationException(
+                "Payment has already been processed.");
+        }
+
+        if (payment.Method is null)
+        {
+            throw new InvalidOperationException(
+                "Select a payment method before confirming payment.");
+        }
+
+        var now = DateTimeOffset.UtcNow;
+
+        payment.Status = PaymentStatus.Succeeded;
+        payment.ConfirmedBy = currentUser.Id;
+        payment.ConfirmedAtUtc = now;
+        payment.TransactionReference = command.Request.TransactionReference;
+
+        var hasKitchenItems = await context.OrderItems
+            .AnyAsync(
+                x => x.OrderId == order.Id && x.SendToKitchen,
+                cancellationToken);
+
+        order.Status = hasKitchenItems
+            ? OrderStatus.Paid
+            : OrderStatus.Ready;
+
+        order.PaidAtUtc = now;
+
+        await context.SaveChangesAsync(cancellationToken);
+
+        var notification = new OrderStatusChangedNotification(
+            order.Id,
+            order.DailyOrderNumber,
+            order.Status,
+            now);
+
+        if (hasKitchenItems)
+        {
+            var kitchenItems = await context.OrderItems
+                .AsNoTracking()
+                .Include(x => x.Options)
+                .Where(x => x.OrderId == order.Id && x.SendToKitchen)
+                .Select(x => new KitchenOrderPaidItemNotification(
+                    x.ProductName,
+                    x.Quantity,
+                    x.Options.Select(option =>
+                        new KitchenOrderPaidOptionNotification(
+                            option.OptionName,
+                            option.Type
+                        )).ToList()
+                ))
+                .ToListAsync(cancellationToken);
+
+            await orderNotificationService.NotifyKitchenOrderPaidAsync(
+                new KitchenOrderPaidNotification(
+                    order.Id,
+                    order.DailyOrderNumber,
+                    order.OrderType,
+                    kitchenItems,
+                    now),
+                cancellationToken);
+        }
+        else
+        {
+            await orderNotificationService.NotifyCashierOrderReadyAsync(
+                order.CreatedBy,
+                notification,
+                cancellationToken);
+        }
+
+        await orderNotificationService.NotifyHallOrderStatusChangedAsync(
+            new HallOrderStatusChangedNotification(
+                order.DailyOrderNumber,
+                order.Status),
+            cancellationToken);
+
+        return new ConfirmPaymentResponse(
+            order.Id,
+            payment.Id,
+            order.Status,
+            payment.Status,
+            payment.Method.Value,
+            payment.Amount,
+            now);
+    }
+}

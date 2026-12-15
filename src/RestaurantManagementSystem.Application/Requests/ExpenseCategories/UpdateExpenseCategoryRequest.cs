@@ -1,0 +1,3 @@
+namespace RestaurantManagementSystem.Application.Requests.ExpenseCategories;
+
+public record UpdateExpenseCategoryRequest(string Name);
