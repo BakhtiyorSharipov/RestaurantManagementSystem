@@ -196,6 +196,19 @@
     "total": "Итого",
     "grandTotal": "Общая сумма"
   },
+  "receipt": {
+    "printReceipt": "Распечатать чек",
+    "orderNumber": "Заказ №{{number}}",
+    "orderType": "Тип заказа",
+    "customer": "Клиент",
+    "phone": "Телефон",
+    "address": "Адрес доставки",
+    "items": "Товары",
+    "total": "Итого",
+    "paymentMethod": "Способ оплаты",
+    "paymentStatus": "Статус оплаты",
+    "thankYou": "Спасибо за ваш визит!"
+  },
   "kitchen": {
     "title": "Кухня",
     "description": "Управление активными заказами",

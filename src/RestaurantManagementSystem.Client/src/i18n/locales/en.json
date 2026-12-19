@@ -190,6 +190,19 @@
     "total": "Total",
     "grandTotal": "Grand Total"
   },
+  "receipt": {
+    "printReceipt": "Print receipt",
+    "orderNumber": "Order #{{number}}",
+    "orderType": "Order type",
+    "customer": "Customer",
+    "phone": "Phone",
+    "address": "Delivery address",
+    "items": "Items",
+    "total": "Total",
+    "paymentMethod": "Payment method",
+    "paymentStatus": "Payment status",
+    "thankYou": "Thank you for your visit!"
+  },
   "kitchen": {
     "title": "Kitchen",
     "description": "Manage active kitchen orders",
