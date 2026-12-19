@@ -191,6 +191,19 @@
     "total": "Ҳамагӣ",
     "grandTotal": "Маблағи умумӣ"
   },
+  "receipt": {
+    "printReceipt": "Чоп кардани чек",
+    "orderNumber": "Фармоиши №{{number}}",
+    "orderType": "Навъи фармоиш",
+    "customer": "Муштарӣ",
+    "phone": "Телефон",
+    "address": "Суроғаи расонидан",
+    "items": "Маҳсулот",
+    "total": "Ҳамагӣ",
+    "paymentMethod": "Усули пардохт",
+    "paymentStatus": "Ҳолати пардохт",
+    "thankYou": "Барои ташрифатон ташаккур!"
+  },
   "kitchen": {
     "title": "Ошхона",
     "description": "Фармоишҳои фаъолро идора кунед",

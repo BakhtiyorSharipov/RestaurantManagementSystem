@@ -6,19 +6,24 @@ import {
     ChefHat,
     CheckCircle,
     XCircle,
+    Printer,
 } from 'lucide-react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 
 import orderApi from '../../../services/api/orderApi'
 import { useAuth } from '../../../app/providers/AuthProvider'
+import { useRestaurantSettings } from '../../../app/providers/RestaurantSettingsProvider'
 
-import type {
-    GetOrderByIdResponse,
-} from '../types/order.types'
+import OrderReceipt from '../components/OrderReceipt'
+
+import type { GetOrderByIdResponse } from '../types/order.types'
 
 function formatCurrency(amount: number) {
-    return `${amount.toFixed(2)} сомонӣ`
+    return new Intl.NumberFormat('tg-TJ', {
+        style: 'currency',
+        currency: 'TJS',
+    }).format(amount)
 }
 
 function formatDate(date: string, language: string) {
@@ -38,6 +43,7 @@ function OrderDetailsPage() {
     const navigate = useNavigate()
     const { employee } = useAuth()
     const { t, i18n } = useTranslation()
+    const { settings } = useRestaurantSettings()
 
     const [order, setOrder] = useState<GetOrderByIdResponse | null>(null)
     const [isLoading, setIsLoading] = useState(true)
@@ -199,6 +205,12 @@ function OrderDetailsPage() {
 
     const isTerminal = order.status === 4 || order.status === 5
 
+    const canPrintReceipt =
+        (isAdmin || isCashier) &&
+        order.payment?.status === 1 &&
+        order.status !== 0 &&
+        order.status !== 5
+
     return (
         <div className="min-h-screen bg-[var(--color-background)] p-6">
             <div className="mx-auto max-w-7xl space-y-6">
@@ -228,14 +240,26 @@ function OrderDetailsPage() {
                         </div>
                     </div>
 
-                    <button
-                        onClick={() => void loadOrder()}
-                        disabled={isProcessing || isLoading}
-                        className="flex items-center gap-2 rounded-lg bg-brand-yellow px-4 py-2 font-semibold text-black disabled:opacity-50"
-                    >
-                        <RefreshCw size={16} />
-                        {t('common.refresh')}
-                    </button>
+                    <div className="flex flex-wrap gap-2">
+                        {canPrintReceipt && (
+                            <button
+                                onClick={() => window.print()}
+                                className="flex items-center gap-2 rounded-lg border border-[var(--color-surface-light)] px-4 py-2 font-semibold"
+                            >
+                                <Printer size={16} />
+                                {t('receipt.printReceipt')}
+                            </button>
+                        )}
+
+                        <button
+                            onClick={() => void loadOrder()}
+                            disabled={isProcessing || isLoading}
+                            className="flex items-center gap-2 rounded-lg bg-brand-yellow px-4 py-2 font-semibold text-black disabled:opacity-50"
+                        >
+                            <RefreshCw size={16} />
+                            {t('common.refresh')}
+                        </button>
+                    </div>
                 </div>
 
                 {/* Action feedback */}
@@ -476,7 +500,6 @@ function OrderDetailsPage() {
                                 key={`${item.productId}-${index}`}
                                 className="border-b border-[var(--color-surface-light)] last:border-0"
                             >
-                                {/* Product name and selected options */}
                                 <td className="p-4">
                                     <div className="font-semibold">
                                         {item.productName}
@@ -552,6 +575,14 @@ function OrderDetailsPage() {
                     </div>
                 )}
             </div>
+
+            {/* Print-only receipt */}
+            {canPrintReceipt && (
+                <OrderReceipt
+                    order={order}
+                    settings={settings}
+                />
+            )}
         </div>
     )
 }
