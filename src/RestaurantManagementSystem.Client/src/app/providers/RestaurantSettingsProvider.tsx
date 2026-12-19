@@ -9,6 +9,7 @@ import {
 } from 'react'
 
 import settingsApi from '../../services/api/settingsApi'
+import { API_BASE_URL } from '../../services/api/apiClient'
 import { useTheme } from './ThemeProvider'
 
 import type { RestaurantSettingsDto } from '../../features/settings/types/settings.types'
@@ -42,7 +43,7 @@ export function RestaurantSettingsProvider({ children }: Props) {
 
             setRestaurantColors({
                 primaryColor: result.primaryColor,
-                accentColor: result.accentColor
+                accentColor: result.accentColor,
             })
         } catch (error) {
             console.error('Failed to load restaurant settings:', error)
@@ -54,9 +55,37 @@ export function RestaurantSettingsProvider({ children }: Props) {
 
     useEffect(() => {
         void refreshSettings().catch(() => {
-            // Error is already logged by refreshSettings.
         })
     }, [refreshSettings])
+
+    useEffect(() => {
+        if (!settings) {
+            return
+        }
+
+        document.title = settings.restaurantName
+
+        let favicon = document.querySelector<HTMLLinkElement>(
+            "link[rel~='icon']",
+        )
+
+        if (!favicon) {
+            favicon = document.createElement('link')
+            favicon.rel = 'icon'
+            document.head.appendChild(favicon)
+        }
+
+        if (settings.logoUrl) {
+            favicon.href = new URL(
+                settings.logoUrl,
+                API_BASE_URL,
+            ).toString()
+        } else {
+            favicon.href = '/favicon.svg'
+        }
+
+        favicon.type = ''
+    }, [settings])
 
     return (
         <RestaurantSettingsContext.Provider
