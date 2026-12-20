@@ -1,0 +1,19 @@
+{
+  "commit": "4d2b81760e63b1d31ea759883aded4756542f499",
+  "migrations": [
+    "20261212035528_InitialCreate",
+    "20261212051008_AddEmployeeTokenVersion",
+    "20261212104211_RemoveTableEntity",
+    "20261212105814_MakeTimesOffset",
+    "20261212122331_AddOrderCounter",
+    "20261212145620_FixRelations",
+    "20261213093529_AddImageUrl",
+    "20261213124637_AddRestaurantSettingsEntity",
+    "20261213153048_AddProductOption"
+  ],
+  "version": "1.0.7",
+  "references": {
+    "client": "ghcr.io/bakhtiyorsharipov/rms-client@sha256:6e6005be4125919a8e6157da1f598b4fa539b9f24ee377184b9ab94e84977ef9",
+    "api": "ghcr.io/bakhtiyorsharipov/rms-api@sha256:61d4929d36d45ecff44015a64fbae8925159c795854da37596644a4e3beeae19"
+  }
+}

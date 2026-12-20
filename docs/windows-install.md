@@ -1,0 +1,225 @@
+# Install a new Windows restaurant server
+
+Use one dedicated x64 PC per restaurant. This kit installs the tested 1.0.7
+Production release. No developer checkout, Rider, Git, Node or .NET SDK is needed.
+Use the update workflow for existing servers. Never copy another restaurant's
+.env, volumes, logs or backups.
+
+## 1. Prepare the friend's test laptop
+
+Use test data only. Get the owner's permission for Docker Desktop, startup at
+sign-in, the two scheduled tasks and the new folders on D. Back up their
+important files first. Keep the laptop plugged in. Avoid using a work-managed
+computer without its administrator's approval.
+
+Open Windows PowerShell and run these read-only checks.
+
+~~~powershell
+Get-Volume -DriveLetter C,D | Select-Object DriveLetter,FileSystem,DriveType,@{Name='FreeGiB';Expression={[math]::Round($_.SizeRemaining/1GB,1)}}
+Get-NetTCPConnection -State Listen | Where-Object LocalPort -eq 8080
+Get-Item D:\RMS,D:\RMS-Backups,D:\RMS-Logs -ErrorAction SilentlyContinue
+Get-ScheduledTask -TaskPath '\' | Where-Object TaskName -like 'RMS-*'
+wsl.exe --version
+~~~
+
+The first command must show both fixed drives. The next three should return
+nothing. If D is missing, removable, a DVD drive or already contains RMS data,
+stop. Do not repartition a borrowed laptop or delete anything to pass setup.
+If WSL is missing or outdated, follow the
+[Docker Desktop Windows setup guide](https://docs.docker.com/desktop/setup/install/windows-install/)
+and reboot if requested.
+
+1. Install Docker Desktop with Linux containers and Compose 2.20 or later.
+   Start it as the Windows account that will operate the restaurant. Enable
+   startup on sign-in. Keep this account signed in and disable sleep during
+   operation and overnight maintenance. Verify that Docker starts after reboot.
+2. Use Windows PowerShell 5.1, a fixed NTFS D drive and at least 10 GiB free on
+   both C and D. Have internet access to Docker Hub and GHCR during installation.
+   If the packages are private, sign in to GHCR with read-only package access.
+   The kit contains no registry credentials.
+3. Only use a trusted artifact. Keep the
+   LAN private. Port 8080 serves HTTP on the PC's network interfaces. Do not
+   forward it through the router.
+
+In Docker Desktop open Settings > General, enable **Start Docker Desktop when you
+sign in to your computer** and apply the change. Wait for the engine to start.
+This is a per-user setting. The server is unavailable at the Windows login screen
+after a reboot. No automatic Windows login is configured. Once signed in, locking
+the screen is fine. Signing out or sleeping can interrupt service.
+
+~~~powershell
+docker version --format '{{.Server.Os}}/{{.Server.Arch}}'
+docker compose version
+docker buildx version
+docker ps -a --filter name=rms-
+docker volume ls --filter name=restaurantmanagementsystem
+~~~
+
+Expect linux/amd64, Compose 2.20 or newer, Buildx and no existing RMS containers
+or volumes. Do not proceed on your development laptop.
+
+## 2. Download and preview
+
+After the PR merges, sign in to GitHub on your own computer. Open
+[Actions > CI](https://github.com/BakhtiyorSharipov/RestaurantManagementSystem/actions/workflows/ci.yml),
+select the successful **master** push for the merge and download **RMS-Windows**
+under Artifacts. Transfer only this ZIP to the test laptop. Extract All to a new
+folder such as Downloads\RMS-Setup. Do not extract to D:\RMS. Open that folder
+in Explorer, type powershell in the address bar and press Enter.
+
+~~~powershell
+Test-Path .\scripts\install-restaurant.ps1
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\install-restaurant.ps1
+$LASTEXITCODE
+~~~
+
+Expect True, the fresh Production plan and exit code 0. Stop on any error.
+The preview checks registry metadata and does not create an installation.
+
+## 3. Install
+
+Run this command once. Omit -Apply for a read-only preflight.
+
+~~~powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\install-restaurant.ps1 -Apply
+$LASTEXITCODE
+~~~
+
+Enter a unique admin password twice at the masked prompts. Use 14 to 64 letters,
+digits or the characters ._!@%+-. Save it in a password manager. Setup generates
+separate random PostgreSQL and JWT secrets. The protected D:\RMS\.env contains
+plaintext bootstrap credentials. Limit local admin and Docker access. Never share
+the installed folder. Only the original CI kit is suitable for another site.
+
+Setup creates the Production project, applies EF migrations before API startup,
+checks image identities, migration IDs, frontend and admin login, then makes a
+validated backup and registers daily tasks for this account. The first installation
+has no previous version. Automatic rollback becomes possible after a compatible
+managed upgrade.
+
+Wait for the installation verified message and exit code 0. If either is missing,
+go to step 6. Do not run the command again after files have been installed.
+
+## 4. Verify the server
+
+~~~powershell
+Set-Location D:\RMS
+docker ps -a --filter name=rms- --format 'table {{.Names}}\t{{.Image}}\t{{.Status}}'
+docker exec rms-api curl -fsS http://localhost:8080/health/ready
+(Invoke-WebRequest http://localhost:8080 -UseBasicParsing -TimeoutSec 10).StatusCode
+Get-ScheduledTask -TaskName RMS-Production-Backup,RMS-Image-Retention | Select-Object TaskName,State
+Get-ChildItem D:\RMS-Backups\Production -Directory
+~~~
+
+Expect rms-db and rms-api healthy, rms-client running, Healthy, HTTP 200,
+two enabled tasks and a backup folder. Open the newest backup directory and
+check for database.dump, uploads.tar.gz, images.txt and rms-backup.json.
+
+- Open http://localhost:8080 and sign in as admin. Change the bootstrap password
+  in the application. Configure restaurant settings and individual employee accounts.
+- Verify the cashier, kitchen and hall devices using http://SERVER-LAN-IP:8080.
+  Reserve the server address in the router. If required, allow inbound TCP 8080
+  only from the trusted restaurant subnet on the Private firewall profile.
+  The installer leaves firewall and router rules unchanged.
+- Check D:\RMS-Backups\Production and D:\RMS-Logs\Production. Live database and
+  upload volumes are in Docker Desktop storage. Backups on D alone cannot cover
+  loss of the PC. Keep an encrypted off-device copy and rehearse isolated recovery.
+- Verify RMS-Production-Backup at 02:00 and RMS-Image-Retention at 03:00 local time.
+  Five nightly backups and three pre-release backups are retained. Image cleanup
+  protects the current and previous versions. No Staging updater is installed.
+- Reboot, sign in, then test LAN use without internet. Recheck the first scheduled
+  backup the next morning. A signed-out account cannot run these interactive tasks.
+
+## 5. Test restart and offline operation before using a real restaurant
+
+1. Create a test product with an image and a test order. Record their names and
+   order number. Test the cashier, kitchen and hall from another device on the
+   same Wi-Fi. Use ipconfig to find the server's Wi-Fi or Ethernet IPv4 address.
+   For example, open http://192.168.1.50:8080 if that is the server's address.
+2. Leave the three containers running. Restart Windows normally. Do not stop
+   containers, quit Docker first or pull the power plug.
+3. Sign in to the same account. Do not launch Docker or the installer manually.
+   Wait for Docker Desktop to finish starting and repeat step 4. Record the time
+   until another device can open the site. Refresh any screens that did not
+   reconnect. Verify the test order, product and uploaded image are still there.
+4. On a test network, keep the router and local Wi-Fi running while disconnecting
+   internet access. Repeat the restart test. Reconnect internet after testing.
+   Avoid disrupting anyone else's network.
+5. Leave the server awake overnight. Check both tasks the next day.
+
+~~~powershell
+Get-ScheduledTask -TaskName RMS-Production-Backup,RMS-Image-Retention |
+    Get-ScheduledTaskInfo | Select-Object TaskName,LastRunTime,LastTaskResult,NextRunTime
+~~~
+
+Check the run times, result 0 and a verified backup for the expected date.
+Before a real installation, rehearse an isolated restore. Use the original ZIP
+on the next PC and choose a different admin password. Never clone the test PC.
+
+## 6. Troubleshooting
+
+| Symptom | Next action |
+|---|---|
+| Docker cannot connect | Sign in to the installing account. Start Docker Desktop, wait for Linux containers and retry docker version. Check WSL and virtualization if the engine fails. |
+| Registry denied or pull failed | Check internet, clock, DNS and access to both GHCR packages and Docker Hub. A public repository can have private packages. Never paste a token into chat or the installer. |
+| Existing data, tasks or port conflict | Stop and identify the owner. An existing server needs an update or repair. Do not remove other software or Docker resources. |
+| Migration, login, backup or scheduler failure | Preserve the installation. Run the diagnostics below. Keep the server out of service until the failed step has been repaired and verified. |
+| Only other devices fail | Check local HTTP 200 first, then server IPv4, router isolation and inbound firewall scope. Do not disable the firewall. |
+| Data appears missing | Stop taking orders. Check the server address and volume names, preserve backups and inspect an isolated recovery before changing live data. |
+
+Read-only diagnostics after a partial install or failed restart
+
+~~~powershell
+docker ps -a --filter name=rms-
+docker volume ls --filter name=restaurantmanagementsystem
+docker logs --tail 40 rms-db
+docker logs --tail 40 rms-api
+docker logs --tail 40 rms-client
+Get-ChildItem D:\RMS-Logs\Production -ErrorAction SilentlyContinue
+Get-ScheduledTask -TaskName RMS-* | Select-Object TaskName,State
+~~~
+
+Missing containers are possible during incomplete setup. Review logs locally.
+Share only the failing step, exit code and redacted error. Never share .env,
+passwords, tokens, customer records or complete Docker inspection output.
+
+If a previously working server has manually stopped containers, first verify
+that both original volumes and all three containers still exist. Start only
+the stopped containers below, in order. Wait for each health check to succeed
+before continuing. If any container is missing, unhealthy or repeatedly
+restarting, stop and diagnose instead of recreating it.
+
+~~~powershell
+docker start rms-db
+docker inspect --format '{{.State.Health.Status}}' rms-db
+docker start rms-api
+docker inspect --format '{{.State.Health.Status}}' rms-api
+docker start rms-client
+~~~
+
+Repeat step 4. For a failed later upgrade, preview the prior version with
+the rollback command below. Fresh installs have no rollback target. Never use
+Docker factory reset, volume pruning or Compose down with volumes as a repair.
+
+## 7. Maintenance
+
+From D:\RMS preview a newer tested release using a trusted, sanitized release JSON
+with only version, commit and references.api / references.client digest URLs.
+
+~~~powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\update.ps1 -Version X.Y.Z -ReleaseFile D:\release.json
+~~~
+
+Add -Apply during closed hours after reviewing the preview. Keep matching migration
+files for recovery checks after schema changes. Preview rollback with
+.\scripts\rollback.ps1 -Environment Production. The tasks verify the installed
+files before running. Editing the pinned kit pauses maintenance until reviewed
+tasks are registered again.
+
+If setup stops, keep the directories and volumes. Check Docker Desktop, the
+reported step, docker ps -a and Get-ScheduledTask -TaskName RMS-*.
+Before installation files exist, fix the cause and repeat the command.
+After partial installation, inspect the running services and backup records
+before completing any missing steps. Do not clear volumes or rerun the fresh
+installer against existing data. A failed backup or task registration is not a
+successful installation.
