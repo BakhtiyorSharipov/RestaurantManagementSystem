@@ -1,0 +1,169 @@
+<#
+.SYNOPSIS
+Check the latest successful master build and deploy only to Staging.
+Preview by default. -Apply permits changes. -Resume acknowledges a previous
+failed attempt after manual inspection of migrations, containers and backups.
+#>
+[CmdletBinding(SupportsShouldProcess)]
+param([switch]$Apply, [switch]$Resume)
+
+$ErrorActionPreference = 'Stop'
+. "$PSScriptRoot\environment.ps1"
+$target = Get-RmsEnvironment Staging
+$repo = 'BakhtiyorSharipov/RestaurantManagementSystem'
+$apiRoot = "https://api.github.com/repos/$repo"
+$logRoot = 'D:\RMS-Logs\Staging'
+$pending = Join-Path $logRoot 'pending.json'
+$live = $Apply -and !$WhatIfPreference
+
+function Get-ReadyCommit {
+    $run = (Invoke-RestMethod -UseBasicParsing -TimeoutSec 25 -Uri (
+        "$apiRoot/actions/workflows/ci.yml/runs?branch=master&event=push&per_page=1"
+    )).workflow_runs | Select-Object -First 1
+    if (!$run -or $run.head_branch -cne 'master' -or $run.event -cne 'push' -or
+        $run.head_sha -cnotmatch '^[a-f0-9]{40}$' -or $run.head_repository.full_name -cne $repo) {
+        throw 'Unexpected GitHub CI response.'
+    }
+    if ($run.conclusion -ne 'success' -or $run.status -ne 'completed') {
+        Write-Host "No update. Master CI is $($run.status) $($run.conclusion)."
+        return
+    }
+    $head = Invoke-RestMethod -UseBasicParsing -TimeoutSec 25 -Uri "$apiRoot/commits/master"
+    if ($head.sha -cne $run.head_sha) { Write-Host 'Waiting for CI on current master.'; return }
+    return $run.head_sha
+}
+
+function Invoke-StagingDocker {
+    $output = & docker.exe @args
+    if ($LASTEXITCODE -ne 0) { throw "Docker $($args[0]) failed (exit $LASTEXITCODE)." }
+    return $output
+}
+
+function Get-PinnedReference([string]$Service, [string]$Commit) {
+    $image = "ghcr.io/bakhtiyorsharipov/rms-$Service"
+    $info = Invoke-StagingDocker buildx imagetools inspect "${image}:sha-$Commit"
+    $digests = @($info | Where-Object { $_ -cmatch '^Digest:\s+sha256:[0-9a-f]{64}\s*$' })
+    if ($digests.Count -ne 1 -or !($info -match 'Platform:\s+linux/amd64\b')) {
+        throw "Missing or ambiguous $Service manifest."
+    }
+    return "$image@$($digests[0] -replace '^Digest:\s+','' -replace '\s+$','')"
+}
+
+function Get-NextVersion([string]$Version) {
+    if ($Version -notmatch '^([0-9]+\.[0-9]+)\.([0-9]+)$') { throw 'Invalid Staging version.' }
+    return "$($Matches[1]).$([int]$Matches[2] + 1)"
+}
+
+function Assert-StagingSpace {
+    foreach ($drive in @($env:SystemDrive,'D:') | Select-Object -Unique) {
+        if ([IO.DriveInfo]::new($drive).AvailableFreeSpace -lt 10GB) { throw "Low space on $drive" }
+    }
+}
+
+function Invoke-StagingRelease([string]$Version, [switch]$Preview) {
+    $deploy = Join-Path $PSScriptRoot 'deploy.ps1'
+    if ($Preview) {
+        & $deploy -Environment Staging -Version $Version -WhatIf -PreviewRegistryImages
+    } else {
+        & $deploy -Environment Staging -Version $Version -UseExistingImages -PassThru
+    }
+}
+
+function Invoke-StagingUpdate {
+    if ((Test-Path -LiteralPath $pending) -and !$Resume) {
+        throw "Previous attempt incomplete. Inspect $pending and deployment state before -Resume."
+    }
+    $sha = Get-ReadyCommit
+    if (!$sha) { return }
+    $lines = @(Get-Content -LiteralPath $target.EnvFile | Where-Object { $_ -match '^RMS_VERSION=' })
+    if ($lines.Count -ne 1) { throw 'Expected one Staging version.' }
+    $current = $lines[0].Substring(12).Trim()
+    $next = Get-NextVersion $current
+    if (Test-Path -LiteralPath $pending) {
+        $attempt = Get-Content -Raw -LiteralPath $pending | ConvertFrom-Json
+        if ($attempt.commit -cne $sha -or $attempt.version -cne $next -or $attempt.previous -cne $current) {
+            throw 'Pending attempt differs from the proposed release. Reconcile manually.'
+        }
+    }
+    $services = @('api','client')
+    $refs = @{}
+    $tags = @{}
+    $existing = @{}
+    $already = 0
+    foreach ($service in $services) {
+        $base = $target[$service + 'Image']
+        $container = $target[$service + 'Container']
+        $running = Invoke-StagingDocker inspect --format '{{.Config.Image}}' $container
+        if ($running -cne "${base}:$current") { throw "Unexpected running $service version." }
+        $labels = Invoke-StagingDocker inspect --format '{{json .Config.Labels}}' $container | ConvertFrom-Json
+        if ($labels.'com.docker.compose.project' -cne 'rms-staging') { throw 'Unexpected project.' }
+        if ($labels.'org.opencontainers.image.revision' -ceq $sha) { $already++ }
+        $tags[$service] = "${base}:$next"
+        $existing[$service] = Invoke-StagingDocker image ls --no-trunc -q $tags[$service]
+    }
+    if ($already -eq 2) {
+        if (Test-Path -LiteralPath $pending) { throw 'Release running with pending marker. Inspect before reconciling manually.' }
+        Write-Host "Staging $current already runs $sha."
+        return
+    }
+    if ($already) { throw 'Mixed Staging revisions. Inspect manually.' }
+    Assert-StagingSpace
+    foreach ($service in $services) {
+        $refs[$service] = Get-PinnedReference $service $sha
+        if ($attempt -and $attempt.references.$service -cne $refs[$service]) {
+            throw "The $service digest changed since the failed attempt."
+        }
+        Write-Host "$($refs[$service]) -> $($tags[$service])"
+        if ($existing[$service] -and !$Resume) { throw "Local tag already exists: $($tags[$service])" }
+    }
+    Write-Host "Staging $current -> $next from master $sha"
+    if (!$existing.api -and !$existing.client) {
+        Invoke-StagingRelease $next -Preview
+    }
+    if (!$live -or !$PSCmdlet.ShouldProcess('rms-staging',"Pull and deploy $next")) { return }
+    if (Test-Path -LiteralPath "$logRoot\release-$next.json") { throw 'Release number already recorded.' }
+    $ids = @{}
+    foreach ($service in $services) {
+        $ref = $refs[$service]
+        Invoke-StagingDocker pull --platform linux/amd64 $ref | Out-Null
+        $meta = Invoke-StagingDocker image inspect $ref | ConvertFrom-Json
+        $labels = $meta.Config.Labels
+        if ($meta.Id -cnotmatch '^sha256:[0-9a-f]{64}$' -or
+            $labels.'org.opencontainers.image.revision' -cne $sha -or
+            $labels.'org.opencontainers.image.source' -cne "https://github.com/$repo" -or
+            $meta.Os -ne 'linux' -or $meta.Architecture -ne 'amd64') { throw "Unexpected $service image." }
+        $ids[$service] = $meta.Id
+    }
+    if ((Get-ReadyCommit) -cne $sha) { throw 'Master changed during download. Try again later.' }
+    $record = [ordered]@{commit=$sha; version=$next; previous=$current; references=$refs; images=$ids}
+    $record | ConvertTo-Json | Set-Content -LiteralPath $pending -Encoding UTF8
+    foreach ($service in $services) {
+        $tag = $tags[$service]
+        $id = Invoke-StagingDocker image ls --no-trunc -q $tag
+        if ($id -and $id -cne $ids[$service]) { throw "Refusing to replace $tag." }
+        if (!$id) { Invoke-StagingDocker tag $refs[$service] $tag }
+    }
+    $result = Invoke-StagingRelease $next
+    if ($result.Version -ne $next -or !$result.Backup) { throw 'Missing deployment receipt.' }
+    $record['backup'] = $result.Backup
+    $record | ConvertTo-Json | Set-Content -LiteralPath $pending -Encoding UTF8
+    [IO.File]::Move($pending,(Join-Path $logRoot "release-$next.json"))
+}
+
+$mutex = [Threading.Mutex]::new($false,'Global\RMS-deploy-rms-staging')
+$held = $false
+$logging = $false
+try {
+    $held = $mutex.WaitOne(0)
+    if (!$held) { throw 'Staging deployment already running.' }
+    if ($live) {
+        [IO.Directory]::CreateDirectory($logRoot) | Out-Null
+        Start-Transcript -Path (Join-Path $logRoot "$(Get-Date -Format yyyy-MM-dd).log") -Append | Out-Null
+        $logging = $true
+    }
+    Invoke-StagingUpdate
+} finally {
+    if ($held) { $mutex.ReleaseMutex() }
+    $mutex.Dispose()
+    if ($logging) { Stop-Transcript | Out-Null }
+}

@@ -19,10 +19,15 @@ param(
     [Parameter(Mandatory)][ValidatePattern('\A[0-9]+\.[0-9]+\.[0-9]+\z')][string]$Version,
     [ValidateRange(1,1024)][int]$MinimumFreeGB = 10,
     [switch]$UseExistingImages,
+    [switch]$PreviewRegistryImages,
+    [switch]$PassThru,
     [switch]$SimulateFailure
 )
 
 $ErrorActionPreference = 'Stop'
+if ($PreviewRegistryImages -and (!$WhatIfPreference -or $Environment -ne 'Staging' -or $UseExistingImages)) {
+    throw 'Registry preview requires Staging -WhatIf without local images.'
+}
 if ($SimulateFailure -and $Environment -ne 'Staging') {
     throw 'Failure simulation is permitted only in Staging.'
 }
@@ -238,7 +243,8 @@ try {
         Write-Host "Staging rollback test: back up, switch to $Version, verify, simulate failure, roll back to $previous."
         Write-Host 'No build, migration bundle or version file update. Expect a nonzero exit.'
     } else {
-        $plan = if ($UseExistingImages) { 'reuse local API/client images' } else { 'build API/client' }
+        $plan = if ($PreviewRegistryImages) { 'use verified GHCR images' }
+                elseif ($UseExistingImages) { 'reuse local API/client images' } else { 'build API/client' }
         Write-Host "Backup to $($config.BackupRoot), $plan, migrate, switch, verify, save version."
     }
     if (!$PSCmdlet.ShouldProcess($config.ProjectName, "Deploy $Version")) { return }
@@ -326,6 +332,7 @@ try {
         throw $failure
     }
     Write-Host "$Environment deployment verified: $Version"
+    if ($PassThru) { [pscustomobject]@{ Backup = $folder; Version = $Version } }
 } finally {
     if ($locked) { $lock.ReleaseMutex() }
     $lock.Dispose()
