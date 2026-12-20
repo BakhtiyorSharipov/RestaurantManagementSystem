@@ -82,6 +82,9 @@ jobs:
       - name: Verify Production release selection and image safeguards with simulated Docker responses
         shell: powershell
         run: .\tests\production-release.ps1
+      - name: Verify Staging and Production image retention in memory
+        shell: powershell
+        run: .\tests\image-retention.ps1
 
   images:
     needs: [backend, frontend, staging-config, staging-updater]
