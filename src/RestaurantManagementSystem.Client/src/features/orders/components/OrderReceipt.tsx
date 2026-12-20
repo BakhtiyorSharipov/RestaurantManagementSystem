@@ -1,7 +1,7 @@
 
 import { useTranslation } from 'react-i18next'
 
-import { API_BASE_URL } from '../../../services/api/apiClient'
+import { getImageUrl } from '../../../utils/imageUtils'
 
 import type { RestaurantSettingsDto } from '../../settings/types/settings.types'
 import type { GetOrderByIdResponse } from '../types/order.types'
@@ -43,9 +43,7 @@ function OrderReceipt({ order, settings }: Props) {
         1: t('cashier.qrPayment'),
     }
 
-    const logoUrl = settings?.logoUrl
-        ? new URL(settings.logoUrl, API_BASE_URL).toString()
-        : null
+    const logoUrl = getImageUrl(settings?.logoUrl)
 
     return (
         <div className="receipt-print-root">

@@ -9,7 +9,7 @@ import {
 } from 'react'
 
 import settingsApi from '../../services/api/settingsApi'
-import { API_BASE_URL } from '../../services/api/apiClient'
+import { getImageUrl } from '../../utils/imageUtils'
 import { useTheme } from './ThemeProvider'
 
 import type { RestaurantSettingsDto } from '../../features/settings/types/settings.types'
@@ -76,10 +76,7 @@ export function RestaurantSettingsProvider({ children }: Props) {
         }
 
         if (settings.logoUrl) {
-            favicon.href = new URL(
-                settings.logoUrl,
-                API_BASE_URL,
-            ).toString()
+            favicon.href = getImageUrl(settings.logoUrl) ?? '/favicon.svg'
         } else {
             favicon.href = '/favicon.svg'
         }

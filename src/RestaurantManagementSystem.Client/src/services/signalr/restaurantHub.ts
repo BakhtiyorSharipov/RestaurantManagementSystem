@@ -6,7 +6,7 @@ import {
     LogLevel,
 } from '@microsoft/signalr'
 
-const HUB_URL = 'http://localhost:5031/hubs/restaurant'
+const HUB_URL = '/hubs/restaurant'
 
 const connection: HubConnection = new HubConnectionBuilder()
     .withUrl(HUB_URL, {

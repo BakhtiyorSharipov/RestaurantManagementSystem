@@ -4,6 +4,11 @@ FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 
 WORKDIR /src
 
+# Install EF Core CLI
+RUN dotnet tool install --global dotnet-ef --version 10.0.16
+
+ENV PATH="${PATH}:/root/.dotnet/tools"
+
 # Copy project files
 COPY src/RestaurantManagementSystem.Domain/RestaurantManagementSystem.Domain.csproj src/RestaurantManagementSystem.Domain/
 COPY src/RestaurantManagementSystem.Application/RestaurantManagementSystem.Application.csproj src/RestaurantManagementSystem.Application/
@@ -24,12 +29,30 @@ RUN dotnet publish RestaurantManagementSystem.API.csproj \
     -o /app/publish \
     --no-restore
 
+# Generate Linux EF Core migration bundle
+WORKDIR /src
+
+RUN dotnet ef migrations bundle \
+    --project src/RestaurantManagementSystem.Infrastructure \
+    --startup-project src/RestaurantManagementSystem.API \
+    --context RestaurantDbContext \
+    --configuration Release \
+    --self-contained \
+    --target-runtime linux-x64 \
+    --output /app/publish/efbundle
+
 # Runtime stage
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends curl \
+    && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 
 COPY --from=build /app/publish .
+
+RUN chmod +x /app/efbundle
 
 ENV ASPNETCORE_URLS=http://+:8080
 ENV ASPNETCORE_HTTP_PORTS=8080
