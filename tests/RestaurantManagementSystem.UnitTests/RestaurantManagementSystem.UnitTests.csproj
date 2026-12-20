@@ -16,6 +16,7 @@
 
     <ItemGroup>
         <Using Include="Xunit"/>
+        <ProjectReference Include="../../src/RestaurantManagementSystem.Application/RestaurantManagementSystem.Application.csproj"/>
     </ItemGroup>
 
 </Project>
