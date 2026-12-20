@@ -4,7 +4,7 @@ Preview expired, updater-managed Staging releases. -Apply requires explicit cons
 Never prune Docker, remove volumes, or touch pre-automation backups.
 #>
 [CmdletBinding(SupportsShouldProcess)]
-param([switch]$Apply)
+param([switch]$Apply, [switch]$BackupsOnly)
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\environment.ps1"
 $target = Get-RmsEnvironment Staging
@@ -16,17 +16,32 @@ try {
     $held = $mutex.WaitOne(0)
     if (!$held -or (Test-Path -LiteralPath "$root\pending.json")) { throw 'Deployment active or incomplete.' }
     $releases = @(Get-ChildItem -LiteralPath $root -File -Filter 'release-*.json' |
-        ForEach-Object { Get-Content -Raw -LiteralPath $_.FullName | ConvertFrom-Json } |
+        ForEach-Object {
+            if ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Redirected receipt.' }
+            $r = Get-Content -Raw -LiteralPath $_.FullName | ConvertFrom-Json
+            if ($r.version -notmatch '^\d+\.\d+\.\d+$' -or $_.Name -cne "release-$($r.version).json" -or
+                $r.commit -cnotmatch '^[a-f0-9]{40}$' -or
+                [IO.Path]::GetDirectoryName($r.backup) -cne $target.BackupRoot -or
+                [IO.Path]::GetFileName($r.backup) -notmatch '^\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d-\d{3}$') {
+                throw 'Invalid managed Staging receipt.'
+            }
+            $r
+        } |
         Sort-Object { [version]$_.version } -Descending)
     if ($releases.Count -le 2) { Write-Host 'No expired managed releases.'; return }
     $latest = $releases[0]
     if ($latest.previous -ne $releases[1].version) { throw 'Nonconsecutive releases. Review manually.' }
-    if ($latest.backup -eq $releases[1].backup) { throw 'Duplicate backup paths.' }
+    if (@($releases.backup | Sort-Object -Unique).Count -ne $releases.Count) { throw 'Duplicate backup paths.' }
+    foreach ($path in @((Split-Path -Parent $target.BackupRoot),$target.BackupRoot,$latest.backup,$releases[1].backup)) {
+        if ((Get-Item -LiteralPath $path).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Redirected backup.' }
+    }
     foreach ($kept in $releases[0..1]) {
         if ([IO.Path]::GetDirectoryName($kept.backup) -cne $target.BackupRoot) { throw 'Unexpected backup root.' }
         foreach ($name in 'database.dump','uploads.tar.gz','images.txt') {
             $item = Get-Item -LiteralPath (Join-Path $kept.backup $name)
-            if ($item.PSIsContainer -or !$item.Length) { throw 'Retained backup incomplete.' }
+            if ($item.PSIsContainer -or !$item.Length -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                throw 'Retained backup incomplete.'
+            }
         }
     }
     foreach ($service in 'api','client') {
@@ -37,6 +52,7 @@ try {
         if ($release.version -notmatch '^\d+\.\d+\.\d+$' -or
             [version]$release.version -ge [version]$latest.previous) { throw 'Unexpected release ordering.' }
         foreach ($service in 'api','client') {
+            if ($BackupsOnly) { break }
             $tag = "$($target[$service + 'Image']):$($release.version)"
             $id = docker.exe image ls --no-trunc -q $tag
             if ($LASTEXITCODE) { throw 'Docker lookup failed.' }
@@ -56,7 +72,7 @@ try {
         $files = @(Get-ChildItem -LiteralPath $dir -Force)
         $allowed = @('database.dump','uploads.tar.gz','images.txt')
         if ($files.Count -ne 3 -or ($files | Where-Object { $_.PSIsContainer -or $_.Name -cnotin $allowed }) -or
-            (@(Get-Item -LiteralPath $dir,$target.BackupRoot,'D:\RMS-Backups') + $files |
+            (@(Get-Item -LiteralPath $dir,$target.BackupRoot,(Split-Path -Parent $target.BackupRoot)) + $files |
                 Where-Object { $_.Attributes -band [IO.FileAttributes]::ReparsePoint })) {
             throw 'Unexpected backup contents or redirected path.'
         }

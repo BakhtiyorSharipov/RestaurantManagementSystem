@@ -76,6 +76,9 @@ jobs:
       - name: Test Staging automation with simulated Docker and GitHub responses
         shell: powershell
         run: .\tests\staging-updater.ps1
+      - name: Verify nightly backup safeguards and retention using disposable fixtures
+        shell: powershell
+        run: .\tests\nightly-backup.ps1
 
   images:
     needs: [backend, frontend, staging-config, staging-updater]
