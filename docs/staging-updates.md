@@ -33,6 +33,12 @@ Expect HTTP 200, healthy API and database, matching API/client versions and an
 already-running message. Check a product image and a test order in the UI.
 Review the daily log and release receipt in `D:\RMS-Logs\Staging`.
 
+The updater prints Docker layer messages and elapsed time every 15 seconds
+while waiting. Each image has a 30-minute pull limit. For a slower connection,
+add `-PullTimeoutMinutes 60` to the manual update command. A timeout stops
+the local pull client before tagging, backing up or migrating. Docker may
+retain downloaded layers. Check Docker Desktop before retrying.
+
 ## Enable after the first successful manual test
 
 ```powershell

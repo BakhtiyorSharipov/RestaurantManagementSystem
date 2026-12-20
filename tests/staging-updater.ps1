@@ -22,7 +22,29 @@ $apiRoot = 'mock'
 $target = @{ApiContainer='api';ClientContainer='client';ApiImage='test-api';ClientImage='test-client';EnvFile="$logRoot\version"}
 $commit = 'a' * 40
 $digest = 'sha256:' + ('a' * 64)
+# Run the real process monitor with local fixtures, without contacting Docker.
+function Test-PullProcess([string]$Code, [int]$Limit) {
+    $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($Code))
+    $info = [Diagnostics.ProcessStartInfo]::new('powershell.exe',"-NoProfile -NonInteractive -EncodedCommand $encoded")
+    Invoke-MonitoredPull $info api $Limit
+}
+$messages = Test-PullProcess '[Console]::WriteLine("layer ready")' 15 6>&1
+if ("$messages" -notmatch 'layer ready' -or "$messages" -notmatch 'Pull completed') { throw 'Missing download progress.' }
+try { Test-PullProcess '[Console]::Error.WriteLine("denied"); exit 7' 15; throw 'Ignored exit status.' }
+catch { if ($_.Exception.Message -notlike '*exit 7*Check GHCR access*') { throw } }
+try { Test-PullProcess 'Start-Sleep -Seconds 30' 1; throw 'Ignored timeout.' }
+catch { if ($_.Exception.Message -notlike '*timed out after 1 seconds*') { throw } }
+Write-Host 'Pull progress, failure and timeout tests passed.'
+
+$PullTimeoutMinutes = 30
 $calls = @{deploy=0;pull=0;tag=0;preview=0}
+function Invoke-MonitoredPull($Info,$Service,$TimeoutSeconds) {
+    if ($Info.FileName -ne 'docker.exe' -or $TimeoutSeconds -ne 1800 -or
+        $Info.Arguments -cne "pull --platform linux/amd64 ghcr.io/bakhtiyorsharipov/rms-$Service@$digest") {
+        throw 'Unexpected pull arguments.'
+    }
+    $calls.pull++
+}
 function Assert-StagingSpace {}
 function Invoke-RestMethod {
     param($Uri,$TimeoutSec,[switch]$UseBasicParsing)
@@ -37,7 +59,6 @@ function Invoke-StagingDocker {
             return (@{'com.docker.compose.project'='rms-staging';'org.opencontainers.image.revision'=$runningSha} | ConvertTo-Json)
         }
         'buildx' { return @("Digest:   $digest",'  Platform: linux/amd64') }
-        'pull' { $calls.pull++; return }
         'tag' { $calls.tag++; return }
         'image' {
             if ($args[1] -eq 'ls') { return }
