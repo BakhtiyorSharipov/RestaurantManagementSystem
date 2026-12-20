@@ -15,24 +15,31 @@ COPY src/RestaurantManagementSystem.Application/RestaurantManagementSystem.Appli
 COPY src/RestaurantManagementSystem.Infrastructure/RestaurantManagementSystem.Infrastructure.csproj src/RestaurantManagementSystem.Infrastructure/
 COPY src/RestaurantManagementSystem.API/RestaurantManagementSystem.API.csproj src/RestaurantManagementSystem.API/
 
-# Restore dependencies
-RUN dotnet restore src/RestaurantManagementSystem.API/RestaurantManagementSystem.API.csproj
+# Share packages with publish and migration bundling across builds.
+RUN --mount=type=cache,id=rms-nuget,target=/root/.nuget/packages,sharing=locked \
+    dotnet restore src/RestaurantManagementSystem.API/RestaurantManagementSystem.API.csproj -p:Configuration=Release
 
 # Copy source code
-COPY src/ src/
+COPY src/RestaurantManagementSystem.Domain/ src/RestaurantManagementSystem.Domain/
+COPY src/RestaurantManagementSystem.Application/ src/RestaurantManagementSystem.Application/
+COPY src/RestaurantManagementSystem.Infrastructure/ src/RestaurantManagementSystem.Infrastructure/
+COPY src/RestaurantManagementSystem.API/ src/RestaurantManagementSystem.API/
 
 # Publish API
 WORKDIR /src/src/RestaurantManagementSystem.API
 
-RUN dotnet publish RestaurantManagementSystem.API.csproj \
+# Allow implicit restore if BuildKit evicted packages but kept the restore layer.
+RUN --mount=type=cache,id=rms-nuget,target=/root/.nuget/packages,sharing=locked \
+    dotnet publish RestaurantManagementSystem.API.csproj \
     -c Release \
-    -o /app/publish \
-    --no-restore
+    -o /app/publish
 
 # Generate Linux EF Core migration bundle
 WORKDIR /src
 
-RUN dotnet ef migrations bundle \
+RUN --mount=type=cache,id=rms-nuget,target=/root/.nuget/packages,sharing=locked \
+    dotnet ef migrations bundle \
+    --no-build \
     --project src/RestaurantManagementSystem.Infrastructure \
     --startup-project src/RestaurantManagementSystem.API \
     --context RestaurantDbContext \

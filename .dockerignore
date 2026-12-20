@@ -1,5 +1,11 @@
 ﻿**/.dockerignore
 **/.env
+**/.env.*
+src/RestaurantManagementSystem.Client/
+src/RestaurantManagementSystem.API/wwwroot/uploads/
+temp-migration/
+**/*.dump
+**/uploads.tar.gz
 **/.git
 **/.gitignore
 **/.project

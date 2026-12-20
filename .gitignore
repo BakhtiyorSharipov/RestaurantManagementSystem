@@ -354,3 +354,12 @@ healthchecksdb
 Dockerfile.nginx.local_composed
 # Runtime uploaded files
 /src/RestaurantManagementSystem.API/wwwroot/uploads/
+
+# Local project notes and generated deployment artifacts
+/PROJECT_CONTEXT.md
+/temp-migration/
+/scripts/*.ps1.bak
+efbundle
+efbundle.exe
+*.dump
+uploads.tar.gz
