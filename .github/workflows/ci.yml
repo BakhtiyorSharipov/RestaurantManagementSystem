@@ -66,8 +66,19 @@ jobs:
           INITIAL_ADMIN_FULL_NAME: CI
         run: docker compose -p rms-staging -f docker-compose.staging.yml config --quiet
 
+  staging-updater:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test Staging automation with simulated Docker and GitHub responses
+        shell: powershell
+        run: .\tests\staging-updater.ps1
+
   images:
-    needs: [backend, frontend, staging-config]
+    needs: [backend, frontend, staging-config, staging-updater]
     if: github.event_name == 'pull_request' || github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     timeout-minutes: 35
@@ -100,12 +111,22 @@ jobs:
           docker build "${labels[@]}" -t "$client" src/RestaurantManagementSystem.Client
           echo "API_IMAGE=$api" >> "$GITHUB_ENV"
           echo "CLIENT_IMAGE=$client" >> "$GITHUB_ENV"
-      - name: Publish matching commit tags to GHCR
+      - name: Sign in to GHCR
         if: github.event_name == 'push' && github.ref == 'refs/heads/master'
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker push "$API_IMAGE"
-          docker push "$CLIENT_IMAGE"
+      - name: Publish API and client and verify the registry manifests
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        run: |
+          for image in "$API_IMAGE" "$CLIENT_IMAGE"; do
+            echo "Publishing $image"
+            for attempt in 1 2 3; do
+              if docker push "$image"; then break; fi
+              if [ "$attempt" = 3 ]; then exit 1; fi
+              sleep "$((attempt * 10))"
+            done
+            docker buildx imagetools inspect "$image"
+          done
           printf 'Published images\n\n- `%s`\n- `%s`\n' "$API_IMAGE" "$CLIENT_IMAGE" >> "$GITHUB_STEP_SUMMARY"
