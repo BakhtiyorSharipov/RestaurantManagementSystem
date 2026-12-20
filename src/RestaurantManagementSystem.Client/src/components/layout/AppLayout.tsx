@@ -21,7 +21,7 @@ import {
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { API_BASE_URL } from '../../services/api/apiClient'
+import { getImageUrl } from '../../utils/imageUtils'
 import { useAuth } from '../../app/providers/AuthProvider'
 import { useTheme } from '../../app/providers/ThemeProvider'
 import { useRestaurantSettings } from '../../app/providers/RestaurantSettingsProvider'
@@ -111,9 +111,7 @@ function AppLayout() {
     const isCashierPage = location.pathname === '/cashier'
 
     const restaurantName = settings?.restaurantName || 'Restaurant'
-    const logoUrl = settings?.logoUrl
-        ? new URL(settings.logoUrl, API_BASE_URL).toString()
-        : null
+    const logoUrl = getImageUrl(settings?.logoUrl)
 
     const locale =
         i18n.language === 'tg'

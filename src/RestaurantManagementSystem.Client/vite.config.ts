@@ -7,4 +7,21 @@ export default defineConfig({
     react(),
     tailwindcss(),
   ],
+  server: {
+    proxy: {
+      '/api': {
+        target: 'http://localhost:5031',
+        changeOrigin: true,
+      },
+      '/hubs': {
+        target: 'http://localhost:5031',
+        changeOrigin: true,
+        ws: true,
+      },
+      '/uploads': {
+        target: 'http://localhost:5031',
+        changeOrigin: true,
+      },
+    },
+  },
 })

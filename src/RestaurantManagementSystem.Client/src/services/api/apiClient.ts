@@ -1,7 +1,7 @@
 
 import axios from 'axios'
 
-export const API_BASE_URL = 'http://localhost:5031/api/v1'
+export const API_BASE_URL = '/api/v1'
 
 export const AUTH_SESSION_EXPIRED_EVENT = 'auth:session-expired'
 
