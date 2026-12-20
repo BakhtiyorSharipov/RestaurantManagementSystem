@@ -90,6 +90,22 @@ jobs:
         shell: powershell
         run: .\tests\manual-rollback.ps1
 
+      - name: Verify the portable restaurant kit and simulate Windows setup
+        shell: powershell
+        run: .\tests\windows-install.ps1
+      - name: Assemble the Windows kit from the explicit file list
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        shell: powershell
+        run: |
+          . .\scripts\windows-kit.ps1
+          Copy-RestaurantKit (Get-Location).Path "$env:RUNNER_TEMP\RMS-Windows" -FromRepository
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        with:
+          name: RMS-Windows
+          path: ${{ runner.temp }}/RMS-Windows/
+          if-no-files-found: error
+
   images:
     needs: [backend, frontend, staging-config, staging-updater]
     if: github.event_name == 'pull_request' || github.ref == 'refs/heads/master'
@@ -124,6 +140,26 @@ jobs:
           docker build "${labels[@]}" -t "$client" src/RestaurantManagementSystem.Client
           echo "API_IMAGE=$api" >> "$GITHUB_ENV"
           echo "CLIENT_IMAGE=$client" >> "$GITHUB_ENV"
+      - name: Smoke test fresh database, migrations and first admin through the frontend
+        run: |
+          set -euo pipefail
+          export COMPOSE_FILE=docker-compose.restaurant.yml
+          export RMS_VERSION=0.0.1 POSTGRES_DB=restaurant POSTGRES_USER=rms
+          export JWT_ISSUER=RMS JWT_AUDIENCE=RMSClient INITIAL_ADMIN_USERNAME=admin
+          export INITIAL_ADMIN_FULL_NAME="Restaurant Administrator"
+          export POSTGRES_PASSWORD="$(openssl rand -hex 32)"
+          export JWT_SECRET="$(openssl rand -hex 32)"
+          export INITIAL_ADMIN_PASSWORD="$(openssl rand -hex 16)"
+          docker tag "$API_IMAGE" rms-api:$RMS_VERSION
+          docker tag "$CLIENT_IMAGE" rms-client:$RMS_VERSION
+          docker pull postgres:16-alpine
+          docker compose up -d --no-build --pull never --wait --wait-timeout 120 db
+          docker compose run --rm --no-deps -T --pull never --entrypoint /app/efbundle api
+          docker compose up -d --no-build --pull never --wait --wait-timeout 180
+          curl -fsS --retry 5 --retry-connrefused http://127.0.0.1:8080/ -o /dev/null
+          jq -nc '{username:"admin",password:env.INITIAL_ADMIN_PASSWORD}' |
+            curl -fsS -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:8080/api/v1.0/authentication/login |
+            jq -e '(.accessToken | length) > 0 and .employee.username == "admin"' >/dev/null
       - name: Sign in to GHCR
         if: github.event_name == 'push' && github.ref == 'refs/heads/master'
         env:
