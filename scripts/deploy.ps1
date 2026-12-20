@@ -20,11 +20,15 @@ param(
     [ValidateRange(1,1024)][int]$MinimumFreeGB = 10,
     [switch]$UseExistingImages,
     [switch]$PreviewRegistryImages,
+    [ValidateNotNullOrEmpty()][string]$ProductionReceipt,
     [switch]$PassThru,
     [switch]$SimulateFailure
 )
 
 $ErrorActionPreference = 'Stop'
+if ($ProductionReceipt -and ($Environment -ne 'Production' -or $UseExistingImages -or $PreviewRegistryImages -or $SimulateFailure)) {
+    throw 'Production receipts cannot be combined with Staging or other image selection options.'
+}
 if ($PreviewRegistryImages -and (!$WhatIfPreference -or $Environment -ne 'Staging' -or $UseExistingImages)) {
     throw 'Registry preview requires Staging -WhatIf without local images.'
 }
@@ -48,7 +52,7 @@ $containers = @{db=$config.DbContainer; api=$config.ApiContainer; client=$config
 # database credentials or raw command output in error messages.
 function Invoke-DeployProcess {
     param([string]$Step, [string[]]$Arguments, [string]$Tag, [int]$Seconds=45,
-          [string]$Exe='docker.exe')
+          [string]$Exe='docker.exe', [switch]$ProgressUpdates)
     $info = New-Object System.Diagnostics.ProcessStartInfo
     $info.FileName = $Exe
     $info.WorkingDirectory = $config.ProjectPath
@@ -67,7 +71,11 @@ function Invoke-DeployProcess {
     try {
         $stdout = $process.StandardOutput.ReadToEndAsync()
         $stderr = $process.StandardError.ReadToEndAsync()
-        if (!$process.WaitForExit($Seconds * 1000)) {
+        $timer = [Diagnostics.Stopwatch]::StartNew()
+        while ($ProgressUpdates -and $timer.Elapsed.TotalSeconds -lt $Seconds -and !$process.WaitForExit(15000)) {
+            Write-Host "$Step still running after $([int]$timer.Elapsed.TotalSeconds) seconds."
+        }
+        if (!$process.WaitForExit([Math]::Max(0, [int]($Seconds * 1000 - $timer.ElapsedMilliseconds)))) {
             $runState.Uncertain = $true
             & taskkill.exe /PID $process.Id /T /F *> $null
             throw "$Step timed out. Check Docker for unfinished work before retrying."
@@ -207,6 +215,9 @@ try {
     }
     if ($config.Name -eq 'Production') {
         . "$PSScriptRoot\backup-policy.ps1"
+        $releaseRoot = 'D:\RMS-Logs\Production'
+        $pending = Join-Path $releaseRoot 'pending-release.json'
+        if (Test-Path -LiteralPath $pending) { throw "Inspect the previous incomplete release before proceeding: $pending" }
         foreach ($dir in (Split-Path -Parent $config.BackupRoot),$config.BackupRoot) {
             if (Test-Path -LiteralPath $dir) { Assert-RmsDirectory $dir }
         }
@@ -216,6 +227,12 @@ try {
         $original -cnotmatch $versionPattern) { throw 'Expected one RMS_VERSION=X.Y.Z line.' }
     $previous = $Matches[1]
     if ($previous -eq $Version) { throw 'This version is already configured.' }
+    if ($ProductionReceipt) {
+        . "$PSScriptRoot\production-release.ps1"
+        $release = Read-ProductionReceipt $ProductionReceipt $Version $previous
+        $receiptPath = Join-Path $releaseRoot "release-$Version.json"
+        if (Test-Path -LiteralPath $receiptPath) { throw 'This release already has a Production receipt.' }
+    }
     $composeKeys = [regex]::Matches([IO.File]::ReadAllText($config.ComposeFile),'\$\{(\w+)\}') |
         ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique
     Write-Host "$Environment ($($config.ProjectName)): $previous -> $Version"
@@ -225,7 +242,9 @@ try {
     $oldImages = Get-ImageIds $previous
     Assert-RunningRelease $previous $oldImages
     $existing = Get-ImageIds $Version
-    if ($UseExistingImages) {
+    if ($ProductionReceipt) {
+        $pinned = Get-ProductionPlan $release $existing
+    } elseif ($UseExistingImages) {
         foreach ($service in 'api','client') {
             if (!$existing[$service]) { throw "Missing local $service image for $Version." }
             if ($SimulateFailure -and $existing[$service] -eq $oldImages[$service]) {
@@ -249,7 +268,8 @@ try {
         Write-Host "Staging rollback test: back up, switch to $Version, verify, simulate failure, roll back to $previous."
         Write-Host 'No build, migration bundle or version file update. Expect a nonzero exit.'
     } else {
-        $plan = if ($PreviewRegistryImages) { 'use verified GHCR images' }
+        $plan = if ($ProductionReceipt) { 'promote the selected Staging digests without rebuilding' }
+                elseif ($PreviewRegistryImages) { 'use verified GHCR images' }
                 elseif ($UseExistingImages) { 'reuse local API/client images' } else { 'build API/client' }
         Write-Host "Backup to $($config.BackupRoot), $plan, migrate, switch, verify, save version."
     }
@@ -259,6 +279,14 @@ try {
         throw 'Production deployment cancelled.'
     }
 
+    if ($ProductionReceipt) {
+        $existing = Prepare-ProductionImages $release $pinned
+        $UseExistingImages = $true
+        Assert-FreeSpace
+        Assert-RunningRelease $previous $oldImages
+        [void][IO.Directory]::CreateDirectory($releaseRoot)
+        Assert-RmsDirectory $releaseRoot
+    }
     Write-Host '[1/5] Creating mandatory backup'
     $backupArgs = @('-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',$backupScript,'-Environment',$config.Name)
     $result = Invoke-DeployProcess 'Backup' $backupArgs $previous 900 'powershell.exe'
@@ -293,6 +321,11 @@ try {
     Assert-ComposeTarget $Version
     if ((Get-MigrationHistory) -cne $baseline) { throw 'Schema history changed during preparation.' }
 
+    if ($ProductionReceipt) {
+        $receipt = [ordered]@{environment='Production';version=$Version;previous=$previous;commit=$release.commit
+            references=$pinned;images=$candidate;backup=$folder}
+        $receipt | ConvertTo-Json | Out-File -FilePath $pending -NoClobber -Encoding utf8
+    }
     if ($SimulateFailure) {
         Write-Host '[3/5] Skipping migrations for the Staging rollback test'
         $after = $baseline
@@ -340,6 +373,7 @@ try {
         }
         throw $failure
     }
+    if ($ProductionReceipt) { [IO.File]::Move($pending,$receiptPath) }
     Write-Host "$Environment deployment verified: $Version"
     if ($PassThru) { [pscustomobject]@{ Backup = $folder; Version = $Version } }
 } finally {
