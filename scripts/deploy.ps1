@@ -205,6 +205,12 @@ try {
     foreach ($path in $config.EnvFile, $config.ComposeFile, $backupScript) {
         if (!(Test-Path -LiteralPath $path -PathType Leaf)) { throw "Missing file: $path" }
     }
+    if ($config.Name -eq 'Production') {
+        . "$PSScriptRoot\backup-policy.ps1"
+        foreach ($dir in (Split-Path -Parent $config.BackupRoot),$config.BackupRoot) {
+            if (Test-Path -LiteralPath $dir) { Assert-RmsDirectory $dir }
+        }
+    }
     $original = [IO.File]::ReadAllText($config.EnvFile)
     if ([regex]::Matches($original,'(?im)^\s*(?:export\s+)?RMS_VERSION\s*=').Count -ne 1 -or
         $original -cnotmatch $versionPattern) { throw 'Expected one RMS_VERSION=X.Y.Z line.' }
@@ -265,6 +271,9 @@ try {
     foreach ($file in 'database.dump','uploads.tar.gz','images.txt') {
         $item = Get-Item -LiteralPath (Join-Path $folder $file)
         if ($item.PSIsContainer -or !$item.Length) { throw "Invalid backup file: $file" }
+    }
+    if ($config.Name -eq 'Production') {
+        New-RmsBackupReceipt -Root $config.BackupRoot -Folder $folder -Kind PreRelease
     }
     Write-Host "Validated backup: $folder"
     Assert-FreeSpace
