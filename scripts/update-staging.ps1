@@ -106,6 +106,28 @@ function Get-NextVersion([string]$Version) {
     return "$($Matches[1]).$([int]$Matches[2] + 1)"
 }
 
+# Do not immediately reinstall a build the operator rolled back. Keep the
+# original receipts and allocate a fresh version for a later master commit.
+function Get-StagingTargetVersion([string]$CurrentVersion,[string]$Commit) {
+    $nextVersion = Get-NextVersion $CurrentVersion
+    while (Test-Path -LiteralPath "$logRoot\release-$nextVersion.json") {
+        $path = "$logRoot\rollback-$nextVersion.json"
+        if (!(Test-Path -LiteralPath $path)) { throw "Unreconciled release $nextVersion." }
+        $rollback = Get-Content -Raw -LiteralPath $path | ConvertFrom-Json
+        $rejected = Get-Content -Raw -LiteralPath "$logRoot\release-$nextVersion.json" | ConvertFrom-Json
+        if ($rollback.environment -cne 'Staging' -or $rollback.from -cne $nextVersion -or
+            $rollback.to -cne $CurrentVersion -or $rejected.previous -cne $CurrentVersion -or
+            $rejected.version -cne $nextVersion -or $rollback.rejectedCommit -cne $rejected.commit -or
+            $rollback.rejectedCommit -cnotmatch '\A[a-f0-9]{40}\z') { throw 'Inconsistent rollback record.' }
+        if ($rollback.rejectedCommit -ceq $Commit) {
+            Write-Host "Skipping rolled-back commit $Commit."
+            return
+        }
+        $nextVersion = Get-NextVersion $nextVersion
+    }
+    return $nextVersion
+}
+
 function Assert-StagingSpace {
     foreach ($drive in @($env:SystemDrive,'D:') | Select-Object -Unique) {
         if ([IO.DriveInfo]::new($drive).AvailableFreeSpace -lt 10GB) { throw "Low space on $drive" }
@@ -130,7 +152,8 @@ function Invoke-StagingUpdate {
     $lines = @(Get-Content -LiteralPath $target.EnvFile | Where-Object { $_ -match '^RMS_VERSION=' })
     if ($lines.Count -ne 1) { throw 'Expected one Staging version.' }
     $current = $lines[0].Substring(12).Trim()
-    $next = Get-NextVersion $current
+    $next = Get-StagingTargetVersion $current $sha
+    if (!$next) { return }
     if (Test-Path -LiteralPath $pending) {
         $attempt = Get-Content -Raw -LiteralPath $pending | ConvertFrom-Json
         if ($attempt.commit -cne $sha -or $attempt.version -cne $next -or $attempt.previous -cne $current) {
@@ -198,6 +221,10 @@ function Invoke-StagingUpdate {
     }
     $result = Invoke-StagingRelease $next
     if ($result.Version -ne $next -or !$result.Backup) { throw 'Missing deployment receipt.' }
+    $record['environment'] = 'Staging'
+    $record['previousImages'] = $result.PreviousImages
+    $record['migrationsBefore'] = $result.MigrationsBefore
+    $record['migrationsAfter'] = $result.MigrationsAfter
     $record['backup'] = $result.Backup
     $record | ConvertTo-Json | Set-Content -LiteralPath $pending -Encoding UTF8
     [IO.File]::Move($pending,(Join-Path $logRoot "release-$next.json"))

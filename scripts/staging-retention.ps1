@@ -30,7 +30,24 @@ try {
         Sort-Object { [version]$_.version } -Descending)
     if ($releases.Count -le 2) { Write-Host 'No expired managed releases.'; return }
     $latest = $releases[0]
-    if ($latest.previous -ne $releases[1].version) { throw 'Nonconsecutive releases. Review manually.' }
+    if (Test-Path -LiteralPath "$root\rollback-$($latest.version).json") {
+        Write-Host 'Latest release rolled back. Keeping all Staging backups until the next deployment.'
+        return
+    }
+    if ($latest.previous -ne $releases[1].version) {
+        $prior = @($releases | Where-Object version -eq $latest.previous)
+        if ($prior.Count -ne 1) { throw 'Missing previous release.' }
+        $others = @($releases | Where-Object { $_.version -notin @($latest.version,$latest.previous) })
+        foreach ($skipped in $others) {
+            if ([version]$skipped.version -le [version]$latest.previous) { continue }
+            $event = Get-Content -Raw -LiteralPath "$root\rollback-$($skipped.version).json" | ConvertFrom-Json
+            if ($event.environment -cne 'Staging' -or $event.from -cne $skipped.version -or
+                $event.to -cne $latest.previous -or $event.rejectedCommit -cne $skipped.commit) {
+                throw 'Unverified gap in Staging release history.'
+            }
+        }
+        $releases = @($latest,$prior[0]) + $others
+    }
     if (@($releases.backup | Sort-Object -Unique).Count -ne $releases.Count) { throw 'Duplicate backup paths.' }
     foreach ($path in @((Split-Path -Parent $target.BackupRoot),$target.BackupRoot,$latest.backup,$releases[1].backup)) {
         if ((Get-Item -LiteralPath $path).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Redirected backup.' }
