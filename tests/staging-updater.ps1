@@ -74,7 +74,7 @@ function Invoke-StagingRelease([string]$Version,[switch]$Preview) {
     if ($Version -ne '1.0.3') { throw 'Wrong version.' }
     if ($Preview) { $calls.preview++; return }
     $calls.deploy++
-    return @{Version=$Version;Backup='test-backup'}
+    return @{Version=$Version;Backup='test-backup';PreviousImages=@{api=$digest;client=$digest};MigrationsBefore='m1';MigrationsAfter='m1'}
 }
 [void][IO.Directory]::CreateDirectory($logRoot)
 try {
@@ -101,9 +101,14 @@ try {
     'failed' | Set-Content -LiteralPath $pending
     try { Invoke-StagingUpdate; throw 'Ignored pending attempt.' }
     catch { if ($_.Exception.Message -notlike 'Previous attempt incomplete*') { throw } }
-    Write-Host 'All six Staging updater scenarios passed.'
+    $record = Get-Content -Raw "$logRoot\release-1.0.3.json" | ConvertFrom-Json
+    if ($record.previousImages.api -ne $digest -or $record.migrationsAfter -ne 'm1' -or $record.migrationsBefore -ne 'm1') { throw 'Lost rollback evidence.' }
+    @{environment='Staging';from='1.0.3';to='1.0.2';rejectedCommit=$commit} | ConvertTo-Json | Set-Content "$logRoot\rollback-1.0.3.json"
+    if (Get-StagingTargetVersion '1.0.2' $commit) { throw 'Reinstalled rejected commit.' }
+    if ((Get-StagingTargetVersion '1.0.2' ('b'*40)) -ne '1.0.4') { throw 'Reused rejected version.' }
+    Write-Host 'Staging updater and rollback suppression scenarios passed.'
 } finally {
-    foreach ($name in 'version','pending.json','release-1.0.3.json') {
+    foreach ($name in 'version','pending.json','release-1.0.3.json','rollback-1.0.3.json') {
         [IO.File]::Delete((Join-Path $logRoot $name))
     }
     [IO.Directory]::Delete($logRoot,$false)
