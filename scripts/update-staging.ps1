@@ -5,7 +5,11 @@ Preview by default. -Apply permits changes. -Resume acknowledges a previous
 failed attempt after manual inspection of migrations, containers and backups.
 #>
 [CmdletBinding(SupportsShouldProcess)]
-param([switch]$Apply, [switch]$Resume)
+param(
+    [switch]$Apply,
+    [switch]$Resume,
+    [ValidateRange(1,120)][int]$PullTimeoutMinutes = 30
+)
 
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\environment.ps1"
@@ -37,6 +41,54 @@ function Invoke-StagingDocker {
     $output = & docker.exe @args
     if ($LASTEXITCODE -ne 0) { throw "Docker $($args[0]) failed (exit $LASTEXITCODE)." }
     return $output
+}
+
+function Invoke-MonitoredPull {
+    param([Diagnostics.ProcessStartInfo]$Info, [string]$Service, [int]$TimeoutSeconds)
+    $Info.UseShellExecute = $false
+    $Info.CreateNoWindow = $true
+    $Info.RedirectStandardOutput = $true
+    $Info.RedirectStandardError = $true
+    $timer = [Diagnostics.Stopwatch]::StartNew()
+    $heartbeat = 15
+    Write-Host "Pulling Staging $Service (limit $TimeoutSeconds seconds)..."
+    $process = [Diagnostics.Process]::Start($Info)
+    try {
+        # Drain stderr concurrently to prevent a full pipe from blocking Docker.
+        $errors = $process.StandardError.ReadToEndAsync()
+        $line = $process.StandardOutput.ReadLineAsync()
+        while ($line -or !$process.HasExited) {
+            $elapsed = [int][Math]::Floor($timer.Elapsed.TotalSeconds)
+            if ($elapsed -ge $TimeoutSeconds) {
+                throw "Staging $Service pull timed out after $TimeoutSeconds seconds. Check Docker before retrying."
+            }
+            if ($elapsed -ge $heartbeat) {
+                Write-Host "[$Service] Still waiting for Docker after $elapsed seconds."
+                $heartbeat = $elapsed + 15
+            }
+            if (!$line) {
+                [void]$process.WaitForExit(250)
+            } elseif ($line.Wait(250)) {
+                $message = $line.GetAwaiter().GetResult()
+                if ($null -eq $message) { $line = $null; continue }
+                if ($message) { Write-Host "[$Service] $message" }
+                $line = $process.StandardOutput.ReadLineAsync()
+            }
+        }
+        if ($process.ExitCode -ne 0) {
+            $details = $errors.GetAwaiter().GetResult()
+            $hint = if ($details -match 'denied|unauthorized') { 'Check GHCR access.' }
+                    elseif ($details -match 'timeout|network|connection') { 'Check the network connection.' }
+                    else { 'Check Docker Desktop and available space.' }
+            throw "Staging $Service pull failed (exit $($process.ExitCode)). $hint"
+        }
+        Write-Host "[$Service] Pull completed in $([math]::Round($timer.Elapsed.TotalSeconds,1)) seconds."
+    } finally {
+        # Only the client process started above, never the Docker daemon or running containers.
+        try {
+            if (!$process.HasExited) { $process.Kill(); [void]$process.WaitForExit(5000) }
+        } finally { $process.Dispose() }
+    }
 }
 
 function Get-PinnedReference([string]$Service, [string]$Commit) {
@@ -125,7 +177,8 @@ function Invoke-StagingUpdate {
     $ids = @{}
     foreach ($service in $services) {
         $ref = $refs[$service]
-        Invoke-StagingDocker pull --platform linux/amd64 $ref | Out-Null
+        $info = [Diagnostics.ProcessStartInfo]::new('docker.exe',"pull --platform linux/amd64 $ref")
+        Invoke-MonitoredPull $info $service ($PullTimeoutMinutes * 60)
         $meta = Invoke-StagingDocker image inspect $ref | ConvertFrom-Json
         $labels = $meta.Config.Labels
         if ($meta.Id -cnotmatch '^sha256:[0-9a-f]{64}$' -or
