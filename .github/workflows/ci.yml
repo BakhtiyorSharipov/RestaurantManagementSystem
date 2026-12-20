@@ -1,0 +1,67 @@
+name: CI
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+    branches: [master]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet build RestaurantManagementSystem.sln -c Release
+      - run: dotnet test RestaurantManagementSystem.sln -c Release --no-build -- RunConfiguration.TreatNoTestsAsError=true
+
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: src/RestaurantManagementSystem.Client
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: src/RestaurantManagementSystem.Client/package-lock.json
+      - run: npm ci
+      - run: npm run build
+
+  staging-config:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate Compose without starting services
+        env:
+          RMS_VERSION: '0.0.0'
+          POSTGRES_DB: ci
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: placeholder
+          JWT_ISSUER: ci
+          JWT_AUDIENCE: ci
+          JWT_SECRET: placeholder
+          INITIAL_ADMIN_USERNAME: ci
+          INITIAL_ADMIN_PASSWORD: placeholder
+          INITIAL_ADMIN_FULL_NAME: CI
+        run: docker compose -p rms-staging -f docker-compose.staging.yml config --quiet
