@@ -20,13 +20,16 @@ $fixture = Join-Path ([IO.Path]::GetTempPath()) ('rms-install-' + [guid]::NewGui
 $files = @(Get-KitFiles $root)
 try {
     New-PrivateDirectory $fixture
-    Copy-RestaurantKit $root $fixture
+    Copy-RestaurantKit $root $fixture -FromRepository
+    if ((Get-FileHash "$fixture\docker-compose.yml").Hash -cne (Get-FileHash "$root\docker-compose.restaurant.yml").Hash) {
+        throw 'Package does not contain the tracked restaurant Compose template.'
+    }
     $receipt = "$fixture\scripts\restaurant-release.json"
     $release = Read-ProductionReceipt $receipt '1.0.7' '0.0.0'
     if ($release.migrations.Count -ne 9 -or $release.previous -or $release.backup) { throw 'Unexpected release metadata.' }
     if ($files -match '\.env|\.bak|appsettings|\.dump|\.tar|update-staging|\.git') { throw 'Unsafe package entry.' }
     if (@(Get-ChildItem -File -Force -Recurse -LiteralPath $fixture).Count -ne $files.Count) { throw 'Unexpected file.' }
-    Assert-Blocked { Copy-RestaurantKit $root $fixture } '*already exists*'
+    Assert-Blocked { Copy-RestaurantKit $fixture $fixture } '*already exists*'
     Assert-Blocked { New-PrivateDirectory $fixture } 'Directory already*'
     $secret = New-RestaurantSecret
     if ($secret -cnotmatch '^[0-9A-F]{64}$' -or $secret -eq (New-RestaurantSecret)) { throw 'Secret generation failed.' }

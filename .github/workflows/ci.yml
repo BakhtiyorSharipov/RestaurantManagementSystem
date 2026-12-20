@@ -98,7 +98,7 @@ jobs:
         shell: powershell
         run: |
           . .\scripts\windows-kit.ps1
-          Copy-RestaurantKit (Get-Location).Path "$env:RUNNER_TEMP\RMS-Windows"
+          Copy-RestaurantKit (Get-Location).Path "$env:RUNNER_TEMP\RMS-Windows" -FromRepository
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'push' && github.ref == 'refs/heads/master'
         with:
@@ -143,6 +143,7 @@ jobs:
       - name: Smoke test fresh database, migrations and first admin through the frontend
         run: |
           set -euo pipefail
+          export COMPOSE_FILE=docker-compose.restaurant.yml
           export RMS_VERSION=0.0.1 POSTGRES_DB=restaurant POSTGRES_USER=rms
           export JWT_ISSUER=RMS JWT_AUDIENCE=RMSClient INITIAL_ADMIN_USERNAME=admin
           export INITIAL_ADMIN_FULL_NAME="Restaurant Administrator"

@@ -17,9 +17,13 @@ function Get-KitFiles([string]$Root) {
     }
 }
 
-function Copy-RestaurantKit([string]$Root,[string]$Destination) {
+function Copy-RestaurantKit([string]$Root,[string]$Destination,[switch]$FromRepository) {
     foreach ($file in Get-KitFiles $Root) {
-        $source = Get-Item -LiteralPath "$Root\$file" -ErrorAction Stop
+        # Never package a developer's ignored Production Compose file.
+        $inputName = if ($FromRepository -and $file -eq 'docker-compose.yml') {
+            'docker-compose.restaurant.yml'
+        } else { $file }
+        $source = Get-Item -LiteralPath "$Root\$inputName" -ErrorAction Stop
         if ($source.PSIsContainer -or ($source.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
             throw "Unexpected kit file $file."
         }
