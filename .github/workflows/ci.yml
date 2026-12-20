@@ -86,6 +86,10 @@ jobs:
         shell: powershell
         run: .\tests\image-retention.ps1
 
+      - name: Verify manual rollback safeguards
+        shell: powershell
+        run: .\tests\manual-rollback.ps1
+
   images:
     needs: [backend, frontend, staging-config, staging-updater]
     if: github.event_name == 'pull_request' || github.ref == 'refs/heads/master'

@@ -19,6 +19,7 @@ param(
     [Parameter(Mandatory)][ValidatePattern('\A[0-9]+\.[0-9]+\.[0-9]+\z')][string]$Version,
     [ValidateRange(1,1024)][int]$MinimumFreeGB = 10,
     [switch]$UseExistingImages,
+    [switch]$ManualRollback,
     [switch]$PreviewRegistryImages,
     [ValidateNotNullOrEmpty()][string]$ProductionReceipt,
     [switch]$PassThru,
@@ -26,6 +27,9 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+if ($ManualRollback -and (!$UseExistingImages -or $ProductionReceipt -or $PreviewRegistryImages -or $SimulateFailure)) {
+    throw 'Manual rollback requires the verified local image pair only.'
+}
 if ($ProductionReceipt -and ($Environment -ne 'Production' -or $UseExistingImages -or $PreviewRegistryImages -or $SimulateFailure)) {
     throw 'Production receipts cannot be combined with Staging or other image selection options.'
 }
@@ -227,6 +231,13 @@ try {
         $original -cnotmatch $versionPattern) { throw 'Expected one RMS_VERSION=X.Y.Z line.' }
     $previous = $Matches[1]
     if ($previous -eq $Version) { throw 'This version is already configured.' }
+    if ($ManualRollback) {
+        . "$PSScriptRoot\rollback-policy.ps1"
+        $sourceReceipt = Read-RollbackSource $config.Name $previous
+        $releaseRoot = "D:\RMS-Logs\$($config.Name)"
+        if ($config.Name -eq 'Staging') { $pending = Join-Path $releaseRoot 'pending.json' }
+        $receiptPath = Join-Path $releaseRoot "rollback-$previous.json"
+    }
     if ($ProductionReceipt) {
         . "$PSScriptRoot\production-release.ps1"
         $release = Read-ProductionReceipt $ProductionReceipt $Version $previous
@@ -256,7 +267,10 @@ try {
         throw 'Target image already exists. Choose a new release version.'
     }
     $baseline = Get-MigrationHistory
-    if ($SimulateFailure) {
+    if ($ManualRollback) {
+        Assert-RollbackEvidence $sourceReceipt $Version $oldImages $existing $baseline
+        Write-Host "Back up $Environment, switch only API/client to $Version, verify and save version. No database migration or restore."
+    } elseif ($SimulateFailure) {
         # This guards against checkout drift. It cannot prove a binary is compatible.
         $migrationPath = Join-Path $config.ProjectPath 'src\RestaurantManagementSystem.Infrastructure\Migrations'
         $expected = @(Get-ChildItem -LiteralPath $migrationPath -File |
@@ -273,8 +287,13 @@ try {
                 elseif ($UseExistingImages) { 'reuse local API/client images' } else { 'build API/client' }
         Write-Host "Backup to $($config.BackupRoot), $plan, migrate, switch, verify, save version."
     }
-    if (!$PSCmdlet.ShouldProcess($config.ProjectName, "Deploy $Version")) { return }
-    if ($Environment -eq 'Production' -and
+    $operation = if ($ManualRollback) { "Roll back applications to $Version" } else { "Deploy $Version" }
+    if (!$PSCmdlet.ShouldProcess($config.ProjectName, $operation)) { return }
+    if ($ManualRollback) {
+        if (!$PSCmdlet.ShouldContinue("Back up and switch $Environment applications from $previous to $Version with the current database?", 'Manual rollback')) {
+            throw 'Manual rollback cancelled.'
+        }
+    } elseif ($Environment -eq 'Production' -and
         !$PSCmdlet.ShouldContinue("Deploy Production $previous -> $Version including database migrations?", 'Production approval')) {
         throw 'Production deployment cancelled.'
     }
@@ -321,12 +340,19 @@ try {
     Assert-ComposeTarget $Version
     if ((Get-MigrationHistory) -cne $baseline) { throw 'Schema history changed during preparation.' }
 
-    if ($ProductionReceipt) {
+    if ($ManualRollback) {
+        $receipt = [ordered]@{environment=$config.Name;from=$previous;to=$Version;rejectedCommit=$sourceReceipt.commit
+            images=$candidate;previousImages=$oldImages;backup=$folder;migrations=$baseline}
+        $receipt | ConvertTo-Json | Out-File -FilePath $pending -NoClobber -Encoding utf8
+    } elseif ($ProductionReceipt) {
         $receipt = [ordered]@{environment='Production';version=$Version;previous=$previous;commit=$release.commit
-            references=$pinned;images=$candidate;backup=$folder}
+            references=$pinned;images=$candidate;backup=$folder;previousImages=$oldImages;migrationsBefore=$baseline}
         $receipt | ConvertTo-Json | Out-File -FilePath $pending -NoClobber -Encoding utf8
     }
-    if ($SimulateFailure) {
+    if ($ManualRollback) {
+        Write-Host '[3/5] Skipping migrations for manual application rollback'
+        $after = $baseline
+    } elseif ($SimulateFailure) {
         Write-Host '[3/5] Skipping migrations for the Staging rollback test'
         $after = $baseline
     } else {
@@ -335,6 +361,10 @@ try {
             $migration = @('run','--rm','--no-deps','-T','--pull','never','--entrypoint','/app/efbundle','api')
             Invoke-DeployProcess 'Migration' ($compose + $migration) $Version 900 | Out-Null
             $after = Get-MigrationHistory
+            if ($ProductionReceipt) {
+                $receipt['migrationsAfter'] = $after
+                $receipt | ConvertTo-Json | Set-Content -LiteralPath $pending -Encoding utf8
+            }
         } catch {
             Write-Warning 'Migration state uncertain. Inspect the database before retrying. No database restore attempted.'
             throw
@@ -343,6 +373,7 @@ try {
     try {
         Write-Host '[4/5] Switching and verifying application containers'
         Invoke-ApplicationSwitch $Version $candidate
+        if ($ManualRollback -and (Get-MigrationHistory) -cne $baseline) { throw 'Schema changed during rollback.' }
         if ($SimulateFailure) {
             Write-Host "[5/5] Candidate $Version verified. Triggering Staging rollback."
             throw "Simulated Staging deployment failure after verification of $Version."
@@ -373,9 +404,12 @@ try {
         }
         throw $failure
     }
-    if ($ProductionReceipt) { [IO.File]::Move($pending,$receiptPath) }
+    if ($ProductionReceipt -or $ManualRollback) { [IO.File]::Move($pending,$receiptPath) }
     Write-Host "$Environment deployment verified: $Version"
-    if ($PassThru) { [pscustomobject]@{ Backup = $folder; Version = $Version } }
+    if ($PassThru) {
+        [pscustomobject]@{ Backup=$folder; Version=$Version; PreviousImages=$oldImages
+            MigrationsBefore=$baseline; MigrationsAfter=$after }
+    }
 } finally {
     if ($locked) { $lock.ReleaseMutex() }
     $lock.Dispose()
