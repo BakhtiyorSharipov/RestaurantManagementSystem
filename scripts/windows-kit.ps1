@@ -31,6 +31,14 @@ function Copy-RestaurantKit([string]$Root,[string]$Destination,[string]$ReleaseF
         }
         $target = Join-Path $Destination ($file.Replace('\','/'))
         [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($target))
-        [IO.File]::Copy($source.FullName,$target,$false)
+        if (!$ReleaseFile -and $Destination -ieq 'C:\RMS' -and $file.EndsWith('.ps1')) {
+            # Materialize the fixed installation paths before the installed tasks pin these scripts.
+            $text = [IO.File]::ReadAllText($source.FullName).Replace('D:\RMS','C:\RMS')
+            $writer = [IO.File]::Open($target,[IO.FileMode]::CreateNew)
+            try {
+                $bytes = [Text.Encoding]::UTF8.GetBytes($text)
+                $writer.Write($bytes,0,$bytes.Length)
+            } finally { $writer.Dispose() }
+        } else { [IO.File]::Copy($source.FullName,$target,$false) }
     }
 }

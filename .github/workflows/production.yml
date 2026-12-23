@@ -76,6 +76,12 @@ jobs:
           Export-ProductionKit $root "$env:RUNNER_TEMP/release" $manifest
           "version=$($manifest.version)" >> $env:GITHUB_OUTPUT
           "Verified v$($manifest.version) from $($manifest.commit). No restaurant was updated." >> $env:GITHUB_STEP_SUMMARY
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build standalone Windows setup with the exact approved kit
+        shell: pwsh
+        run: ./scripts/build-setup.ps1 -Directory "$env:RUNNER_TEMP/release"
       - uses: actions/upload-artifact@v4
         id: upload
         if: github.event.pull_request.merged == true
@@ -87,6 +93,7 @@ jobs:
             ${{ runner.temp }}/release/release.json
             ${{ runner.temp }}/release/RMS-Windows.zip
             ${{ runner.temp }}/release/checksums.txt
+            ${{ runner.temp }}/release/RMS-Setup.exe
 
   publish:
     needs: verify
@@ -125,6 +132,10 @@ jobs:
           cosign verify-blob --bundle checksums.sigstore.json \
             --certificate-identity "$identity" \
             --certificate-oidc-issuer https://token.actions.githubusercontent.com checksums.txt
+          cosign sign-blob --yes --bundle RMS-Setup.exe.sigstore.json RMS-Setup.exe
+          cosign verify-blob --bundle RMS-Setup.exe.sigstore.json \
+            --certificate-identity "$identity" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com RMS-Setup.exe
           gh release create "v$VERSION" --target "$MERGE" --title "Restaurant Management System v$VERSION" \
-            --notes "Approved master commit $SOURCE. Install RMS-Windows.zip on new PCs. Existing sites use release.json for a manual update during closed hours." \
-            RMS-Windows.zip release.json checksums.txt checksums.sigstore.json
+            --notes "Approved master commit $SOURCE. New Windows PCs use RMS-Setup.exe. Existing sites use Manager after closing. See docs/windows-install.md for signature verification." \
+            RMS-Setup.exe RMS-Setup.exe.sigstore.json RMS-Windows.zip release.json checksums.txt checksums.sigstore.json

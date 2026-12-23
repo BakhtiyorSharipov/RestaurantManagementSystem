@@ -9,7 +9,7 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $root = (Get-Location).ProviderPath
 $scripts = Join-Path $root 'scripts'
-$logs = 'D:\RMS-Logs\Production'
+$logs = if ($root -ieq 'C:\RMS') { 'C:\RMS-Logs\Production' } else { 'D:\RMS-Logs\Production' }
 $taskName = 'RMS-Production-Backup'
 
 function Get-CurrentVersion {

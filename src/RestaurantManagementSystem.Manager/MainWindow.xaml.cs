@@ -16,7 +16,8 @@ public partial class MainWindow : Window
         // Installed PCs always use the Production folder. A developer can explicitly select the checkout.
         var development = Environment.GetCommandLineArgs().Contains("--checkout") &&
             File.Exists(Path.Combine(Environment.CurrentDirectory, "RestaurantManagementSystem.sln"));
-        var root = development ? Environment.CurrentDirectory : @"D:\RMS";
+        var installedOnC = AppContext.BaseDirectory.Equals(@"C:\RMS\Manager\", StringComparison.OrdinalIgnoreCase);
+        var root = development ? Environment.CurrentDirectory : installedOnC ? @"C:\RMS" : @"D:\RMS";
         DataContext = new ReleasesViewModel(new ReleaseClient(_http, new ProductionSignature()), root, _closed.Token);
         Loaded += async (_, _) => await ((ReleasesViewModel)DataContext).MaintainAsync(Operation.Status);
     }

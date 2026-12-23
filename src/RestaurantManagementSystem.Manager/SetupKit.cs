@@ -1,0 +1,143 @@
+using System.Diagnostics;
+using System.IO;
+using System.IO.Compression;
+using System.Runtime.InteropServices;
+using RestaurantManagementSystem.Manager.Core;
+
+namespace RestaurantManagementSystem.Manager;
+
+internal sealed class SetupProblem(string message) : Exception(message);
+
+internal sealed class SetupKit : IDisposable
+{
+    private readonly DirectoryInfo _workspace;
+
+    private static byte[] Resource(string name)
+    {
+        using var stream = typeof(SetupKit).Assembly.GetManifestResourceStream(name) ?? throw new InvalidDataException();
+        using var result = new MemoryStream();
+        stream.CopyTo(result);
+        return result.ToArray();
+    }
+
+    internal static void CheckPackage()
+    {
+        using var kit = new ZipArchive(new MemoryStream(Resource(ReleasePolicy.Archive), writable: false));
+        var files = kit.Entries.Select(e => e.FullName.Replace('\\', '/')).ToHashSet(StringComparer.Ordinal);
+        if (!files.Contains("scripts/install-restaurant.ps1") || !files.Contains("scripts/restaurant-release.json") ||
+            !files.Contains("docker-compose.yml") || Resource("maintenance.ps1").Length == 0)
+            throw new InvalidDataException();
+    }
+
+    public SetupKit(ReleaseCheck release)
+    {
+        var bytes = Resource(ReleasePolicy.Archive);
+        using var kit = new ZipArchive(new MemoryStream(bytes, writable: false));
+        var manifest = kit.Entries.Single(e => e.FullName.Replace('\\', '/') == "scripts/restaurant-release.json");
+        using var content = new MemoryStream();
+        using (var input = manifest.Open()) input.CopyTo(content);
+        try { release.VerifySetupKit(bytes, content.ToArray()); }
+        catch (InvalidDataException) { throw new SetupProblem("This installer does not match the latest signed release. Download the newest RMS-Setup.exe."); }
+
+        _workspace = Directory.CreateTempSubdirectory("RMS-Setup-");
+        try { kit.ExtractToDirectory(_workspace.FullName, overwriteFiles: false); }
+        catch { Dispose(); throw; }
+    }
+
+    public async Task RunAsync(string root, string? password, bool nightly, bool images, IProgress<string> progress)
+    {
+        if (root is not (@"C:\RMS" or @"D:\RMS")) throw new InvalidDataException();
+        var script = Path.Combine(_workspace.FullName, "scripts", "install-restaurant.ps1");
+        var info = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"))
+        {
+            UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = _workspace.FullName,
+            RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
+            ArgumentList = { "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script,
+                "-Wizard", "-DriveLetter", root[..1], password == null ? "-WhatIf" : "-Apply" }
+        };
+        info.Environment.Remove("PSModulePath");
+        if (!nightly) info.ArgumentList.Add("-SkipNightly");
+        if (!images) info.ArgumentList.Add("-SkipImages");
+        var stage = "Checking Docker, local resources and registry access";
+        progress.Report(stage + "…");
+        using var process = Process.Start(info) ?? throw new SetupProblem("Windows PowerShell 5.1 is required.");
+        var errors = process.StandardError.ReadToEndAsync();
+        if (password != null) await process.StandardInput.WriteLineAsync(password);
+        process.StandardInput.Close();
+        bool verified = false;
+        while (await process.StandardOutput.ReadLineAsync() is { } line)
+        {
+            if (password == null && line.StartsWith("Fresh Production ", StringComparison.Ordinal)) verified = true;
+            if (password != null && line.StartsWith("Installation verified.", StringComparison.Ordinal)) verified = true;
+            string? next = line switch
+            {
+                _ when line.StartsWith("Downloading api ") => "Downloading the verified API image",
+                _ when line.StartsWith("Downloading client ") => "Downloading the frontend and database dependencies",
+                _ when line.StartsWith("Starting new PostgreSQL") => "Creating the database and applying migrations",
+                "Creating restaurant owner." => "Creating the Admin account",
+                "Starting API and frontend." => "Starting the API and frontend",
+                "Verifying restaurant owner and services." => "Verifying the Admin role and service health",
+                "Creating initial backup." => "Creating and validating the initial backup",
+                "Registering selected maintenance tasks." => "Configuring maintenance",
+                _ => null
+            };
+            if (next != null) { stage = next; progress.Report(stage + "…"); }
+        }
+        await process.WaitForExitAsync();
+        var error = await errors;
+        if (process.ExitCode == 0 && verified) return;
+        // Report only fixed guidance. PowerShell exception details can contain private configuration.
+        var problem = error switch
+        {
+            _ when error.Contains("Existing") => "Existing RMS files, resources or tasks detected. Setup will not replace them.",
+            _ when error.Contains("8080") => "Port 8080 is already in use.",
+            _ when error.Contains("Compose variable") => "Remove conflicting Compose environment overrides.",
+            _ when error.Contains("Admin sign-in") => "Owner sign-in or Admin role verification failed.",
+            _ when error.Contains("registry") || error.Contains("buildx") => "Check internet access, Docker Buildx and GHCR package access.",
+            _ when error.Contains("Docker") || error.Contains("docker.exe") => "Check Docker Desktop, Linux containers, Compose 2.20+ and internet access.",
+            _ => "Check Windows permissions, storage, Docker and the selected release."
+        };
+        throw new SetupProblem($"{stage} failed. {problem}");
+    }
+
+    public void InstallManager(string path)
+    {
+        var dir = Path.GetDirectoryName(path)!;
+        Directory.CreateDirectory(dir);
+        File.Copy(Environment.ProcessPath!, path, overwrite: false);
+        using var helper = new FileStream(Path.Combine(dir, "maintenance.ps1"), FileMode.CreateNew);
+        helper.Write(Resource("maintenance.ps1"));
+    }
+
+    public bool CreateShortcuts(string manager)
+    {
+        try
+        {
+            var desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+            if (string.IsNullOrWhiteSpace(desktop)) return false;
+            var app = Path.Combine(desktop, "Restaurant Management System.url");
+            var link = Path.Combine(desktop, "Restaurant System Manager.lnk");
+            if (File.Exists(app) || File.Exists(link)) return false;
+            dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell", true)!)!;
+            dynamic shortcut = shell.CreateShortcut(link);
+            shortcut.TargetPath = manager;
+            shortcut.WorkingDirectory = Path.GetDirectoryName(manager);
+            shortcut.Save();
+            using var writer = new StreamWriter(new FileStream(app, FileMode.CreateNew));
+            writer.WriteLine("[InternetShortcut]\r\nURL=http://localhost:8080/");
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or COMException or InvalidOperationException)
+        {
+            return false;
+        }
+    }
+
+    public void Dispose()
+    {
+        // This random directory contains only the signed distribution files, never restaurant data.
+        try { _workspace.Delete(recursive: true); }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+    }
+}
