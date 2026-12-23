@@ -14,7 +14,7 @@ self-contained preview is a developer build, separate from the restaurant
 installation kit. It is not an Authenticode-signed installer.
 
 The default configuration is D:\RMS\.env. The Manager reads only the configured
-RMS_VERSION value for display. It does not report live container health.
+RMS_VERSION value for display. The Overview checks the local Docker services separately.
 Missing or ambiguous versions appear as Unknown. On the development laptop,
 run from the repository root to select its Production configuration explicitly.
 
@@ -26,9 +26,61 @@ Or run the extracted preview executable with --checkout from the repository
 root. This targets the checkout's **Production** services, even on a laptop.
 No environment file contents are uploaded. Closing cancels a pending check.
 
+## Overview and maintenance
+
+Keep maintenance.ps1 beside the executable. Use the same Windows account
+as the restaurant installation. Opening Overview and choosing Refresh read
+local state without applying updates. If the installation is missing, check
+the path shown under System health. The application targets Production only.
+
+- **System health** checks Docker, the API and database health checks, and the
+  frontend HTTP response on port 8080. Refresh after Docker starts. The displayed
+  values are a snapshot. If a service shows Check setup, verify the Compose
+  project, container labels, image tags and mounted volumes.
+- **Back up now** runs the existing validated Production backup and checks the
+  resulting files. Manual backups are outside automatic retention. Monitor
+  free space on D and keep a separate protected copy.
+- **Backup history** lists local backup directories, type and total file size.
+  Manual / untracked means the directory has no automatic retention receipt.
+  Incomplete entries need investigation. Test recovery in isolation before
+  relying on a backup. The dashboard cannot restore or delete data.
+- **Enable / Disable** changes only the existing RMS-Production-Backup task
+  for this installation. It preserves the schedule, retries and retention.
+  Unavailable means the task could not be identified. Check Task Scheduler.
+  If a run fails, open Logs, confirm the scheduled account is signed in and
+  Docker and the database are ready, then make a manual backup and check
+  the next scheduled run. Enabling the task does not retry a missed backup.
+- **Logs** shows recent release and rollback records, nightly outcomes and
+  up to 20 alerts per service from the last 200 Docker log lines. It displays
+  times and categories only. For further investigation inspect the original
+  records locally under D:\RMS-Logs\Production and in Docker Desktop.
+- **Restart apps** interrupts orders. After closing, confirm to restart the
+  existing Production API and frontend by container ID and verify health.
+  The database remains running.
+- **Roll back** uses the version recorded in the release receipt. The button
+  starts preflight. The deployer verifies the running release, image IDs,
+  schema history, disk space and configuration before a separate Windows
+  confirmation. Choose No to cancel. Approval creates a backup and switches
+  applications only. Verify the screens before reopening. Older kits require
+  a reviewed deploy.ps1 supporting ManagerRollbackFrom for this action.
+
+If an action cannot be confirmed, refresh and investigate before retrying.
+During maintenance keep the PC powered on. A pending release blocks further
+changes until reviewed. Do not remove pending records to bypass this check.
+
+### Development laptop after merge
+
+The Staging task pins the shared deploy.ps1. After merging changes to that
+file, review the updated master checkout and refresh the task from there
+when ready to resume automatic Staging deployment.
+
+~~~powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\install-staging-task.ps1 -Apply -Replace
+~~~
+
 ## Check a release
 
-Click **Check for updates**. An internet connection is needed for GitHub and
+Open **Software updates** and click **Check for updates**. An internet connection is needed for GitHub and
 Sigstore trust material. A failed check leaves the local version visible.
 The preview uses anonymous requests to this public repository. A private
 repository will require a dedicated distribution strategy.
@@ -105,6 +157,10 @@ No release asset is automatically applied. Protect the production branch and
 review changes to its workflow before merging.
 
 ## Tests
+
+Run tests/manager-maintenance.ps1 in Windows PowerShell for the disposable
+maintenance scenarios. These use fake Docker and Task Scheduler responses.
+The Windows CI job also verifies the packaged helper matches the source.
 
 Run dotnet test tests/RestaurantManagementSystem.Manager.Tests. Unit tests use
 a fake network and controlled signature responses plus rejection of a malformed

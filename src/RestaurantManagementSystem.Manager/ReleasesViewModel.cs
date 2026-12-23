@@ -5,7 +5,7 @@ using RestaurantManagementSystem.Manager.Core;
 
 namespace RestaurantManagementSystem.Manager;
 
-public sealed class ReleasesViewModel : INotifyPropertyChanged
+public sealed partial class ReleasesViewModel : INotifyPropertyChanged
 {
     private readonly ReleaseClient _client;
     private readonly CancellationToken _closed;
@@ -14,7 +14,7 @@ public sealed class ReleasesViewModel : INotifyPropertyChanged
     private bool _readError;
     private ReleaseCheck? _selected;
     public bool Updating { get; private set; }
-    public bool CanUpdate => !_busy && _selected?.State == ReleaseState.VerifiedNewer;
+    public bool CanUpdate => !_busy && !Panel.Pending && _selected?.State == ReleaseState.VerifiedNewer;
 
     public ReleasesViewModel(ReleaseClient client, string root, CancellationToken closed)
     {
@@ -33,7 +33,7 @@ public sealed class ReleasesViewModel : INotifyPropertyChanged
     public string Heading { get; private set; } = "Ready to check";
     public string Detail { get; private set; } = "Compare the local version with the latest release from GitHub. Checking does not install anything.";
     public string LastCheck { get; private set; } = "No check this session";
-    public string Label => Updating ? "Updating…" : _busy ? "Checking…" : "Check for updates";
+    public string Label => Updating ? "Updating…" : _busy && !Maintaining ? "Checking…" : "Check for updates";
     public bool Busy => _busy;
     public string Badge { get; private set; } = "NOT CHECKED";
     public string Tint { get; private set; } = "#46576B";
@@ -95,6 +95,7 @@ public sealed class ReleasesViewModel : INotifyPropertyChanged
     {
         if (!CanUpdate || _installed is null || _selected is null || _closed.IsCancellationRequested) return;
         Updating = _busy = true;
+        InvalidateDashboard();
         var selected = _selected;
         _selected = null;
         Badge = "IN PROGRESS";
@@ -129,6 +130,7 @@ public sealed class ReleasesViewModel : INotifyPropertyChanged
         };
         Updating = _busy = false;
         Refresh();
+        await MaintainAsync(Operation.Status);
     }
 
     private sealed class CheckCommand(ReleasesViewModel owner) : ICommand
