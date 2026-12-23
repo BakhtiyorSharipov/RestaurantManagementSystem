@@ -1,34 +1,79 @@
-# Manually promote a tested Staging release
+# Publish a tested restaurant release
 
-Use Windows PowerShell 5.1 at the repository root on an existing installation.
-The release number is the tested **Staging** version, higher than the current
-Production version. The updater never picks the newest version automatically.
-Choose the version you actually tested. The examples below use 1.0.4.
+The default branch is master. CI tests PRs into master and publishes the API
+and client to GHCR only after a successful master push. Publishing a GitHub
+Release is a separate step. It never connects to a restaurant or runs a live
+Production deployment.
 
-## Before the first promotion
+## One-time setup
 
-After merging this change, pull the approved master on the laptop. The Staging
-task pins deploy.ps1. Refresh its reviewed file hashes on the laptop once.
+Create production at the approved master revision immediately before the pipeline
+PR. Push that baseline before merging the pipeline PR so the first promotion
+has a real diff. The branch starts with no GitHub Release. Keep master as default.
+
+Configure a GitHub branch rule for production requiring a PR, successful
+**verify** status from the Production release workflow, and no force pushes
+or deletions. Do not require a branch to be up to date if that would merge
+production back into master. Use merge commits and keep master after merging.
+Restrict who can merge releases. Enable the check in the rule once it has run.
+The YAML enforces the publication gate even without this optional repository
+configuration. It cannot prevent someone with write access from bypassing a PR
+and changing an unprotected branch. Direct pushes do not publish.
+
+GitHub Actions needs read access to both GHCR packages and permission for the
+publish job to write repository contents. The workflow uses the built-in token.
+No personal token, .env, database, uploads or local backup paths belong in a PR.
+
+## Promote a version
+
+1. Merge the feature PR into master. Wait for its push CI run to finish.
+2. Sync the laptop to master. If scheduled Staging deployment is disabled,
+   follow [Staging updates](staging-updates.md) to preview and manually deploy
+   the exact commit to Staging. No scheduler refresh is required for this change.
+3. Test login, orders, payment, kitchen and hall views, uploads and backups.
+   Check the migration plan, especially when skipping earlier versions.
+4. Run this read-only helper from the tested master checkout.
 
 ~~~powershell
-git switch master
-git pull --ff-only origin master
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\install-staging-task.ps1 -Apply -Replace
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\prepare-production.ps1
 ~~~
 
-On a separate restaurant PC, use the reviewed scripts, the restaurant's existing
-Production Compose and .env files, and Docker Desktop with access to both GHCR
-packages. Keep the restaurant database and configuration local. Transfer just
-the approved release receipt from D:\RMS-Logs\Staging\release-1.0.4.json via a
-trusted channel. Place it in the same location or supply -ReleaseFile followed
-by the path. A receipt is not signed. Confirm its version, commit and both
-digests against the successful master CI run. A Staging deployment receipt
-alone cannot prove that a human has tested the release.
+5. Open the printed link. It pre-fills a master to production PR with the
+   tested version, master SHA and API/client digests. If GitHub drops the body,
+   paste only the single RMS-STAGING line. Keep the line intact on its own,
+   with no Markdown bullets or indentation. Add release notes separately.
+   Never paste the full local receipt. Review the version and both digests.
+6. Wait for **verify** and merge the PR using **Create a merge commit**.
+   If master advances, retest that revision and regenerate the line. The PR
+   line is the operator's attestation of Staging testing. GitHub cannot
+   independently observe a private restaurant network.
+7. The workflow verifies the release again on merge. It checks master CI,
+   the merged file tree, GHCR commit tags, platform, labels, and image digests.
+   It reuses the exact images. It checks that the Staging number is greater
+   than 1.0.7 and any existing numeric vX.Y.Z tag. Gaps are allowed. Never
+   recycle a number or remove the GHCR images used by an approved release.
+8. Check [Releases](https://github.com/BakhtiyorSharipov/RestaurantManagementSystem/releases).
+   The release tag points to the production merge and release.json identifies
+   the tested master commit. The assets are RMS-Windows.zip for new PCs,
+   release.json for updates, and checksums.txt for both. These files are
+   unsigned. Use a trusted GitHub connection and verify the checksums before
+   installation. See [Windows installation](windows-install.md).
 
-## Preview
+If publication fails, inspect the run and any existing draft or tag first.
+Retry a transient failure while the merge is still the production tip and
+the artifacts are available. A full rerun rebuilds the kit from the same
+commit. An existing published version must never be overwritten. Fix code
+through master and promote a newer tested version if necessary.
+
+## Preview on an existing restaurant PC
+
+Save the verified release.json at D:\release.json. Replace the example version
+with the release number. Use the restaurant's installed scripts, existing
+Production Compose file and .env. The update requires registry access.
 
 ~~~powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\update.ps1 -Version 1.0.4
+Set-Location D:\RMS
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\update.ps1 -Version 1.0.9 -ReleaseFile D:\release.json
 ~~~
 
 The default preview and -Apply -WhatIf are read-only. They check Production
@@ -42,7 +87,7 @@ Stop taking orders and confirm there is a recent recoverable backup. Run this
 only after checking the preview and reviewing migration compatibility.
 
 ~~~powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\update.ps1 -Version 1.0.4 -Apply
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\update.ps1 -Version 1.0.9 -ReleaseFile D:\release.json -Apply
 ~~~
 
 Review the version and answer the interactive Production confirmation. The
@@ -57,7 +102,7 @@ cashier, kitchen and hall screens before reopening.
 
 ~~~powershell
 $LASTEXITCODE
-Get-Content D:\RMS-Logs\Production\release-1.0.4.json
+Get-Content D:\RMS-Logs\Production\release-1.0.9.json
 docker ps --filter name=rms- --format 'table {{.Names}}\t{{.Image}}\t{{.Status}}'
 (Invoke-WebRequest http://localhost:8080 -UseBasicParsing).StatusCode
 ~~~
