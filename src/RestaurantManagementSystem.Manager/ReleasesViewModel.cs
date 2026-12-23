@@ -27,6 +27,8 @@ public sealed partial class ReleasesViewModel : INotifyPropertyChanged
 
     public event PropertyChangedEventHandler? PropertyChanged;
     public string Root { get; }
+    private string StorageRoot => Root.Equals(@"C:\RMS", StringComparison.OrdinalIgnoreCase) ? @"C:\RMS" : @"D:\RMS";
+    public string BackupPath => StorageRoot + @"-Backups\Production";
     public ICommand Check { get; }
     public string Local => _installed?.ToString() ?? (_readError ? "Unreadable" : "Unknown");
     public string Remote { get; private set; } = "—";
@@ -125,8 +127,8 @@ public sealed partial class ReleasesViewModel : INotifyPropertyChanged
             UpdateOutcome.Installed => ("VERIFIED", "#00694F", "Update complete", $"Production {Remote} passed health checks. Test the cashier and kitchen screens before reopening."),
             UpdateOutcome.Changed => ("BLOCKED", "#995200", "Check for updates again", "The local version changed or the same signed release could not be verified."),
             UpdateOutcome.Cancelled => ("CANCELLED", "#46576B", "Update cancelled", "No changes were applied. Check again when ready."),
-            UpdateOutcome.RolledBack => ("ROLLED BACK", "#995200", "Previous applications restored", @"Review D:\RMS-Logs\Production and verify services before retrying. The database was not restored."),
-            _ => ("STOPPED", "#AE312C", "Update could not be confirmed", @"Check Docker, disk space and the installed scripts. Inspect D:\RMS-Logs\Production for a pending release before retrying.")
+            UpdateOutcome.RolledBack => ("ROLLED BACK", "#995200", "Previous applications restored", $@"Review {StorageRoot}-Logs\Production and verify services before retrying. The database was not restored."),
+            _ => ("STOPPED", "#AE312C", "Update could not be confirmed", $@"Check Docker, disk space and the installed scripts. Inspect {StorageRoot}-Logs\Production for a pending release before retrying.")
         };
         Updating = _busy = false;
         Refresh();

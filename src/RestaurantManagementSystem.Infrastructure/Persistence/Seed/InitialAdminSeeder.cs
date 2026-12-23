@@ -24,25 +24,23 @@ public class InitialAdminSeeder
         _settings = options.Value;
     }
 
-    public async Task SeedAsync(CancellationToken cancellationToken = default)
+    public async Task SeedAsync(bool requireEmpty = false, CancellationToken cancellationToken = default)
     {
-        bool systemAdminExists = await _context.Employees
-            .AnyAsync(
-                employee => employee.Role == EmployeeRole.SystemAdmin &&
-                            employee.IsActive,
-                cancellationToken);
-
-        if (systemAdminExists)
+        // Bootstrap only a new restaurant. Never promote, reset or recreate an existing employee.
+        if (await _context.Employees.IgnoreQueryFilters().AnyAsync(cancellationToken))
         {
+            if (requireEmpty) throw new InvalidOperationException("Owner setup requires an empty restaurant.");
             return;
         }
+        if (string.IsNullOrWhiteSpace(_settings.Password))
+            throw new InvalidOperationException("Complete restaurant owner setup before starting the API.");
 
         EmployeeEntity employee = new EmployeeEntity
         {
             Id = Guid.NewGuid(),
             Username = _settings.Username,
             FullName = _settings.FullName,
-            Role = EmployeeRole.SystemAdmin,
+            Role = EmployeeRole.Admin,
             IsActive = true,
             CreatedAtUtc = DateTimeOffset.UtcNow
         };

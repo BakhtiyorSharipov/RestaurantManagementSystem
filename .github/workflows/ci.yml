@@ -106,6 +106,16 @@ jobs:
         run: dotnet test tests/RestaurantManagementSystem.Manager.Tests -c Release
       - name: Publish the Windows Manager preview
         run: dotnet publish src/RestaurantManagementSystem.Manager -c Release -r win-x64 --self-contained true -o manager-preview
+      - name: Test standalone setup packaging with an unsigned fixture
+        shell: pwsh
+        run: |
+          . ./scripts/windows-kit.ps1
+          . ./scripts/promotion.ps1
+          $dir = Join-Path $env:RUNNER_TEMP "fixture-$([guid]::NewGuid())"
+          Export-ProductionKit (Get-Location).Path $dir (Get-Content ./tests/fixtures/restaurant-release.json -Raw | ConvertFrom-Json)
+          ./scripts/build-setup.ps1 -Directory $dir
+          $process = Start-Process "$dir/RMS-Setup.exe" -ArgumentList '--check-package' -PassThru -Wait -WindowStyle Hidden
+          if ($process.ExitCode -ne 0) { throw 'The setup package failed its offline check.' }
       - name: Verify the dashboard helper is included
         shell: powershell
         run: |
@@ -189,17 +199,22 @@ jobs:
           export INITIAL_ADMIN_FULL_NAME="Restaurant Administrator"
           export POSTGRES_PASSWORD="$(openssl rand -hex 32)"
           export JWT_SECRET="$(openssl rand -hex 32)"
-          export INITIAL_ADMIN_PASSWORD="$(openssl rand -hex 16)"
+          export INITIAL_ADMIN_PASSWORD=""
+          owner_password="$(openssl rand -hex 16)"
           docker tag "$API_IMAGE" rms-api:$RMS_VERSION
           docker tag "$CLIENT_IMAGE" rms-client:$RMS_VERSION
           docker pull postgres:16-alpine
           docker compose up -d --no-build --pull never --wait --wait-timeout 120 db
           docker compose run --rm --no-deps -T --pull never --entrypoint /app/efbundle api
+          printf '%s\n' "$owner_password" | docker compose run --rm --no-deps -T --pull never api --seed-owner
           docker compose up -d --no-build --pull never --wait --wait-timeout 180
           curl -fsS --retry 5 --retry-connrefused http://127.0.0.1:8080/ -o /dev/null
-          jq -nc '{username:"admin",password:env.INITIAL_ADMIN_PASSWORD}' |
+          printf '%s' "$owner_password" | jq -Rsc '{username:"admin",password:.}' |
             curl -fsS -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:8080/api/v1.0/authentication/login |
-            jq -e '(.accessToken | length) > 0 and .employee.username == "admin"' >/dev/null
+            jq -e '(.accessToken | length) > 0 and .employee.username == "admin" and .employee.role == "Admin"' >/dev/null
+          docker compose restart api
+          docker compose up -d --no-build --pull never --wait --wait-timeout 180
+          test "$(docker compose exec -T db psql -U rms -d restaurant -XAtc 'SELECT count(*) FROM employees')" = 1
       - name: Sign in to GHCR
         if: github.event_name == 'push' && github.ref == 'refs/heads/master'
         env:

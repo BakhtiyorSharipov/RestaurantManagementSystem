@@ -1,6 +1,7 @@
 #Requires -Version 5.1
 [CmdletBinding(SupportsShouldProcess)]
-param([switch]$Apply)
+param([switch]$Apply, [ValidateSet('C','D')][string]$DriveLetter='D',
+    [switch]$Wizard, [switch]$SkipNightly, [switch]$SkipImages)
 $ErrorActionPreference = 'Stop'
 $sourceRoot = Split-Path -Parent $PSScriptRoot
 . "$PSScriptRoot\windows-kit.ps1"
@@ -8,7 +9,8 @@ $sourceRoot = Split-Path -Parent $PSScriptRoot
 . "$PSScriptRoot\production-release.ps1"
 . "$PSScriptRoot\environment.ps1"
 $config = Get-RmsEnvironment Production
-$destination = 'D:\RMS'
+$disk = $DriveLetter.ToUpperInvariant() + ':\'
+$destination = $disk + 'RMS'
 
 function Invoke-SetupDocker {
     # Windows PowerShell treats redirected Compose progress as errors under Stop.
@@ -20,12 +22,17 @@ function Invoke-SetupDocker {
     $info.CreateNoWindow = $true
     $info.RedirectStandardOutput = $true
     $info.RedirectStandardError = $true
+    $info.RedirectStandardInput = $true
     $info.Arguments = ($args | ForEach-Object {
         if ($_ -match '"|[\r\n]') { throw 'Unexpected Docker argument.' }
         '"' + $_ + '"'
     }) -join ' '
     $process = [Diagnostics.Process]::Start($info)
     try {
+        if ($args[-1] -ceq '--seed-owner') {
+            $process.StandardInput.WriteLine($OwnerPassword)
+        }
+        $process.StandardInput.Close()
         $stdout = $process.StandardOutput.ReadToEndAsync()
         $stderr = $process.StandardError.ReadToEndAsync()
         $timeout = if ($args[0] -eq 'pull') { 1800000 } else { 300000 }
@@ -43,13 +50,13 @@ function Invoke-SetupDocker {
 
 function Assert-NewServer {
     if ($PSVersionTable.PSEdition -ne 'Desktop') { throw 'Use Windows PowerShell 5.1 (powershell.exe).' }
-    foreach ($path in $destination,'D:\RMS-Backups','D:\RMS-Logs',"$sourceRoot\.env","$sourceRoot\.env.staging") {
+    foreach ($path in 'C:\RMS','C:\RMS-Backups','C:\RMS-Logs','D:\RMS','D:\RMS-Backups','D:\RMS-Logs',"$sourceRoot\.env","$sourceRoot\.env.staging") {
         if (Test-Path -LiteralPath $path) { throw "Existing installation or data at $path. Use the update workflow." }
     }
-    foreach ($drive in 'C:\','D:\') {
+    foreach ($drive in @('C:\',$disk) | Select-Object -Unique) {
         $info = [IO.DriveInfo]::new($drive)
         if (!$info.IsReady -or $info.AvailableFreeSpace -lt 10GB -or $info.DriveType -ne 'Fixed' -or
-            ($drive -eq 'D:\' -and $info.DriveFormat -ne 'NTFS')) { throw "Check local drive $drive and 10 GiB minimum free space." }
+            ($drive -eq $disk -and $info.DriveFormat -ne 'NTFS')) { throw "Check local drive $drive and 10 GiB minimum free space." }
     }
     foreach ($file in Get-KitFiles $sourceRoot) {
         if (!(Test-Path -LiteralPath "$sourceRoot\$file" -PathType Leaf)) { throw "Missing kit file $file." }
@@ -91,6 +98,11 @@ function New-RestaurantSecret {
 }
 
 function Read-AdminPassword {
+    if ($Wizard) {
+        $secret = [Console]::ReadLine()
+        if (!$secret -or $secret -cnotmatch '\A[A-Za-z0-9._!@%+-]{14,64}\z') { throw 'Invalid owner password.' }
+        return $secret
+    }
     $first = Read-Host 'New admin password (14-64 characters, letters, digits or ._!@%+-)' -AsSecureString
     $second = Read-Host 'Repeat admin password' -AsSecureString
     try {
@@ -117,11 +129,13 @@ function New-PrivateDirectory([string]$Path) {
     if (!(Get-Acl -LiteralPath $Path).AreAccessRulesProtected) { throw "Check permissions on $Path." }
 }
 
-function Start-RestaurantServices([string[]]$Compose) {
+function Start-RestaurantServices([string[]]$Compose,[string]$OwnerPassword) {
     Invoke-SetupDocker @Compose config --quiet | Out-Null
     Write-Host 'Starting new PostgreSQL database and applying migrations.'
     Invoke-SetupDocker @Compose up -d --no-build --pull never --wait --wait-timeout 120 db | Out-Null
     Invoke-SetupDocker @Compose run --rm --no-deps -T --pull never --entrypoint /app/efbundle api | Out-Null
+    Write-Host 'Creating restaurant owner.'
+    Invoke-SetupDocker @Compose run --rm --no-deps -T --pull never api --seed-owner | Out-Null
     Write-Host 'Starting API and frontend.'
     Invoke-SetupDocker @Compose up -d --no-build --pull never --wait --wait-timeout 180 | Out-Null
 }
@@ -169,7 +183,13 @@ function Test-RestaurantServices($Release,[string]$Password) {
     if ($attempt -gt 15) { throw 'Frontend unavailable.' }
     $body = @{username='admin';password=$Password} | ConvertTo-Json -Compress
     $login = Invoke-RestMethod -Uri "$url/api/v1.0/authentication/login" -Method Post -ContentType 'application/json' -Body $body -MaximumRedirection 0 -TimeoutSec 15
-    if (!$login.accessToken -or $login.employee.username -cne 'admin') { throw 'Admin sign-in failed.' }
+    Assert-OwnerLogin $login
+}
+
+function Assert-OwnerLogin($login) {
+    if (!$login.accessToken -or $login.employee.username -cne 'admin' -or $login.employee.role -cne 'Admin') {
+        throw 'Restaurant owner Admin sign-in failed.'
+    }
 }
 
 $mutex = [Threading.Mutex]::new($false,"Global\RMS-deploy-$($config.ProjectName)")
@@ -177,36 +197,43 @@ $held = $false
 try {
     $held = $mutex.WaitOne(0)
     if (!$held) { throw 'Production maintenance in progress.' }
+    if ($Wizard -and $Apply -and !$WhatIfPreference) { $admin = Read-AdminPassword }
     Assert-NewServer
     $path = "$PSScriptRoot\restaurant-release.json"
     $version = (Get-Content -LiteralPath $path -Raw | ConvertFrom-Json).version
     $release = Read-ProductionReceipt $path $version '0.0.0'
     Get-InstallImages $release
-    Write-Host "Fresh Production $version -> D:\RMS, port 8080. New database, uploads and admin."
-    Write-Host 'Initial backup, nightly backup at 02:00 and Production image retention at 03:00.'
+    Write-Host "Fresh Production $version -> $destination, port 8080. New database, uploads and owner (Admin)."
+    Write-Host 'Initial backup enabled.'
+    if (!$SkipNightly) { Write-Host 'Nightly backups at 02:00.' }
+    if (!$SkipImages) { Write-Host 'Image retention at 03:00.' }
     if (!$Apply -or !$PSCmdlet.ShouldProcess($destination,'Install restaurant and enable daily tasks')) { return }
-    $admin = Read-AdminPassword
+    if (!$Wizard) { $admin = Read-AdminPassword }
     Get-InstallImages $release -Pull
     foreach ($image in 'postgres:16-alpine','alpine:3.21') {
         if (!(Invoke-SetupDocker image ls -q $image)) { Invoke-SetupDocker pull $image | Out-Null }
     }
     Assert-NewServer
-    foreach ($dir in $destination,'D:\RMS-Logs','D:\RMS-Backups') { New-PrivateDirectory $dir }
+    foreach ($dir in $destination,"$destination-Logs","$destination-Backups") { New-PrivateDirectory $dir }
     Copy-RestaurantKit $sourceRoot $destination
     $lines = @("RMS_VERSION=$version",'POSTGRES_DB=restaurant','POSTGRES_USER=rms',
         "POSTGRES_PASSWORD=$(New-RestaurantSecret)",'JWT_ISSUER=RMS','JWT_AUDIENCE=RMSClient',
         "JWT_SECRET=$(New-RestaurantSecret)",'INITIAL_ADMIN_USERNAME=admin',
-        "INITIAL_ADMIN_PASSWORD=$admin",'INITIAL_ADMIN_FULL_NAME=Restaurant Administrator')
+        'INITIAL_ADMIN_PASSWORD=','INITIAL_ADMIN_FULL_NAME=Restaurant Owner')
     $lines | Out-File -LiteralPath "$destination\.env" -NoClobber -Encoding ascii
     foreach ($service in 'api','client') {
         Invoke-SetupDocker tag $release.references.$service "rms-$($service):$version" | Out-Null
     }
     $compose = @('compose','--project-name',$config.ProjectName,'--env-file',"$destination\.env",'-f',"$destination\docker-compose.yml")
-    Start-RestaurantServices $compose
+    Start-RestaurantServices $compose $admin
+    Write-Host 'Verifying restaurant owner and services.'
     Test-RestaurantServices $release $admin
+    Write-Host 'Creating initial backup.'
     & "$destination\scripts\nightly-backup.ps1" -Apply
     & "$destination\scripts\image-retention.ps1" -Environment Production -WhatIf
-    Register-RestaurantTasks $destination
+    Write-Host 'Registering selected maintenance tasks.'
+    . "$destination\scripts\restaurant-tasks.ps1"
+    Register-RestaurantTasks $destination -SkipNightly:$SkipNightly -SkipImages:$SkipImages
     Write-Host "Installation verified. Sign in at http://localhost:8080 as admin. Production $version."
 } finally {
     $admin = $lines = $null

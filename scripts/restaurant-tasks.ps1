@@ -1,5 +1,5 @@
 # Called only on a new server. Pin the installed kit, never a removable drive.
-function Register-RestaurantTasks([string]$Root) {
+function Register-RestaurantTasks([string]$Root,[switch]$SkipNightly,[switch]$SkipImages) {
     $pins = @{}
     foreach ($file in Get-KitFiles $Root) {
         $pins[$file] = (Get-FileHash -LiteralPath "$Root\$file").Hash
@@ -29,6 +29,7 @@ if ('__JOB__' -eq 'backup') {
         New-TimeSpan -Minutes 15
     ) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
     foreach ($job in 'backup','images') {
+        if (($job -eq 'backup' -and $SkipNightly) -or ($job -eq 'images' -and $SkipImages)) { continue }
         $name = if ($job -eq 'backup') { 'RMS-Production-Backup' } else { 'RMS-Image-Retention' }
         $hour = if ($job -eq 'backup') { 2 } else { 3 }
         $code = $launcher.Replace('__KIT__',$json.Replace("'","''")).Replace('__JOB__',$job)

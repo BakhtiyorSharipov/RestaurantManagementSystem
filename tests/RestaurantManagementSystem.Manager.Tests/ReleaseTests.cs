@@ -9,6 +9,19 @@ namespace RestaurantManagementSystem.Manager.Tests;
 
 public sealed class ReleaseTests
 {
+    [Fact]
+    public async Task FreshSetupRequiresExactSignedKitAndManifest()
+    {
+        using var feed = new Feed();
+        var release = await feed.Check(null);
+        release.VerifySetupKit(feed.Files[Archive], feed.Files[Manifest]);
+        Assert.Throws<InvalidDataException>(() => release.VerifySetupKit([1], feed.Files[Manifest]));
+        Assert.Throws<InvalidDataException>(() => release.VerifySetupKit(feed.Files[Archive], [1]));
+        feed.RejectSignature = true;
+        var invalid = await feed.Check(null);
+        Assert.Throws<InvalidDataException>(() => invalid.VerifySetupKit(feed.Files[Archive], feed.Files[Manifest]));
+    }
+
     [Theory]
     [InlineData("cancel", UpdateOutcome.Cancelled)]
     [InlineData("success", UpdateOutcome.Installed)]

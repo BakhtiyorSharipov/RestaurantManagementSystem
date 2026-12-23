@@ -11,6 +11,15 @@ public enum ReleaseState { VerifiedNewer, Current, Older, NoInstallation, Unsign
 public sealed record ReleaseCheck(ReleaseState State, Version? Latest = null, string? Commit = null)
 {
     internal byte[]? ManifestBytes { get; init; }
+    internal string? KitDigest { get; init; }
+
+    public void VerifySetupKit(byte[] archive, byte[] manifest)
+    {
+        if (State != ReleaseState.NoInstallation || KitDigest is null || ManifestBytes is null ||
+            !ManifestBytes.SequenceEqual(manifest))
+            throw new InvalidDataException("Setup does not match the signed Production release.");
+        ReleasePolicy.MatchDigest(archive, KitDigest);
+    }
 }
 
 public interface ISignatureVerifier

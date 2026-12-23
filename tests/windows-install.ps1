@@ -16,6 +16,10 @@ function Assert-Blocked([scriptblock]$Action,[string]$Expected) {
     try { & $Action } catch { if ($_.Exception.Message -notlike $Expected) { throw }; return }
     throw "Expected $Expected"
 }
+$owner = @{accessToken='fixture';employee=@{username='admin';role='Admin'}}
+Assert-OwnerLogin $owner
+$owner.employee.role = 'SystemAdmin'
+Assert-Blocked { Assert-OwnerLogin $owner } '*owner Admin sign-in failed*'
 $fixture = Join-Path ([IO.Path]::GetTempPath()) ('rms-install-' + [guid]::NewGuid().ToString('N'))
 $sample = "$PSScriptRoot\fixtures\restaurant-release.json"
 $files = @(Get-KitFiles $root $sample)
@@ -60,8 +64,9 @@ try {
     $calls.Clear()
     $failMigration = $false
     Start-RestaurantServices @('compose')
-    if ($calls.Count -ne 4 -or $calls[1] -notlike '*--wait* db' -or $calls[2] -notlike '*/app/efbundle api' -or
-        $calls[3] -notlike '*--no-build --pull never --wait*') { throw 'Incorrect startup order.' }
+    if ($calls.Count -ne 5 -or $calls[1] -notlike '*--wait* db' -or $calls[2] -notlike '*/app/efbundle api' -or
+        $calls[3] -notlike '*-T --pull never api --seed-owner' -or
+        $calls[4] -notlike '*--no-build --pull never --wait*') { throw 'Incorrect startup order.' }
 
     # Mock all scheduler commands, including the read-back.
     $jobs = @{}

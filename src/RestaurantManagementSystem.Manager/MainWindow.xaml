@@ -132,7 +132,7 @@
                                 <Button DockPanel.Dock="Right" Content="Back up now" Tag="Backup" Click="Maintain" IsEnabled="{Binding CanBackup}" Background="#007863" Foreground="White"/>
                                 <StackPanel>
                                     <TextBlock Text="Production backups" FontWeight="SemiBold" FontSize="17"/>
-                                    <TextBlock Text="D:\RMS-Backups\Production" Style="{StaticResource Caption}"/>
+                                    <TextBlock Text="{Binding BackupPath}" Style="{StaticResource Caption}"/>
                                 </StackPanel>
                             </DockPanel>
                             <Border Margin="0,12" Height="1" Background="#DBE2EB"/>
