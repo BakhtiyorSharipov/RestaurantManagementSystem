@@ -20,6 +20,7 @@ param(
     [ValidateRange(1,1024)][int]$MinimumFreeGB = 10,
     [switch]$UseExistingImages,
     [switch]$ManualRollback,
+    [ValidatePattern('\A[0-9]+\.[0-9]+\.[0-9]+\z')][string]$ManagerRollbackFrom,
     [switch]$PreviewRegistryImages,
     [ValidateNotNullOrEmpty()][string]$ProductionReceipt,
     [ValidatePattern('\A[0-9a-f]{64}\z')][string]$ManagerDigest,
@@ -29,6 +30,9 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+if ($ManagerRollbackFrom -and (!$ManualRollback -or $Environment -ne 'Production')) {
+    throw 'Manager rollback requires manual Production rollback mode.'
+}
 if (($ManagerDigest -or $ManagerFrom) -and (!$ProductionReceipt -or !$ManagerDigest -or !$ManagerFrom)) {
     throw 'Manager requires a Production receipt, its digest and the installed version.'
 }
@@ -235,6 +239,9 @@ try {
     if ([regex]::Matches($original,'(?im)^\s*(?:export\s+)?RMS_VERSION\s*=').Count -ne 1 -or
         $original -cnotmatch $versionPattern) { throw 'Expected one RMS_VERSION=X.Y.Z line.' }
     $previous = $Matches[1]
+    if ($ManagerRollbackFrom -and $ManagerRollbackFrom -cne $previous) {
+        throw 'Production version changed. Refresh before rolling back.'
+    }
     if ($previous -eq $Version) { throw 'This version is already configured.' }
     if ($ManualRollback) {
         . "$PSScriptRoot\rollback-policy.ps1"
@@ -311,19 +318,23 @@ try {
     }
     $operation = if ($ManualRollback) { "Roll back applications to $Version" } else { "Deploy $Version" }
     if (!$PSCmdlet.ShouldProcess($config.ProjectName, $operation)) { return }
-    if ($ManualRollback) {
+    if ($ManualRollback -and !$ManagerRollbackFrom) {
         if (!$PSCmdlet.ShouldContinue("Back up and switch $Environment applications from $previous to $Version with the current database?", 'Manual rollback')) {
             throw 'Manual rollback cancelled.'
         }
-    } elseif ($ManagerDigest) {
+    } elseif ($ManagerDigest -or $ManagerRollbackFrom) {
         Add-Type -AssemblyName PresentationFramework
         Write-Host 'RMS:approval'
         $question = "Update Production $previous to $Version at $($config.ProjectPath)?`n`nConfirm only after closing and stopping orders. The update backs up data, runs migrations and restarts applications. Database changes may require manual recovery."
+        if ($ManagerRollbackFrom) {
+            $question = "Roll back Production $previous to $Version at $($config.ProjectPath)?`n`nStop orders first. This creates a backup and switches the API and frontend. It keeps the current database and uploads."
+        }
         $choice = [System.Windows.MessageBox]::Show($question,'Restaurant System Manager',
             [System.Windows.MessageBoxButton]::YesNo,[System.Windows.MessageBoxImage]::Warning,
             [System.Windows.MessageBoxResult]::No)
         if ($choice -ne 'Yes') {
             Write-Host 'RMS:cancelled'
+            if ($ManagerRollbackFrom) { return 'Cancelled' }
             return
         }
         if ([IO.File]::ReadAllText($config.EnvFile) -cne $original) {

@@ -1,0 +1,75 @@
+using System.Diagnostics;
+using System.IO;
+using System.Text;
+using System.Text.Json;
+using RestaurantManagementSystem.Manager.Core;
+
+namespace RestaurantManagementSystem.Manager;
+
+internal enum Operation { Status, Logs, Backup, Enable, Disable, Restart, Rollback }
+public sealed record BackupRow(string Date, string Kind, string Size);
+
+public sealed record Dashboard
+{
+    public string Docker { get; init; } = "—";
+    public string Api { get; init; } = "—";
+    public string Db { get; init; } = "—";
+    public string Client { get; init; } = "—";
+    public string Schedule { get; init; } = "Unavailable";
+    public string Next { get; init; } = "Refresh to check the Windows task";
+    public string Previous { get; init; } = "";
+    public bool Pending { get; init; }
+    public BackupRow[] Backups { get; init; } = [];
+    public bool HistoryError { get; init; }
+    public bool BackupFailed { get; init; }
+    public string[] Events { get; init; } = [];
+    public string? Result { get; init; }
+    public string History => HistoryError ? "Backup folder unavailable" : $"{Backups.Length} backup folders";
+    public string RollbackLabel => Previous.Length == 0 ? "No compatible receipt" : $"Previous version  {Previous}";
+}
+
+internal static class Maintenance
+{
+    public static async Task<Dashboard> RunAsync(string root, Operation action, Version version, string previous)
+    {
+        var script = Path.Combine(AppContext.BaseDirectory, "maintenance.ps1");
+        var start = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,
+            @"WindowsPowerShell\v1.0\powershell.exe"))
+        {
+            WorkingDirectory = root, UseShellExecute = false, CreateNoWindow = true,
+            RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = Encoding.UTF8,
+            ArgumentList = { "-NoProfile", "-NonInteractive", "-STA", "-ExecutionPolicy", "Bypass",
+                "-File", script, "-Action", action.ToString(), "-Version", version.ToString() }
+        };
+        if (action == Operation.Rollback)
+        {
+            if (ReleasePolicy.ParseVersion(previous) is not { } target || target >= version)
+                throw new InvalidOperationException();
+            start.ArgumentList.Add("-Previous");
+            start.ArgumentList.Add(previous);
+        }
+        start.Environment.Remove("PSModulePath");
+        using var process = Process.Start(start) ?? throw new IOException();
+        var errors = process.StandardError.BaseStream.CopyToAsync(Stream.Null);
+        var output = process.StandardOutput.ReadToEndAsync();
+        if (action is Operation.Status or Operation.Logs)
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+            try { await process.WaitForExitAsync(timeout.Token); }
+            catch (OperationCanceledException)
+            {
+                if (!process.HasExited) process.Kill(entireProcessTree: true);
+                throw;
+            }
+        }
+        else await process.WaitForExitAsync(); // Never interrupt backup or deployment.
+        await errors;
+        var payload = (await output).Split('\n').SingleOrDefault(line => line.StartsWith("RMS-DATA ", StringComparison.Ordinal));
+        if (process.ExitCode != 0 || payload is null) throw new IOException();
+        var data = JsonSerializer.Deserialize<Dashboard>(payload[9..],
+            new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? throw new InvalidDataException();
+        if (action is not (Operation.Status or Operation.Logs) && data.Result != action.ToString() &&
+            !(action == Operation.Rollback && data.Result == "Cancelled")) throw new InvalidDataException();
+        return data;
+    }
+}
