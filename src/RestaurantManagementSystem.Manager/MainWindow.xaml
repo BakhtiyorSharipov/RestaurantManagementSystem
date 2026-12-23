@@ -144,6 +144,7 @@
                                 <StackPanel>
                                     <TextBlock FontWeight="SemiBold"><Run Text="Nightly backups    "/><Run Text="{Binding Panel.Schedule, Mode=OneWay}"/></TextBlock>
                                     <TextBlock Text="{Binding Panel.Next}" Style="{StaticResource Caption}" Margin="0,4,0,0"/>
+                                    <TextBlock Text="{Binding Panel.LastNightly}" Style="{StaticResource Caption}" Margin="0,4,0,0"/>
                                 </StackPanel>
                             </DockPanel>
                         </StackPanel>
@@ -157,7 +158,7 @@
                                 </Style.Triggers>
                             </Style>
                         </Border.Style>
-                        <TextBlock Foreground="#824000" Text="The last nightly backup task failed. Check Logs and confirm Docker is running before making a manual backup."/>
+                        <TextBlock Foreground="#824000" Text="{Binding Panel.BackupWarning}"/>
                     </Border>
                     <Border Style="{StaticResource Card}" Margin="4,12,4,4">
                         <DockPanel>

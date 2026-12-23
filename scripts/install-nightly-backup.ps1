@@ -18,7 +18,7 @@ if ($RefreshStaging) { $tracked += 'scripts\install-staging-task.ps1' }
 foreach ($file in $tracked + @('docker-compose.yml','.env')) {
     if (!(Test-Path -LiteralPath (Join-Path $root $file) -PathType Leaf)) { throw "Required file missing: $file" }
 }
-Write-Host "$taskName daily at $At local time for $account. Retry failures three times at 15-minute intervals."
+Write-Host "$taskName daily at $At local time for $account. Check for missed backups every 15 minutes."
 if ($WithRetention) { Write-Host 'Expire managed backups only: 5 Production nightly, 3 Production pre-release, 2 Staging.' }
 if ($RefreshStaging) { Write-Host 'Refresh the existing RMS-Staging-Update task with reviewed file hashes.' }
 if ($RefreshStaging) { Get-ScheduledTask -TaskName 'RMS-Staging-Update' -TaskPath '\' -ErrorAction Stop | Out-Null }
@@ -42,19 +42,20 @@ foreach ($file in $config.hashes.PSObject.Properties) {
         throw "Nightly backup paused: $($file.Name) changed. Review and reinstall."
     }
 }
-& .\scripts\nightly-backup.ps1 -Apply -WithRetention:($config.retention)
+& .\scripts\nightly-backup.ps1 -Apply -WithRetention:($config.retention) -ScheduledAt '__AT__'
 '@
-$launcher = $launcher.Replace('__CONFIG__',$json.Replace("'","''"))
+$launcher = $launcher.Replace('__AT__',$At).Replace('__CONFIG__',$json.Replace("'","''"))
 [void][scriptblock]::Create($launcher)
 $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($launcher))
 $action = New-ScheduledTaskAction -Execute "$PSHOME\powershell.exe" -WorkingDirectory $root -Argument (
     "-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -EncodedCommand $encoded"
 )
-$trigger = New-ScheduledTaskTrigger -Daily -At ([datetime]::ParseExact($At,'HH:mm',[Globalization.CultureInfo]::InvariantCulture))
+$start = [datetime]::ParseExact($At,'HH:mm',[Globalization.CultureInfo]::InvariantCulture)
+$trigger = New-ScheduledTaskTrigger -Daily -At $start
+$trigger.Repetition = (New-ScheduledTaskTrigger -Once -At $start -RepetitionInterval (
+    New-TimeSpan -Minutes 15) -RepetitionDuration (New-TimeSpan -Days 1)).Repetition
 $principal = New-ScheduledTaskPrincipal -UserId $account -LogonType Interactive -RunLevel Limited
-$settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -StartWhenAvailable -RestartCount 3 -RestartInterval (
-    New-TimeSpan -Minutes 15
-) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+$settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
 if (!$Apply -or !$PSCmdlet.ShouldProcess($taskName,'Register daily backup with the selected options')) { return }
 if ((git -C $root branch --show-current) -cne 'master' -or $LASTEXITCODE) { throw 'Install from master.' }
 $changes = git -C $root status --porcelain -- $tracked

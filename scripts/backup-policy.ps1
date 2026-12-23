@@ -1,3 +1,35 @@
+# Bound Docker readiness checks so a stalled engine cannot hold the deployment mutex indefinitely.
+function Invoke-NightlyProbe([string]$Arguments, [string]$Problem) {
+    $info = [Diagnostics.ProcessStartInfo]::new('docker.exe',$Arguments)
+    $info.UseShellExecute = $false
+    $info.CreateNoWindow = $true
+    $info.RedirectStandardOutput = $true
+    $info.RedirectStandardError = $true
+    $process = [Diagnostics.Process]::new()
+    $process.StartInfo = $info
+    try {
+        [void]$process.Start()
+        $output = $process.StandardOutput.ReadToEndAsync()
+        $errors = $process.StandardError.ReadToEndAsync()
+        if (!$process.WaitForExit(15000)) {
+            if (!$process.HasExited) { $process.Kill() }
+            throw 'Timeout'
+        }
+        if ($process.ExitCode -ne 0) { throw 'Unavailable' }
+        return $output.GetAwaiter().GetResult().Trim()
+    } catch { throw $Problem }
+    finally { $process.Dispose() }
+}
+
+function Assert-NightlyReady($Config) {
+    $null = Invoke-NightlyProbe 'info --format "{{.ServerVersion}}"' 'Docker engine unavailable.'
+    foreach ($name in $Config.DbContainer,$Config.ApiContainer) {
+        if ($name -cnotin 'rms-db','rms-api') { throw 'Unexpected Production container.' }
+        $state = Invoke-NightlyProbe ('inspect --type container --format "{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{end}}" ' + $name) "$name unavailable."
+        if ($state -cne 'running healthy') { throw "$name not healthy." }
+    }
+}
+
 # Only validated Production backups with a receipt are eligible for automatic expiry.
 function Assert-RmsDirectory([string]$Path) {
     $item = Get-Item -LiteralPath $Path -Force -ErrorAction Stop

@@ -61,9 +61,17 @@ try {
         !$result.BackupFailed -or $result.Previous -ne $Previous) { throw 'Dashboard status' }
     if (Get-LogAlert '2026-12-21T00:00:10Z "GET / HTTP/1.1" 200 537') { throw 'False HTTP alert' }
     if ((Get-LogAlert '2026-12-21T00:00:10Z "GET / HTTP/1.1" 503 120') -notlike '*503') { throw 'Missing HTTP alert' }
+    if ($result.LastNightly -ne 'No nightly backup recorded') { throw 'Missing backup status' }
+    $night = Join-Path $config.BackupRoot '2026-12-19_02-00-00-001'
+    [void][IO.Directory]::CreateDirectory($night)
+    foreach ($file in 'database.dump','uploads.tar.gz','images.txt') { Set-Content -LiteralPath "$night\$file" -Value 'fixture' }
+    New-RmsBackupReceipt -Root $config.BackupRoot -Folder $night -Kind Nightly
+    $result = Invoke-Maintenance
+    if ($result.LastNightly -notlike '*2026-12-19 02:00:00') { throw 'Nightly timestamp' }
+    'Nightly maintenance failed: Docker engine unavailable. PRIVATE_VALUE' | Set-Content "$logs\backup-2026-12-20.log"
     $Action='Logs'
     $events=(Invoke-Maintenance).Events -join ' '
-    if ($events -match 'PRIVATE_VALUE' -or $events -notlike '*FAIL*') { throw 'Unsafe diagnostics' }
+    if ($events -match 'PRIVATE_VALUE' -or $events -notlike '*FAIL*' -or $events -notlike '*Docker is unavailable*') { throw 'Unsafe diagnostics' }
     $Action='Disable'
     $null=Invoke-Maintenance
     if ($fixture.Task.State -ne 'Disabled') { throw 'Disable' }
@@ -88,6 +96,7 @@ Write-Host "Location: $folder"
 '@ | Set-Content -LiteralPath "$scripts\backup.ps1"
     $null=Invoke-Maintenance
     if (@(Get-History)[0].Kind -notlike 'Manual*') { throw 'Backup history' }
+    if ((Get-Dashboard).LastNightly -notlike '*2026-12-19 02:00:00') { throw 'Manual backup masked nightly timestamp' }
     $Action='Rollback'
     "return 'Cancelled'" | Set-Content -LiteralPath "$scripts\deploy.ps1"
     if ((Invoke-Maintenance).Result -ne 'Cancelled') { throw 'Rollback cancellation' }

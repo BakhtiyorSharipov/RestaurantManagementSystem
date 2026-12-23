@@ -89,12 +89,29 @@ function Get-History {
                 $item = Get-Item -LiteralPath $receipt
                 if ($item.Length -gt 8192 -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Invalid' }
                 $meta = Get-Content -LiteralPath $receipt -Raw | ConvertFrom-Json
-                if ($meta.environment -cne 'Production' -or $meta.id -cne $dir.Name -or $meta.kind -cnotin 'PreRelease','Nightly') { throw 'Invalid' }
+                if ($meta -is [array] -or $meta.schema -ne 1 -or $meta.environment -cne 'Production' -or
+                    $meta.id -cne $dir.Name -or $meta.kind -cnotin 'PreRelease','Nightly') { throw 'Invalid' }
+                foreach ($name in 'database.dump','uploads.tar.gz','images.txt') {
+                    if ($meta.hashes.$name -notmatch '^[a-f0-9]{64}$') { throw 'Invalid' }
+                }
                 $kind = $meta.kind
             } else { $kind = 'Manual / untracked' }
         } catch { $kind = 'Incomplete' }
         [ordered]@{ Date=($dir.Name.Substring(0,10) + ' ' + $dir.Name.Substring(11,8).Replace('-',':'))
             Kind=$kind; Size=('{0:N2} MiB' -f ($size / 1MB)) }
+    }
+}
+
+function Get-NightlyIssue([string]$Event) {
+    switch -Regex ($Event) {
+        'Docker engine unavailable' { return 'Docker is unavailable. Check Docker Desktop and the signed-in account.' }
+        'rms-db (unavailable|not healthy)' { return 'The Production database is missing or not healthy.' }
+        'rms-api (unavailable|not healthy)' { return 'The Production API is missing or not healthy.' }
+        'Production release pending' { return 'A Production release needs review before backup.' }
+        'Less than 10 GiB' { return 'The backup drive needs at least 10 GiB free.' }
+        'checksum mismatch|Invalid backup receipt|Unexpected backup contents' { return 'Backup validation failed. Preserve the files and investigate.' }
+        'Nightly backup failed' { return 'Backup failed. Check Docker, container health and the local backup log.' }
+        default { return 'Nightly maintenance failed. Review the local log and scheduled task.' }
     }
 }
 
@@ -114,10 +131,22 @@ function Get-Dashboard {
         $task = Get-BackupTask
         $info = Get-ScheduledTaskInfo -InputObject $task
         $data.Schedule = if ($task.State -eq 'Disabled') { 'Disabled' } elseif ($task.State -eq 'Running') { 'Running' } else { 'Enabled' }
-        $data.Next = if ($data.Schedule -eq 'Disabled') { 'No scheduled run' } else { "Next run $($info.NextRunTime.ToString('g'))" }
+        $data.Next = if ($data.Schedule -eq 'Disabled') { 'No scheduled run' } else { "Next check $($info.NextRunTime.ToString('g'))" }
         if ($info.LastTaskResult -ne 0 -and $task.State -ne 'Running') {
             if ($info.LastTaskResult -eq 267011) { $data.Next += '   |   No runs yet' }
-            else { $data.BackupFailed = $true }
+            else {
+                $data.BackupFailed = $true
+                $data.BackupWarning = Get-NightlyIssue ''
+                if ($info.LastRunTime) {
+                    $day = $info.LastRunTime.ToString('yyyy-MM-dd',[Globalization.CultureInfo]::InvariantCulture)
+                    $log = Get-Item -LiteralPath "$logs\backup-$day.log" -ErrorAction SilentlyContinue
+                    if ($log -and $log.LastWriteTime -ge $info.LastRunTime -and !($log.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                        $failure = Get-Content -LiteralPath $log.FullName -Tail 60 |
+                            Where-Object { $_ -like 'Nightly maintenance failed*' } | Select-Object -Last 1
+                        $data.BackupWarning = Get-NightlyIssue $failure
+                    }
+                }
+            }
         }
     } catch {}
     $data.Pending = Test-Path -LiteralPath "$logs\pending-release.json"
@@ -125,7 +154,11 @@ function Get-Dashboard {
         $record = Read-RollbackSource Production $Version
         if ($record.migrationsBefore -and $record.migrationsBefore -ceq $record.migrationsAfter) { $data.Previous=$record.previous }
     } catch {}
-    try { $data.Backups = @(Get-History) } catch { $data.HistoryError=$true }
+    try {
+        $data.Backups = @(Get-History)
+        $latest = $data.Backups | Where-Object { $_.Kind -eq 'Nightly' } | Select-Object -First 1
+        $data.LastNightly = if ($latest) { "Last nightly backup   $($latest.Date)" } else { 'No nightly backup recorded' }
+    } catch { $data.HistoryError=$true; $data.LastNightly='Backup history unavailable' }
     return $data
 }
 
@@ -149,8 +182,7 @@ function Get-Diagnostics {
                 $tail = Get-Content -LiteralPath $_.FullName -Tail 60
                 $event = $tail | Where-Object { $_ -match '^(Nightly maintenance failed|Nightly backup recorded|Validated nightly backup already exists)' } | Select-Object -Last 1
                 if ($event -like 'Nightly maintenance failed*') {
-                    $reason = if ($tail -match 'db container lookup failed') { ' - check Docker and database availability' } else { '' }
-                    "$($_.LastWriteTime.ToString('g'))   Nightly maintenance failed$reason"
+                    "$($_.LastWriteTime.ToString('g'))   $(Get-NightlyIssue $event)"
                 } elseif ($event) { "$($_.LastWriteTime.ToString('g'))   Nightly backup recorded" }
             }
         }

@@ -22,6 +22,8 @@ public sealed record Dashboard
     public BackupRow[] Backups { get; init; } = [];
     public bool HistoryError { get; init; }
     public bool BackupFailed { get; init; }
+    public string LastNightly { get; init; } = "";
+    public string BackupWarning { get; init; } = "";
     public string[] Events { get; init; } = [];
     public string? Result { get; init; }
     public string History => HistoryError ? "Backup folder unavailable" : $"{Backups.Length} backup folders";
