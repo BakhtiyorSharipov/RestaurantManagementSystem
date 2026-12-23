@@ -62,10 +62,18 @@ or volumes. Do not proceed on your development laptop.
 
 On your own computer open the repository's
 [Production releases](https://github.com/BakhtiyorSharipov/RestaurantManagementSystem/releases).
-Select the approved version and download **RMS-Windows.zip** and **checksums.txt**.
+Select the approved version and download **RMS-Windows.zip**, **checksums.txt**
+and **checksums.sigstore.json**. Verify the signed checksums on your own PC
+before transferring the kit. With Cosign 3 installed, run the following command
+from the folder containing those files.
+
+~~~powershell
+cosign verify-blob --bundle checksums.sigstore.json --certificate-identity "https://github.com/BakhtiyorSharipov/RestaurantManagementSystem/.github/workflows/production.yml@refs/heads/production" --certificate-oidc-issuer https://token.actions.githubusercontent.com checksums.txt
+~~~
+
+Stop if the signature is missing or verification fails.
 Compare the output of `Get-FileHash .\RMS-Windows.zip` with its SHA-256 entry
 before extracting. Stop if it differs. Use only the trusted release page.
-The checksums detect corruption and do not authenticate the publisher.
 Transfer only this ZIP to the test laptop. Extract All to a new
 folder such as Downloads\RMS-Setup. Do not extract to D:\RMS. Open that folder
 in Explorer, type powershell in the address bar and press Enter.

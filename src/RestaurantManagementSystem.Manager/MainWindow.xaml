@@ -1,0 +1,92 @@
+<Window x:Class="RestaurantManagementSystem.Manager.MainWindow"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="Restaurant System Manager" Width="850" Height="625" MinWidth="700" MinHeight="560"
+ WindowStartupLocation="CenterScreen" Background="#F4F6F9" FontFamily="Segoe UI" Foreground="#17283D"
+ UseLayoutRounding="True">
+    <Window.Resources>
+        <Style TargetType="TextBlock">
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="FontSize" Value="14"/>
+        </Style>
+        <Style x:Key="Caption" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="#536479"/>
+            <Setter Property="FontSize" Value="13"/>
+        </Style>
+        <Style x:Key="Card" TargetType="Border">
+            <Setter Property="Background" Value="White"/>
+            <Setter Property="BorderBrush" Value="#DBE2EB"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="12"/>
+            <Setter Property="Padding" Value="22,17"/>
+        </Style>
+    </Window.Resources>
+    <DockPanel Background="#F4F6F9">
+        <Border DockPanel.Dock="Top" Background="#14293E" Padding="32,18">
+            <DockPanel>
+                <Border DockPanel.Dock="Right" BorderBrush="#55718A" BorderThickness="1" CornerRadius="13" Padding="12,4" VerticalAlignment="Center">
+                    <TextBlock Text="PRODUCTION" FontSize="11" FontWeight="SemiBold" Foreground="#E2EBF5"/>
+                </Border>
+                <Border DockPanel.Dock="Left" Width="34" Height="34" CornerRadius="9" Background="#66E1BB" Margin="0,0,13,0">
+                    <Path Stroke="#14293E" StrokeThickness="1.8" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                      Data="M1,16 L23,16 M3,13 A9,9 0 0 1 21,13 Z M12,4 L12,1 M10,1 L14,1" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Border>
+                <TextBlock Text="Restaurant System Manager" Foreground="White" FontSize="19" FontWeight="SemiBold" VerticalAlignment="Center"/>
+            </DockPanel>
+        </Border>
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="32,25" MaxWidth="980">
+                <DockPanel Margin="0,0,0,20">
+                    <Button DockPanel.Dock="Right" Command="{Binding Check}" Content="{Binding Label}"
+                            Width="172" Height="42" Foreground="White" FontWeight="SemiBold" FontSize="14" Cursor="Hand">
+                        <Button.Template>
+                            <ControlTemplate TargetType="Button">
+                                <Border x:Name="Surface" Background="#00765E" CornerRadius="8">
+                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Background" Value="#005B49"/></Trigger>
+                                    <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Surface" Property="Background" Value="#5D7185"/></Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Button.Template>
+                    </Button>
+                    <StackPanel>
+                        <TextBlock Text="Software updates" FontSize="28" FontWeight="SemiBold"/>
+                        <TextBlock Text="{Binding LastCheck}" Style="{StaticResource Caption}" Margin="0,5,0,0"/>
+                    </StackPanel>
+                </DockPanel>
+                <UniformGrid Columns="2">
+                    <Border Style="{StaticResource Card}" Margin="0,0,8,0">
+                        <StackPanel>
+                            <TextBlock Text="Configured version" Style="{StaticResource Caption}"/>
+                            <TextBlock Text="{Binding Local}" FontSize="32" Margin="0,5" FontWeight="SemiBold"/>
+                            <TextBlock Text="{Binding Root}" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Root}"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Card}" Margin="8,0,0,0">
+                        <StackPanel>
+                            <TextBlock Text="Latest published version" Style="{StaticResource Caption}"/>
+                            <TextBlock Text="{Binding Remote}" FontSize="32" Margin="0,5" FontWeight="SemiBold"/>
+                            <TextBlock Text="GitHub Releases" Style="{StaticResource Caption}"/>
+                        </StackPanel>
+                    </Border>
+                </UniformGrid>
+                <Border Style="{StaticResource Card}" Margin="0,16,0,0" Padding="22,19">
+                    <StackPanel>
+                        <DockPanel>
+                            <Border DockPanel.Dock="Right" Background="{Binding Tint}" CornerRadius="6" Padding="10,5" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding Badge}" Foreground="White" FontWeight="SemiBold" FontSize="11"/>
+                            </Border>
+                            <TextBlock Text="Release verification" FontWeight="SemiBold" FontSize="16"/>
+                        </DockPanel>
+                        <ProgressBar Height="2" Margin="0,14" Background="#E8EDF2" BorderThickness="0" IsIndeterminate="{Binding Busy}"/>
+                        <TextBlock Text="{Binding Heading}" FontSize="18" FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite"/>
+                        <TextBlock Text="{Binding Detail}" Foreground="#46576B" Margin="0,6,0,1"/>
+                    </StackPanel>
+                </Border>
+                <TextBlock Margin="2,16,0,0" Style="{StaticResource Caption}" Text="Read-only mode   •   Updates and restarts are disabled in this preview."/>
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
+</Window>

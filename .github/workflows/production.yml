@@ -96,7 +96,11 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
+      id-token: write
     steps:
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: 'v3.1.7'
       - uses: actions/download-artifact@v5
         with:
           artifact-ids: ${{ needs.verify.outputs.bundle }}
@@ -116,6 +120,11 @@ jobs:
           test "$(gh api "repos/$GH_REPO/branches/production" --jq .commit.sha)" = "$MERGE"
           gh api --paginate "repos/$GH_REPO/git/matching-refs/tags/v$VERSION" --jq '.[].ref' > tags.txt
           if grep -Fxq "refs/tags/v$VERSION" tags.txt; then echo "Version already tagged"; exit 1; fi
+          identity="https://github.com/$GH_REPO/.github/workflows/production.yml@refs/heads/production"
+          cosign sign-blob --yes --bundle checksums.sigstore.json checksums.txt
+          cosign verify-blob --bundle checksums.sigstore.json \
+            --certificate-identity "$identity" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com checksums.txt
           gh release create "v$VERSION" --target "$MERGE" --title "Restaurant Management System v$VERSION" \
             --notes "Approved master commit $SOURCE. Install RMS-Windows.zip on new PCs. Existing sites use release.json for a manual update during closed hours." \
-            RMS-Windows.zip release.json checksums.txt
+            RMS-Windows.zip release.json checksums.txt checksums.sigstore.json
