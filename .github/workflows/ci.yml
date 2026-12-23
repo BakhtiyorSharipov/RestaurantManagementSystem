@@ -68,7 +68,7 @@ jobs:
 
   staging-updater:
     runs-on: windows-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -96,6 +96,18 @@ jobs:
       - name: Verify Production promotion and packaging policy
         shell: powershell
         run: .\tests\promotion.ps1
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      - name: Publish the read-only Windows Manager preview
+        run: dotnet publish src/RestaurantManagementSystem.Manager -c Release -r win-x64 --self-contained true -o manager-preview
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        with:
+          name: RMS-Manager-Preview
+          path: manager-preview/
+          if-no-files-found: error
+          retention-days: 14
 
   images:
     needs: [backend, frontend, staging-config, staging-updater]
