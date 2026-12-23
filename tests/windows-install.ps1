@@ -67,14 +67,23 @@ try {
     $jobs = @{}
     function New-ScheduledTaskAction { param($Execute,$WorkingDirectory,$Argument) @{Arguments=$Argument} }
     function New-ScheduledTaskPrincipal {}
-    function New-ScheduledTaskTrigger { param([switch]$Daily,$At) $At.Hour }
+    function New-ScheduledTaskTrigger {
+        param([switch]$Daily,$At,[switch]$Once,$RepetitionInterval,$RepetitionDuration)
+        if ($Once) {
+            if ($RepetitionInterval.TotalMinutes -ne 15 -or $RepetitionDuration.TotalDays -ne 1) { throw 'Wrong catch-up interval' }
+            return @{Repetition='PT15M'}
+        }
+        return @{Hour=$At.Hour; Repetition=$null}
+    }
     function New-ScheduledTaskSettingsSet {}
-    function Register-ScheduledTask { param($TaskName,$Action,$Trigger) $jobs[$TaskName]=@{Actions=$Action;Hour=$Trigger;State='Ready'} }
+    function Register-ScheduledTask { param($TaskName,$Action,$Trigger) $jobs[$TaskName]=@{Actions=$Action;Hour=$Trigger.Hour;Repeat=$Trigger.Repetition;State='Ready'} }
     function Get-ScheduledTask { param($TaskName) $jobs[$TaskName] }
     Register-RestaurantTasks $fixture
+    if ($jobs['RMS-Production-Backup'].Repeat -ne 'PT15M' -or $jobs['RMS-Image-Retention'].Repeat) { throw 'Wrong repetition' }
     if ($jobs.Count -ne 2 -or $jobs['RMS-Production-Backup'].Hour -ne 2 -or $jobs['RMS-Image-Retention'].Hour -ne 3) { throw 'Wrong tasks.' }
     foreach ($job in $jobs.Values) {
         $code = [Text.Encoding]::Unicode.GetString([Convert]::FromBase64String(($job.Actions.Arguments -split ' ')[-1]))
+        if ($job.Hour -eq 2 -and !$code.Contains("-ScheduledAt '02:00'")) { throw 'Missing nightly gate' }
         if ($code -match '__KIT__|__JOB__|\.env|update-staging' -or !$code.Contains((Get-FileHash $receipt).Hash)) { throw 'Invalid task pins.' }
     }
     Write-Host 'Windows installation safeguards, package, service order and task tests passed.'

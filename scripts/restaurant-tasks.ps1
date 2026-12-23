@@ -15,7 +15,7 @@ foreach ($file in $config.hashes.PSObject.Properties) {
     }
 }
 if ('__JOB__' -eq 'backup') {
-    & .\scripts\nightly-backup.ps1 -Apply -WithRetention
+    & .\scripts\nightly-backup.ps1 -Apply -WithRetention -ScheduledAt '02:00'
 } else {
     $log = "D:\RMS-Logs\Production\images-$(Get-Date -Format yyyy-MM).log"
     Start-Transcript -Path $log -Append | Out-Null
@@ -38,7 +38,13 @@ if ('__JOB__' -eq 'backup') {
             "-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -EncodedCommand $encoded"
         )
         $trigger = New-ScheduledTaskTrigger -Daily -At ([datetime]::Today.AddHours($hour))
-        Register-ScheduledTask -TaskName $name -Action $action -Trigger $trigger -Principal $principal -Settings $settings -ErrorAction Stop | Out-Null
+        $jobSettings = $settings
+        if ($job -eq 'backup') {
+            $trigger.Repetition = (New-ScheduledTaskTrigger -Once -At ([datetime]::Today.AddHours($hour)) -RepetitionInterval (
+                New-TimeSpan -Minutes 15) -RepetitionDuration (New-TimeSpan -Days 1)).Repetition
+            $jobSettings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+        }
+        Register-ScheduledTask -TaskName $name -Action $action -Trigger $trigger -Principal $principal -Settings $jobSettings -ErrorAction Stop | Out-Null
         $task = Get-ScheduledTask -TaskName $name -TaskPath '\' -ErrorAction Stop
         if ($task.State -eq 'Disabled' -or $task.Actions.Arguments -cne $action.Arguments) {
             throw "Check scheduled task $name."

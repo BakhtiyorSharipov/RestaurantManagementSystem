@@ -135,7 +135,8 @@ check for database.dump, uploads.tar.gz, images.txt and rms-backup.json.
 - Check D:\RMS-Backups\Production and D:\RMS-Logs\Production. Live database and
   upload volumes are in Docker Desktop storage. Backups on D alone cannot cover
   loss of the PC. Keep an encrypted off-device copy and rehearse isolated recovery.
-- Verify RMS-Production-Backup at 02:00 and RMS-Image-Retention at 03:00 local time.
+- Verify RMS-Production-Backup at 02:00 with 15-minute catch-up checks and
+  RMS-Image-Retention at 03:00 local time. See [nightly backups](nightly-backups.md).
   Five nightly backups and three pre-release backups are retained. Image cleanup
   protects the current and previous versions. No Staging updater is installed.
 - Reboot, sign in, then test LAN use without internet. Recheck the first scheduled

@@ -49,7 +49,10 @@ the path shown under System health. The application targets Production only.
   Unavailable means the task could not be identified. Check Task Scheduler.
   If a run fails, open Logs, confirm the scheduled account is signed in and
   Docker and the database are ready, then make a manual backup and check
-  the next scheduled run. Enabling the task does not retry a missed backup.
+  the next scheduled check. The last nightly timestamp uses the newest
+  recorded Nightly receipt. Manual backups and pre-release backups are separate.
+  Updated tasks check for a missing backup every 15 minutes after the scheduled
+  time. Existing tasks need [re-registration](nightly-backups.md) to adopt this.
 - **Logs** shows recent release and rollback records, nightly outcomes and
   up to 20 alerts per service from the last 200 Docker log lines. It displays
   times and categories only. For further investigation inspect the original
