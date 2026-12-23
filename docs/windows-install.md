@@ -5,7 +5,30 @@ scripts\restaurant-release.json. No developer checkout, Rider, Git, Node or .NET
 Use the update workflow for existing servers. Never copy another restaurant's
 .env, volumes, logs or backups.
 
-## 1. Prepare the friend's test laptop
+## Guided installation for a fresh PC
+
+1. Install Docker Desktop with Linux containers and Compose 2.20 or later.
+   Enable virtualization and WSL 2 if required, restart Windows if prompted,
+   sign in and wait for Docker to start. Keep internet access during setup.
+2. Download RMS-Setup.exe from the latest Production release. Verify its
+   detached bundle before launch using Cosign on a trusted computer.
+
+       cosign verify-blob --bundle RMS-Setup.exe.sigstore.json --certificate-identity https://github.com/BakhtiyorSharipov/RestaurantManagementSystem/.github/workflows/production.yml@refs/heads/production --certificate-oidc-issuer https://token.actions.githubusercontent.com RMS-Setup.exe
+
+3. Run the verified EXE. Choose C:\RMS or D:\RMS. Keep 10 GiB free on
+   the Windows and installation drives. Setup checks its embedded ZIP
+   against the signed release. If stale, download the current installer.
+4. Set and confirm a unique password for username admin, role Admin.
+   Review the nightly backup and image retention options, then confirm.
+   Leave the PC on until setup verifies login and the initial backup.
+5. Open the Manager and sign in to the restaurant at http://localhost:8080.
+   Test after Windows sign-in and Docker startup. Follow the device checks
+   below using your chosen drive. If setup fails, preserve all files and
+   volumes for diagnosis. Never rerun fresh setup over an installation.
+
+## ZIP fallback on D drive
+
+### 1. Prepare the friend's test laptop
 
 Use test data only. Get the owner's permission for Docker Desktop, startup at
 sign-in, the two scheduled tasks and the new folders on D. Back up their
@@ -99,7 +122,8 @@ $LASTEXITCODE
 Enter a unique admin password twice at the masked prompts. Use 14 to 64 letters,
 digits or the characters ._!@%+-. Save it in a password manager. Setup generates
 separate random PostgreSQL and JWT secrets. The protected D:\RMS\.env contains
-plaintext bootstrap credentials. Limit local admin and Docker access. Never share
+service secrets. The owner password is passed over stdin and is absent
+from the installed .env. Limit local admin and Docker access. Never share
 the installed folder. Only the original CI kit is suitable for another site.
 
 Setup creates the Production project, applies EF migrations before API startup,
@@ -126,8 +150,8 @@ Expect rms-db and rms-api healthy, rms-client running, Healthy, HTTP 200,
 two enabled tasks and a backup folder. Open the newest backup directory and
 check for database.dump, uploads.tar.gz, images.txt and rms-backup.json.
 
-- Open http://localhost:8080 and sign in as admin. Change the bootstrap password
-  in the application. Configure restaurant settings and individual employee accounts.
+- Open http://localhost:8080 and sign in as admin. Configure restaurant
+  settings and individual employee accounts.
 - Verify the cashier, kitchen and hall devices using http://SERVER-LAN-IP:8080.
   Reserve the server address in the router. If required, allow inbound TCP 8080
   only from the trusted restaurant subnet on the Private firewall profile.
@@ -135,7 +159,8 @@ check for database.dump, uploads.tar.gz, images.txt and rms-backup.json.
 - Check D:\RMS-Backups\Production and D:\RMS-Logs\Production. Live database and
   upload volumes are in Docker Desktop storage. Backups on D alone cannot cover
   loss of the PC. Keep an encrypted off-device copy and rehearse isolated recovery.
-- Verify RMS-Production-Backup at 02:00 and RMS-Image-Retention at 03:00 local time.
+- Verify RMS-Production-Backup at 02:00 with 15-minute catch-up checks and
+  RMS-Image-Retention at 03:00 local time. See [nightly backups](nightly-backups.md).
   Five nightly backups and three pre-release backups are retained. Image cleanup
   protects the current and previous versions. No Staging updater is installed.
 - Reboot, sign in, then test LAN use without internet. Recheck the first scheduled

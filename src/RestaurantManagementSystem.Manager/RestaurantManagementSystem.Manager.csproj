@@ -8,6 +8,9 @@
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="$(SetupKit)" LogicalName="RMS-Windows.zip" Condition="'$(SetupKit)' != ''"/>
+    <EmbeddedResource Include="maintenance.ps1" LogicalName="maintenance.ps1" Condition="'$(SetupKit)' != ''"/>
+    <None Update="maintenance.ps1" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <ProjectReference Include="../RestaurantManagementSystem.Manager.Core/RestaurantManagementSystem.Manager.Core.csproj" />
   </ItemGroup>
 </Project>

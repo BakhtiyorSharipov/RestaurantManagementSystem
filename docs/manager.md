@@ -1,8 +1,9 @@
 # Restaurant System Manager preview
 
-This first Windows x64 preview checks releases on demand. It cannot install
-software, run PowerShell or Docker, change a configuration, or restart a service.
-The restaurant runs independently of this window.
+The Windows x64 Manager checks releases on demand and can update an existing
+Production installation with explicit approval. The restaurant runs independently
+of this window. Use the Manager only from a trusted build and protect the local
+deployment scripts from unauthorized changes.
 
 ## Run
 
@@ -13,7 +14,7 @@ self-contained preview is a developer build, separate from the restaurant
 installation kit. It is not an Authenticode-signed installer.
 
 The default configuration is D:\RMS\.env. The Manager reads only the configured
-RMS_VERSION value for display. It does not report live container health.
+RMS_VERSION value for display. The Overview checks the local Docker services separately.
 Missing or ambiguous versions appear as Unknown. On the development laptop,
 run from the repository root to select its Production configuration explicitly.
 
@@ -22,12 +23,67 @@ dotnet run --project src/RestaurantManagementSystem.Manager -- --checkout
 ~~~
 
 Or run the extracted preview executable with --checkout from the repository
-root. No environment file contents are uploaded. Closing the window cancels
-a pending check and leaves services running.
+root. This targets the checkout's **Production** services, even on a laptop.
+No environment file contents are uploaded. Closing cancels a pending check.
+
+## Overview and maintenance
+
+Keep maintenance.ps1 beside the executable. Use the same Windows account
+as the restaurant installation. Opening Overview and choosing Refresh read
+local state without applying updates. If the installation is missing, check
+the path shown under System health. The application targets Production only.
+
+- **System health** checks Docker, the API and database health checks, and the
+  frontend HTTP response on port 8080. Refresh after Docker starts. The displayed
+  values are a snapshot. If a service shows Check setup, verify the Compose
+  project, container labels, image tags and mounted volumes.
+- **Back up now** runs the existing validated Production backup and checks the
+  resulting files. Manual backups are outside automatic retention. Monitor
+  free space on D and keep a separate protected copy.
+- **Backup history** lists local backup directories, type and total file size.
+  Manual / untracked means the directory has no automatic retention receipt.
+  Incomplete entries need investigation. Test recovery in isolation before
+  relying on a backup. The dashboard cannot restore or delete data.
+- **Enable / Disable** changes only the existing RMS-Production-Backup task
+  for this installation. It preserves the schedule, retries and retention.
+  Unavailable means the task could not be identified. Check Task Scheduler.
+  If a run fails, open Logs, confirm the scheduled account is signed in and
+  Docker and the database are ready, then make a manual backup and check
+  the next scheduled check. The last nightly timestamp uses the newest
+  recorded Nightly receipt. Manual backups and pre-release backups are separate.
+  Updated tasks check for a missing backup every 15 minutes after the scheduled
+  time. Existing tasks need [re-registration](nightly-backups.md) to adopt this.
+- **Logs** shows recent release and rollback records, nightly outcomes and
+  up to 20 alerts per service from the last 200 Docker log lines. It displays
+  times and categories only. For further investigation inspect the original
+  records locally under D:\RMS-Logs\Production and in Docker Desktop.
+- **Restart apps** interrupts orders. After closing, confirm to restart the
+  existing Production API and frontend by container ID and verify health.
+  The database remains running.
+- **Roll back** uses the version recorded in the release receipt. The button
+  starts preflight. The deployer verifies the running release, image IDs,
+  schema history, disk space and configuration before a separate Windows
+  confirmation. Choose No to cancel. Approval creates a backup and switches
+  applications only. Verify the screens before reopening. Older kits require
+  a reviewed deploy.ps1 supporting ManagerRollbackFrom for this action.
+
+If an action cannot be confirmed, refresh and investigate before retrying.
+During maintenance keep the PC powered on. A pending release blocks further
+changes until reviewed. Do not remove pending records to bypass this check.
+
+### Development laptop after merge
+
+The Staging task pins the shared deploy.ps1. After merging changes to that
+file, review the updated master checkout and refresh the task from there
+when ready to resume automatic Staging deployment.
+
+~~~powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\install-staging-task.ps1 -Apply -Replace
+~~~
 
 ## Check a release
 
-Click **Check for updates**. An internet connection is needed for GitHub and
+Open **Software updates** and click **Check for updates**. An internet connection is needed for GitHub and
 Sigstore trust material. A failed check leaves the local version visible.
 The preview uses anonymous requests to this public repository. A private
 repository will require a dedicated distribution strategy.
@@ -36,7 +92,7 @@ repository will require a dedicated distribution strategy.
 - **Verified** means the signed checksums and release metadata passed, including
   version, image repository, digest format, source commit and migration list.
   The Manager compares the signed ZIP hash with the digest reported by GitHub.
-  It does not download the ZIP or inspect Docker images. Always verify actual
+  Checking alone does not download the ZIP or inspect Docker images. Verify actual
   downloaded files before using them.
 - **Older** blocks a downgrade. It does not change the installed version.
 - **Blocked** means verification failed. Stop and inspect the release workflow.
@@ -44,7 +100,35 @@ repository will require a dedicated distribution strategy.
 - **Offline**, **Unavailable** or **Limited** indicate a connectivity, access
   or rate limit problem. Retry later. No release is cached as trusted.
 
-## Signing and first promotion
+## Update an existing site
+
+Use a current checkout or a restaurant kit containing the Manager-compatible
+scripts/deploy.ps1 (ManagerDigest and ManagerFrom parameters). The original
+v1.0.11 kit predates these parameters. An older deployer will reject the update.
+The Manager updates API and client images only. It does not replace itself,
+the kit scripts, Compose configuration or credentials.
+
+1. Close the restaurant and finish orders. Start Docker Desktop, ensure internet
+   access and check the configured version and folder. Choose **Check for updates**.
+2. **Update now** is enabled only for a newer verified release. Clicking it
+   rechecks the signed manifest, then runs the local deployer's disk, Docker,
+   migration history and registry checks. No deployment starts until you confirm.
+3. Review the Windows confirmation dialog. Choose **No** to cancel or **Yes**
+   to proceed. Keep the PC powered on. The Manager blocks closing during this
+   operation. Image downloads can take several minutes.
+4. The deployer pulls pinned images, validates a pre-release backup under
+   D:\RMS-Backups\Production, runs migrations, checks the exact migration list,
+   switches applications, verifies health and records the version. Test the
+   cashier, kitchen and hall screens before reopening.
+
+If stopped, inspect D:\RMS-Logs\Production for pending-release.json and check
+the running versions before retrying. Do not delete pending records. A failed
+application switch can roll back automatically only when schema history,
+configuration and previous images remain safe. A rollback never restores the
+database. If migration state is uncertain, keep orders paused and follow
+[Production recovery guidance](production-releases.md) before reopening.
+
+## Signing and promotion
 
 The merged Production workflow uses GitHub OIDC and Cosign to sign the exact
 checksums.txt bytes. The bundle includes the signing certificate and transparency
@@ -76,6 +160,10 @@ No release asset is automatically applied. Protect the production branch and
 review changes to its workflow before merging.
 
 ## Tests
+
+Run tests/manager-maintenance.ps1 in Windows PowerShell for the disposable
+maintenance scenarios. These use fake Docker and Task Scheduler responses.
+The Windows CI job also verifies the packaged helper matches the source.
 
 Run dotnet test tests/RestaurantManagementSystem.Manager.Tests. Unit tests use
 a fake network and controlled signature responses plus rejection of a malformed

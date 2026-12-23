@@ -1,0 +1,117 @@
+using RestaurantManagementSystem.Manager.Core;
+
+namespace RestaurantManagementSystem.Manager;
+
+public sealed partial class ReleasesViewModel
+{
+    private Version? _observed;
+    public Dashboard Panel { get; private set; } = new();
+    private string _activity = "Reading local services…";
+    public string Activity
+    {
+        get => Updating ? Detail : _activity;
+        private set => _activity = value;
+    }
+    public string LogText { get; private set; } = "Choose Read logs for recent deployment and service events.";
+    public bool Maintaining { get; private set; }
+    public bool Mutating { get; private set; }
+    public bool Idle => !_busy;
+    public bool Ready => Idle && _observed != null && _observed == _installed && !Panel.Pending;
+    public bool CanBackup => Ready && Panel.Db == "Healthy";
+    public bool CanRollback => CanBackup && Panel.Previous.Length > 0;
+    public bool CanEnable => Ready && Panel.Schedule == "Disabled";
+    public bool CanDisable => Ready && Panel.Schedule == "Enabled";
+
+    private void InvalidateDashboard()
+    {
+        Panel = new();
+        _observed = null;
+    }
+
+    private async Task RefreshDashboardAsync()
+    {
+        ReadVersion();
+        InvalidateDashboard();
+        if (_installed is null)
+        {
+            Activity = "Installation unavailable. Check the folder and RMS_VERSION.";
+            return;
+        }
+        Panel = await Maintenance.RunAsync(Root, Operation.Status, _installed, "");
+        _observed = _installed;
+        Activity = Panel.Pending ? "Pending deployment. Inspect the Production records before continuing."
+            : $"Checked {DateTime.Now:t}   ·   Production {_installed}";
+    }
+
+    internal async Task MaintainAsync(Operation action)
+    {
+        if (_busy || _closed.IsCancellationRequested) return;
+        var allowed = action switch
+        {
+            Operation.Status => true,
+            Operation.Logs => _installed != null,
+            Operation.Backup => CanBackup,
+            Operation.Restart => Ready,
+            Operation.Rollback => CanRollback,
+            Operation.Enable => CanEnable,
+            Operation.Disable => CanDisable,
+            _ => false
+        };
+        if (!allowed) return;
+        _busy = Maintaining = true;
+        Mutating = action is not (Operation.Status or Operation.Logs);
+        Activity = action switch
+        {
+            Operation.Backup => "Creating and validating the Production backup…",
+            Operation.Restart => "Restarting applications and checking health…",
+            Operation.Rollback => "Checking rollback eligibility. Confirm in the Windows dialog to proceed.",
+            Operation.Logs => "Reading recent events…",
+            Operation.Status => "Checking services, backups and schedule…",
+            _ => "Updating the nightly task…"
+        };
+        Refresh();
+        try
+        {
+            if (action == Operation.Status) await RefreshDashboardAsync();
+            else
+            {
+                if (action == Operation.Rollback)
+                {
+                    _selected = null;
+                    Badge = "NOT CHECKED";
+                    Heading = "Check the release again";
+                    Detail = "Refresh the release comparison after rollback.";
+                    Refresh();
+                }
+                var result = await Maintenance.RunAsync(Root, action, _installed!, Panel.Previous);
+                if (action == Operation.Logs)
+                {
+                    LogText = string.Join(Environment.NewLine, result.Events);
+                    Activity = $"Events refreshed {DateTime.Now:t}";
+                }
+                else
+                {
+                    await RefreshDashboardAsync();
+                    var message = result.Result switch
+                    {
+                        "Backup" => "Manual backup validated",
+                        "Restart" => "Applications restarted and healthy",
+                        "Enable" => "Nightly backups enabled",
+                        "Disable" => "Nightly backups disabled",
+                        "Cancelled" => "Rollback cancelled",
+                        _ => "Rollback verified"
+                    };
+                    Activity = $"{message}   ·   {Activity}";
+                }
+            }
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            InvalidateDashboard();
+            ReadVersion();
+            Activity = $"{action} could not be verified. Check Docker, scripts and Production records before retrying.";
+            if (action == Operation.Logs) LogText = "Logs unavailable.";
+        }
+        finally { _busy = Maintaining = Mutating = false; Refresh(); }
+    }
+}

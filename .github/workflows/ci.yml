@@ -89,6 +89,9 @@ jobs:
       - name: Verify manual rollback safeguards
         shell: powershell
         run: .\tests\manual-rollback.ps1
+      - name: Test Manager maintenance with disposable services and tasks
+        shell: powershell
+        run: .\tests\manager-maintenance.ps1
 
       - name: Verify the portable restaurant kit and simulate Windows setup
         shell: powershell
@@ -99,8 +102,26 @@ jobs:
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: '10.0.x'
-      - name: Publish the read-only Windows Manager preview
+      - name: Test Manager update handoff with disposable Windows scripts
+        run: dotnet test tests/RestaurantManagementSystem.Manager.Tests -c Release
+      - name: Publish the Windows Manager preview
         run: dotnet publish src/RestaurantManagementSystem.Manager -c Release -r win-x64 --self-contained true -o manager-preview
+      - name: Test standalone setup packaging with an unsigned fixture
+        shell: pwsh
+        run: |
+          . ./scripts/windows-kit.ps1
+          . ./scripts/promotion.ps1
+          $dir = Join-Path $env:RUNNER_TEMP "fixture-$([guid]::NewGuid())"
+          Export-ProductionKit (Get-Location).Path $dir (Get-Content ./tests/fixtures/restaurant-release.json -Raw | ConvertFrom-Json)
+          ./scripts/build-setup.ps1 -Directory $dir
+          $process = Start-Process "$dir/RMS-Setup.exe" -ArgumentList '--check-package' -PassThru -Wait -WindowStyle Hidden
+          if ($process.ExitCode -ne 0) { throw 'The setup package failed its offline check.' }
+      - name: Verify the dashboard helper is included
+        shell: powershell
+        run: |
+          if ((Get-FileHash .\manager-preview\maintenance.ps1).Hash -ne (Get-FileHash .\src\RestaurantManagementSystem.Manager\maintenance.ps1).Hash) {
+            throw 'Unexpected Manager maintenance script.'
+          }
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'push' && github.ref == 'refs/heads/master'
         with:
@@ -135,14 +156,38 @@ jobs:
           settings["ConnectionStrings"] = {"DefaultConnection": "Host=localhost;Database=build_only"}
           path.write_text(json.dumps(settings, indent=2), encoding="utf-8")
       - name: Build both images before publishing either
+        env:
+          PREVIOUS_MASTER: ${{ github.event.before }}
         run: |
+          set -euo pipefail
           registry="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}"
           api="$registry/rms-api:sha-$GITHUB_SHA"
           client="$registry/rms-client:sha-$GITHUB_SHA"
           labels=(--label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
                   --label "org.opencontainers.image.revision=$GITHUB_SHA")
-          docker build "${labels[@]}" -t "$api" -f src/RestaurantManagementSystem.API/Dockerfile .
-          docker build "${labels[@]}" -t "$client" src/RestaurantManagementSystem.Client
+          # Only import caches from the previous master push. On a miss, build normally.
+          # BuildKit checks the Dockerfile, base images and COPY inputs. Never retag an old revision.
+          build_image() {
+            local tag="$1"
+            shift
+            local cache=()
+            if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/master &&
+                  "$PREVIOUS_MASTER" =~ ^[0-9a-f]{40}$ && ! "$PREVIOUS_MASTER" =~ ^0+$ ]]; then
+              local prior="${tag%:*}:sha-$PREVIOUS_MASTER"
+              if docker buildx imagetools inspect "$prior" >/dev/null 2>&1; then
+                cache=(--cache-from "type=registry,ref=$prior")
+              else
+                echo "::notice::No prior image available for $tag. Building from scratch."
+              fi
+            fi
+            docker build --pull --build-arg BUILDKIT_INLINE_CACHE=1 "${cache[@]}" "${labels[@]}" -t "$tag" "$@"
+            test "$(docker image inspect "$tag" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')" = "$GITHUB_SHA"
+          }
+          build_image "$api" -f src/RestaurantManagementSystem.API/Dockerfile .
+          build_image "$client" src/RestaurantManagementSystem.Client
+          bytes=$(docker run --rm --network none --entrypoint sh "$api" -c 'wc -c < /app/efbundle')
+          echo "Linux EF bundle size: $bytes bytes" | tee -a "$GITHUB_STEP_SUMMARY"
+          test "$bytes" -gt 0
           echo "API_IMAGE=$api" >> "$GITHUB_ENV"
           echo "CLIENT_IMAGE=$client" >> "$GITHUB_ENV"
       - name: Smoke test fresh database, migrations and first admin through the frontend
@@ -154,17 +199,22 @@ jobs:
           export INITIAL_ADMIN_FULL_NAME="Restaurant Administrator"
           export POSTGRES_PASSWORD="$(openssl rand -hex 32)"
           export JWT_SECRET="$(openssl rand -hex 32)"
-          export INITIAL_ADMIN_PASSWORD="$(openssl rand -hex 16)"
+          export INITIAL_ADMIN_PASSWORD=""
+          owner_password="$(openssl rand -hex 16)"
           docker tag "$API_IMAGE" rms-api:$RMS_VERSION
           docker tag "$CLIENT_IMAGE" rms-client:$RMS_VERSION
           docker pull postgres:16-alpine
           docker compose up -d --no-build --pull never --wait --wait-timeout 120 db
           docker compose run --rm --no-deps -T --pull never --entrypoint /app/efbundle api
+          printf '%s\n' "$owner_password" | docker compose run --rm --no-deps -T --pull never api --seed-owner
           docker compose up -d --no-build --pull never --wait --wait-timeout 180
           curl -fsS --retry 5 --retry-connrefused http://127.0.0.1:8080/ -o /dev/null
-          jq -nc '{username:"admin",password:env.INITIAL_ADMIN_PASSWORD}' |
+          printf '%s' "$owner_password" | jq -Rsc '{username:"admin",password:.}' |
             curl -fsS -H 'Content-Type: application/json' --data-binary @- http://127.0.0.1:8080/api/v1.0/authentication/login |
-            jq -e '(.accessToken | length) > 0 and .employee.username == "admin"' >/dev/null
+            jq -e '(.accessToken | length) > 0 and .employee.username == "admin" and .employee.role == "Admin"' >/dev/null
+          docker compose restart api
+          docker compose up -d --no-build --pull never --wait --wait-timeout 180
+          test "$(docker compose exec -T db psql -U rms -d restaurant -XAtc 'SELECT count(*) FROM employees')" = 1
       - name: Sign in to GHCR
         if: github.event_name == 'push' && github.ref == 'refs/heads/master'
         env:
