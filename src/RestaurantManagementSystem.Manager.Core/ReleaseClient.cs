@@ -32,7 +32,7 @@ public sealed class ReleaseClient(HttpClient http, ISignatureVerifier verifier)
             var state = installed is null ? ReleaseState.NoInstallation
                 : version > installed ? ReleaseState.VerifiedNewer
                 : version == installed ? ReleaseState.Current : ReleaseState.Older;
-            return new(state, version, commit);
+            return new(state, version, commit) { ManifestBytes = manifest };
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
         catch (OperationCanceledException) { return new(ReleaseState.Offline); }

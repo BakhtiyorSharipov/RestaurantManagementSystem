@@ -9,6 +9,117 @@ namespace RestaurantManagementSystem.Manager.Tests;
 
 public sealed class ReleaseTests
 {
+    [Theory]
+    [InlineData("cancel", UpdateOutcome.Cancelled)]
+    [InlineData("success", UpdateOutcome.Installed)]
+    [InlineData("rollback", UpdateOutcome.RolledBack)]
+    [InlineData("failure", UpdateOutcome.Failed)]
+    public async Task WindowsHandoffUsesOnlyTemporaryFixture(string mode, UpdateOutcome expected)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        using var feed = new Feed();
+        using var http = new HttpClient(feed);
+        var client = new ReleaseClient(http, feed);
+        var installed = new Version(1, 0, 9);
+        var folder = Directory.CreateTempSubdirectory("Manager test ");
+        try
+        {
+            var scripts = folder.CreateSubdirectory("scripts");
+            File.WriteAllText(Path.Combine(folder.FullName, ".env"), "RMS_VERSION=1.0.9");
+            File.WriteAllText(Path.Combine(scripts.FullName, "deploy.ps1"), """
+                param($Environment,$Version,$ProductionReceipt,$ManagerFrom,$ManagerDigest)
+                $ErrorActionPreference = 'Stop'
+                if ($Environment -cne 'Production' -or $ManagerFrom -ne '1.0.9' -or $Version -ne '1.0.10' -or
+                    (Get-FileHash -LiteralPath $ProductionReceipt).Hash -ne $ManagerDigest) { throw 'Invalid arguments' }
+                $record = Get-Content -LiteralPath $ProductionReceipt -Raw | ConvertFrom-Json
+                if ($record.version -ne $Version) { throw 'Wrong manifest' }
+                Write-Host 'RMS:approval'
+                switch ('MODE') {
+                    'cancel' { Write-Host 'RMS:cancelled'; return }
+                    'rollback' { Write-Host 'RMS:rolled-back'; exit 1 }
+                    'success' { Set-Content -LiteralPath "$PSScriptRoot\..\.env" -Value "RMS_VERSION=$Version" -Encoding ascii }
+                }
+                Write-Host "Production deployment verified: $Version"
+                if ('MODE' -eq 'failure') { exit 1 }
+                """.Replace("MODE", mode));
+            var deployer = new WindowsDeployer(new Progress<string>());
+            var result = await new ProductionUpdate(client).RunAsync(folder.FullName, installed,
+                await client.CheckAsync(installed), deployer.RunAsync);
+            Assert.Equal(expected, result);
+        }
+        finally { folder.Delete(true); }
+    }
+
+    [Theory]
+    [InlineData("signature")]
+    [InlineData("replacement")]
+    [InlineData("local")]
+    [InlineData("offline")]
+    [InlineData("current")]
+    public async Task ChangedOrUntrustedReleaseNeverStartsDeployment(string change)
+    {
+        using var feed = new Feed();
+        using var http = new HttpClient(feed);
+        var client = new ReleaseClient(http, feed);
+        var installed = new Version(change == "current" ? "1.0.10" : "1.0.9");
+        var selected = await client.CheckAsync(installed);
+        var folder = Directory.CreateTempSubdirectory();
+        try
+        {
+            File.WriteAllText(Path.Combine(folder.FullName, ".env"),
+                "RMS_VERSION=" + (change == "local" ? "1.0.8" : installed.ToString()));
+            feed.RejectSignature = change == "signature";
+            feed.Offline = change == "offline";
+            if (change == "replacement")
+            {
+                feed.Files[Manifest] = [.. feed.Files[Manifest], 32];
+                feed.UpdateHashes();
+            }
+            var result = await new ProductionUpdate(client).RunAsync(folder.FullName, installed, selected,
+                (_, _, _, _, _) => throw new InvalidOperationException("Unexpected deployment"));
+            Assert.Equal(UpdateOutcome.Changed, result);
+        }
+        finally { folder.Delete(true); }
+    }
+
+    [Theory]
+    [InlineData(UpdateOutcome.Cancelled, false, UpdateOutcome.Cancelled)]
+    [InlineData(UpdateOutcome.RolledBack, false, UpdateOutcome.RolledBack)]
+    [InlineData(UpdateOutcome.Failed, false, UpdateOutcome.Failed)]
+    [InlineData(UpdateOutcome.Installed, false, UpdateOutcome.Failed)]
+    [InlineData(UpdateOutcome.Installed, true, UpdateOutcome.Installed)]
+    public async Task DeploymentUsesExactManifestAndChecksSavedVersion(UpdateOutcome reported, bool save, UpdateOutcome expected)
+    {
+        using var feed = new Feed();
+        using var http = new HttpClient(feed);
+        var client = new ReleaseClient(http, feed);
+        var installed = new Version(1, 0, 9);
+        var selected = await client.CheckAsync(installed);
+        var folder = Directory.CreateTempSubdirectory();
+        var env = Path.Combine(folder.FullName, ".env");
+        string? receipt = null;
+        try
+        {
+            File.WriteAllText(env, "RMS_VERSION=1.0.9");
+            var result = await new ProductionUpdate(client).RunAsync(folder.FullName, installed, selected,
+                (root, from, to, path, digest) =>
+                {
+                    receipt = path;
+                    Assert.Equal(folder.FullName, root);
+                    Assert.Equal(installed, from);
+                    Assert.Equal(selected.Latest, to);
+                    Assert.Equal(feed.Files[Manifest], File.ReadAllBytes(path));
+                    Assert.Equal(Hash(feed.Files[Manifest]), digest);
+                    if (save) File.WriteAllText(env, $"RMS_VERSION={to}");
+                    return Task.FromResult(reported);
+                });
+            Assert.Equal(expected, result);
+            Assert.NotNull(receipt);
+            Assert.False(File.Exists(receipt));
+        }
+        finally { folder.Delete(true); }
+    }
+
     private static string Hash(byte[] bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes));
 
     private sealed class Feed : HttpMessageHandler, ISignatureVerifier
