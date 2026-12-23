@@ -34,7 +34,7 @@ RUN --mount=type=cache,id=rms-nuget,target=/root/.nuget/packages,sharing=locked 
     -c Release \
     -o /app/publish
 
-# Generate Linux EF Core migration bundle
+# Use the shared .NET runtime in the final ASP.NET image.
 WORKDIR /src
 
 RUN --mount=type=cache,id=rms-nuget,target=/root/.nuget/packages,sharing=locked \
@@ -44,9 +44,8 @@ RUN --mount=type=cache,id=rms-nuget,target=/root/.nuget/packages,sharing=locked 
     --startup-project src/RestaurantManagementSystem.API \
     --context RestaurantDbContext \
     --configuration Release \
-    --self-contained \
     --target-runtime linux-x64 \
-    --output /app/publish/efbundle
+    --output /app/efbundle
 
 # Runtime stage
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final
@@ -59,7 +58,7 @@ WORKDIR /app
 
 COPY --from=build /app/publish .
 
-RUN chmod +x /app/efbundle
+COPY --from=build --chmod=0755 /app/efbundle /app/efbundle
 
 ENV ASPNETCORE_URLS=http://+:8080
 ENV ASPNETCORE_HTTP_PORTS=8080

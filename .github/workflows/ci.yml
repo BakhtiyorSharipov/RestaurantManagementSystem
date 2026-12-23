@@ -146,14 +146,38 @@ jobs:
           settings["ConnectionStrings"] = {"DefaultConnection": "Host=localhost;Database=build_only"}
           path.write_text(json.dumps(settings, indent=2), encoding="utf-8")
       - name: Build both images before publishing either
+        env:
+          PREVIOUS_MASTER: ${{ github.event.before }}
         run: |
+          set -euo pipefail
           registry="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}"
           api="$registry/rms-api:sha-$GITHUB_SHA"
           client="$registry/rms-client:sha-$GITHUB_SHA"
           labels=(--label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
                   --label "org.opencontainers.image.revision=$GITHUB_SHA")
-          docker build "${labels[@]}" -t "$api" -f src/RestaurantManagementSystem.API/Dockerfile .
-          docker build "${labels[@]}" -t "$client" src/RestaurantManagementSystem.Client
+          # Only import caches from the previous master push. On a miss, build normally.
+          # BuildKit checks the Dockerfile, base images and COPY inputs. Never retag an old revision.
+          build_image() {
+            local tag="$1"
+            shift
+            local cache=()
+            if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/master &&
+                  "$PREVIOUS_MASTER" =~ ^[0-9a-f]{40}$ && ! "$PREVIOUS_MASTER" =~ ^0+$ ]]; then
+              local prior="${tag%:*}:sha-$PREVIOUS_MASTER"
+              if docker buildx imagetools inspect "$prior" >/dev/null 2>&1; then
+                cache=(--cache-from "type=registry,ref=$prior")
+              else
+                echo "::notice::No prior image available for $tag. Building from scratch."
+              fi
+            fi
+            docker build --pull --build-arg BUILDKIT_INLINE_CACHE=1 "${cache[@]}" "${labels[@]}" -t "$tag" "$@"
+            test "$(docker image inspect "$tag" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')" = "$GITHUB_SHA"
+          }
+          build_image "$api" -f src/RestaurantManagementSystem.API/Dockerfile .
+          build_image "$client" src/RestaurantManagementSystem.Client
+          bytes=$(docker run --rm --network none --entrypoint sh "$api" -c 'wc -c < /app/efbundle')
+          echo "Linux EF bundle size: $bytes bytes" | tee -a "$GITHUB_STEP_SUMMARY"
+          test "$bytes" -gt 0
           echo "API_IMAGE=$api" >> "$GITHUB_ENV"
           echo "CLIENT_IMAGE=$client" >> "$GITHUB_ENV"
       - name: Smoke test fresh database, migrations and first admin through the frontend

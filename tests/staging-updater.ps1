@@ -26,7 +26,7 @@ $digest = 'sha256:' + ('a' * 64)
 function Test-PullProcess([string]$Code, [int]$Limit) {
     $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($Code))
     $info = [Diagnostics.ProcessStartInfo]::new('powershell.exe',"-NoProfile -NonInteractive -EncodedCommand $encoded")
-    Invoke-MonitoredPull $info api $Limit
+    Invoke-MonitoredPulls @{api=$info} $Limit
 }
 $messages = Test-PullProcess '[Console]::WriteLine("layer ready")' 15 6>&1
 if ("$messages" -notmatch 'layer ready' -or "$messages" -notmatch 'Pull completed') { throw 'Missing download progress.' }
@@ -36,14 +36,42 @@ try { Test-PullProcess 'Start-Sleep -Seconds 30' 1; throw 'Ignored timeout.' }
 catch { if ($_.Exception.Message -notlike '*timed out after 1 seconds*') { throw } }
 Write-Host 'Pull progress, failure and timeout tests passed.'
 
+# The API must see the client start before it can finish. Sequential execution would time out.
+function New-PullFixture([string]$Code) {
+    $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($Code))
+    $info = [Diagnostics.ProcessStartInfo]::new('powershell.exe',"-NoProfile -NonInteractive -EncodedCommand $encoded")
+    $info.EnvironmentVariables['RMS_TEST_SIGNAL'] = $signal
+    return $info
+}
+$signal = Join-Path ([IO.Path]::GetTempPath()) ("rms-pair-" + [guid]::NewGuid().ToString('N'))
+try {
+    $pair = [ordered]@{
+        api = New-PullFixture 'while (![IO.File]::Exists($env:RMS_TEST_SIGNAL)) { Start-Sleep -Milliseconds 50 }; [Console]::WriteLine("abcdef123456: Pull complete")'
+        client = New-PullFixture '[IO.File]::WriteAllText($env:RMS_TEST_SIGNAL,"ready")'
+    }
+    $messages = Invoke-MonitoredPulls $pair 15 6>&1
+    if (@($messages | Where-Object { "$_" -like '*Pull completed in*' }).Count -ne 2) { throw 'Both pulls must complete.' }
+    $pair.api = New-PullFixture '[IO.File]::WriteAllText($env:RMS_TEST_SIGNAL,"$PID"); Start-Sleep -Seconds 45'
+    $pair.client = New-PullFixture 'while ([IO.File]::ReadAllText($env:RMS_TEST_SIGNAL) -notmatch "^\d+$") { Start-Sleep -Milliseconds 50 }; exit 8'
+    try { Invoke-MonitoredPulls $pair 15; throw 'Ignored failed sibling.' }
+    catch { if ($_.Exception.Message -notlike '*client pull failed (exit 8)*') { throw } }
+    $sibling = [int][IO.File]::ReadAllText($signal)
+    if ($sibling -le 0 -or (Get-Process -Id $sibling -ErrorAction SilentlyContinue)) { throw 'Sibling still running.' }
+} finally { [IO.File]::Delete($signal) }
+Write-Host 'Parallel pull and sibling cancellation tests passed.'
+
 $PullTimeoutMinutes = 30
 $calls = @{deploy=0;pull=0;tag=0;preview=0}
-function Invoke-MonitoredPull($Info,$Service,$TimeoutSeconds) {
-    if ($Info.FileName -ne 'docker.exe' -or $TimeoutSeconds -ne 1800 -or
-        $Info.Arguments -cne "pull --platform linux/amd64 ghcr.io/bakhtiyorsharipov/rms-$Service@$digest") {
-        throw 'Unexpected pull arguments.'
+function Invoke-MonitoredPulls($Requests,$TimeoutSeconds) {
+    if ($Requests.Count -ne 2) { throw 'Expected both pinned images.' }
+    foreach ($service in 'api','client') {
+        $info = $Requests[$service]
+        if ($info.FileName -ne 'docker.exe' -or $TimeoutSeconds -ne 1800 -or
+            $info.Arguments -cne "pull --platform linux/amd64 ghcr.io/bakhtiyorsharipov/rms-$service@$digest") {
+            throw 'Unexpected pull arguments.'
+        }
+        $calls.pull++
     }
-    $calls.pull++
 }
 function Assert-StagingSpace {}
 function Invoke-RestMethod {
