@@ -14,6 +14,12 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RestaurantManagementSystem.
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RestaurantManagementSystem.UnitTests", "tests\RestaurantManagementSystem.UnitTests\RestaurantManagementSystem.UnitTests.csproj", "{7CE5CBBD-2BF6-4B8D-A57E-1E43F95CCE7A}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RestaurantManagementSystem.Manager.Core", "src\RestaurantManagementSystem.Manager.Core\RestaurantManagementSystem.Manager.Core.csproj", "{BC1D04CD-624A-426B-B270-F59634F16020}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RestaurantManagementSystem.Manager", "src\RestaurantManagementSystem.Manager\RestaurantManagementSystem.Manager.csproj", "{102C8369-F929-45F2-9985-B29A1A6E495B}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RestaurantManagementSystem.Manager.Tests", "tests\RestaurantManagementSystem.Manager.Tests\RestaurantManagementSystem.Manager.Tests.csproj", "{89392290-EAE6-4123-93EB-DE6451F55829}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -25,6 +31,9 @@ Global
 		{1392CBCC-97E6-4686-8D5F-38354111A0C9} = {CC2824F2-BCD3-4984-A9A2-1AD995BD2DA5}
 		{778DF50C-4883-4D2F-BEEC-4EC1F97B9929} = {CC2824F2-BCD3-4984-A9A2-1AD995BD2DA5}
 		{7CE5CBBD-2BF6-4B8D-A57E-1E43F95CCE7A} = {B493EA9C-1D73-4AE5-9783-507DBA08CB38}
+		{BC1D04CD-624A-426B-B270-F59634F16020} = {CC2824F2-BCD3-4984-A9A2-1AD995BD2DA5}
+		{102C8369-F929-45F2-9985-B29A1A6E495B} = {CC2824F2-BCD3-4984-A9A2-1AD995BD2DA5}
+		{89392290-EAE6-4123-93EB-DE6451F55829} = {B493EA9C-1D73-4AE5-9783-507DBA08CB38}
 	EndGlobalSection
 	GlobalSection(ProjectConfigurationPlatforms) = postSolution
 		{F32FCA40-4C1F-4E1C-A578-DDF66858F4ED}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
@@ -47,5 +56,17 @@ Global
 		{7CE5CBBD-2BF6-4B8D-A57E-1E43F95CCE7A}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{7CE5CBBD-2BF6-4B8D-A57E-1E43F95CCE7A}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{7CE5CBBD-2BF6-4B8D-A57E-1E43F95CCE7A}.Release|Any CPU.Build.0 = Release|Any CPU
+		{BC1D04CD-624A-426B-B270-F59634F16020}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{BC1D04CD-624A-426B-B270-F59634F16020}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{BC1D04CD-624A-426B-B270-F59634F16020}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{BC1D04CD-624A-426B-B270-F59634F16020}.Release|Any CPU.Build.0 = Release|Any CPU
+		{102C8369-F929-45F2-9985-B29A1A6E495B}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{102C8369-F929-45F2-9985-B29A1A6E495B}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{102C8369-F929-45F2-9985-B29A1A6E495B}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{102C8369-F929-45F2-9985-B29A1A6E495B}.Release|Any CPU.Build.0 = Release|Any CPU
+		{89392290-EAE6-4123-93EB-DE6451F55829}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{89392290-EAE6-4123-93EB-DE6451F55829}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{89392290-EAE6-4123-93EB-DE6451F55829}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{89392290-EAE6-4123-93EB-DE6451F55829}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 EndGlobal

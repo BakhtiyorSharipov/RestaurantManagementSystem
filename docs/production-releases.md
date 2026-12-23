@@ -55,9 +55,12 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\prepare-produc
 8. Check [Releases](https://github.com/BakhtiyorSharipov/RestaurantManagementSystem/releases).
    The release tag points to the production merge and release.json identifies
    the tested master commit. The assets are RMS-Windows.zip for new PCs,
-   release.json for updates, and checksums.txt for both. These files are
-   unsigned. Use a trusted GitHub connection and verify the checksums before
-   installation. See [Windows installation](windows-install.md).
+   release.json for updates, checksums.txt for both, and checksums.sigstore.json
+   for the publisher signature. The publish job signs the checksum file using
+   GitHub OIDC and verifies the exact Production workflow identity before publishing.
+   A signing error blocks publication. Never disable verification to retry.
+   See [Manager verification](manager.md) and [Windows installation](windows-install.md).
+   The legacy release v1.0.10 has no signature.
 
 If publication fails, inspect the run and any existing draft or tag first.
 Retry a transient failure while the merge is still the production tip and
@@ -67,6 +70,8 @@ through master and promote a newer tested version if necessary.
 
 ## Preview on an existing restaurant PC
 
+Verify the downloaded files as described in [Manager verification](manager.md).
+The existing PowerShell updater does not enforce Sigstore signatures itself.
 Save the verified release.json at D:\release.json. Replace the example version
 with the release number. Use the restaurant's installed scripts, existing
 Production Compose file and .env. The update requires registry access.
