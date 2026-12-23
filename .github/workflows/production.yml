@@ -1,0 +1,121 @@
+name: Production release
+
+on:
+  pull_request:
+    branches: [production]
+    types: [opened, reopened, synchronize, edited, ready_for_review, closed]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    if: github.event.action != 'closed' || github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: read
+      packages: read
+    outputs:
+      version: ${{ steps.kit.outputs.version }}
+      bundle: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - name: Require master from this repository
+        env:
+          SOURCE_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        run: |
+          test "$SOURCE_REPO" = "$GITHUB_REPOSITORY"
+          test "$GITHUB_HEAD_REF" = master
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Check the exact master CI run and proposed merge tree
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE: ${{ github.event.pull_request.head.sha }}
+          MERGE: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          api="repos/$GITHUB_REPOSITORY"
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          test "$(gh api "$api/commits/$MERGE" --jq '.commit.tree.sha')" = "$(git rev-parse 'HEAD^{tree}')"
+          gh api "$api/actions/workflows/ci.yml/runs?branch=master&event=push&head_sha=$SOURCE&per_page=1" |
+            jq -e --arg sha "$SOURCE" '.workflow_runs[0] | .head_sha == $sha and .head_branch == "master" and .event == "push" and .conclusion == "success"' >/dev/null
+          gh api --paginate "$api/tags?per_page=100" --jq '.[].name' > "$RUNNER_TEMP/tags.txt"
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Verify both Staging digests and prepare the Windows kit
+        id: kit
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          . ./scripts/production-release.ps1
+          . ./scripts/windows-kit.ps1
+          . ./scripts/promotion.ps1
+          $pr = (Get-Content -LiteralPath $env:GITHUB_EVENT_PATH -Raw | ConvertFrom-Json).pull_request
+          $tags = @(Get-Content -LiteralPath "$env:RUNNER_TEMP/tags.txt")
+          $root = (Get-Location).Path
+          $manifest = New-ReleaseManifest $pr $env:GITHUB_REPOSITORY (Get-ReleaseMigrations $root) $tags
+          foreach ($service in 'api','client') {
+              $ref = $manifest.references[$service]
+              $tag = $ref.Split('@')[0] + ':sha-' + $manifest.commit
+              $details = docker buildx imagetools inspect $tag
+              if ($LASTEXITCODE) { throw "Missing $service image." }
+              $digests = @($details -cmatch '^Digest:\s+sha256:[a-f0-9]{64}\s*$')
+              if ($digests.Count -ne 1 -or ($digests[0] -replace '^Digest:\s+','').Trim() -cne $ref.Split('@')[1]) {
+                  throw "$service registry digest differs from Staging."
+              }
+              $raw = docker buildx imagetools inspect $ref --format '{{json .Image}}'
+              if ($LASTEXITCODE) { throw "Unable to resolve $service." }
+              $image = $raw | ConvertFrom-Json
+              if ($image.'linux/amd64') { $image = $image.'linux/amd64' }
+              Assert-ReleaseMetadata $image $service $manifest.commit
+              Write-Host $ref
+          }
+          Export-ProductionKit $root "$env:RUNNER_TEMP/release" $manifest
+          "version=$($manifest.version)" >> $env:GITHUB_OUTPUT
+          "Verified v$($manifest.version) from $($manifest.commit). No restaurant was updated." >> $env:GITHUB_STEP_SUMMARY
+      - uses: actions/upload-artifact@v4
+        id: upload
+        if: github.event.pull_request.merged == true
+        with:
+          name: production-${{ github.run_id }}-${{ github.run_attempt }}
+          if-no-files-found: error
+          retention-days: 7
+          path: |
+            ${{ runner.temp }}/release/release.json
+            ${{ runner.temp }}/release/RMS-Windows.zip
+            ${{ runner.temp }}/release/checksums.txt
+
+  publish:
+    needs: verify
+    if: github.event.action == 'closed' && github.event.pull_request.merged == true && github.ref == 'refs/heads/production'
+    concurrency: production-publication
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          artifact-ids: ${{ needs.verify.outputs.bundle }}
+          merge-multiple: true
+      - name: Publish a new version without changing any restaurant
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.verify.outputs.version }}
+          SOURCE: ${{ github.event.pull_request.head.sha }}
+          MERGE: ${{ github.event.pull_request.merge_commit_sha }}
+        run: |
+          set -euo pipefail
+          sha256sum --check checksums.txt
+          jq -e --arg v "$VERSION" --arg sha "$SOURCE" '.version == $v and .commit == $sha' release.json >/dev/null
+          test "$GITHUB_SHA" = "$MERGE"
+          test "$(gh api "repos/$GH_REPO/branches/production" --jq .commit.sha)" = "$MERGE"
+          gh api --paginate "repos/$GH_REPO/git/matching-refs/tags/v$VERSION" --jq '.[].ref' > tags.txt
+          if grep -Fxq "refs/tags/v$VERSION" tags.txt; then echo "Version already tagged"; exit 1; fi
+          gh release create "v$VERSION" --target "$MERGE" --title "Restaurant Management System v$VERSION" \
+            --notes "Approved master commit $SOURCE. Install RMS-Windows.zip on new PCs. Existing sites use release.json for a manual update during closed hours." \
+            RMS-Windows.zip release.json checksums.txt

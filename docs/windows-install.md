@@ -1,7 +1,7 @@
 # Install a new Windows restaurant server
 
-Use one dedicated x64 PC per restaurant. This kit installs the tested 1.0.7
-Production release. No developer checkout, Rider, Git, Node or .NET SDK is needed.
+Use one dedicated x64 PC per restaurant. Check the approved version in
+scripts\restaurant-release.json. No developer checkout, Rider, Git, Node or .NET SDK is needed.
 Use the update workflow for existing servers. Never copy another restaurant's
 .env, volumes, logs or backups.
 
@@ -60,10 +60,13 @@ or volumes. Do not proceed on your development laptop.
 
 ## 2. Download and preview
 
-After the PR merges, sign in to GitHub on your own computer. Open
-[Actions > CI](https://github.com/BakhtiyorSharipov/RestaurantManagementSystem/actions/workflows/ci.yml),
-select the successful **master** push for the merge and download **RMS-Windows**
-under Artifacts. Transfer only this ZIP to the test laptop. Extract All to a new
+On your own computer open the repository's
+[Production releases](https://github.com/BakhtiyorSharipov/RestaurantManagementSystem/releases).
+Select the approved version and download **RMS-Windows.zip** and **checksums.txt**.
+Compare the output of `Get-FileHash .\RMS-Windows.zip` with its SHA-256 entry
+before extracting. Stop if it differs. Use only the trusted release page.
+The checksums detect corruption and do not authenticate the publisher.
+Transfer only this ZIP to the test laptop. Extract All to a new
 folder such as Downloads\RMS-Setup. Do not extract to D:\RMS. Open that folder
 in Explorer, type powershell in the address bar and press Enter.
 
@@ -203,8 +206,9 @@ Docker factory reset, volume pruning or Compose down with volumes as a repair.
 
 ## 7. Maintenance
 
-From D:\RMS preview a newer tested release using a trusted, sanitized release JSON
-with only version, commit and references.api / references.client digest URLs.
+From D:\RMS preview a newer tested release using the approved release.json
+downloaded from the same release page. Verify its SHA-256 before use.
+Replace X.Y.Z with the release version without the leading v.
 
 ~~~powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\update.ps1 -Version X.Y.Z -ReleaseFile D:\release.json
