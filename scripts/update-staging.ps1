@@ -43,51 +43,82 @@ function Invoke-StagingDocker {
     return $output
 }
 
-function Invoke-MonitoredPull {
-    param([Diagnostics.ProcessStartInfo]$Info, [string]$Service, [int]$TimeoutSeconds)
-    $Info.UseShellExecute = $false
-    $Info.CreateNoWindow = $true
-    $Info.RedirectStandardOutput = $true
-    $Info.RedirectStandardError = $true
-    $timer = [Diagnostics.Stopwatch]::StartNew()
-    $heartbeat = 15
-    Write-Host "Pulling Staging $Service (limit $TimeoutSeconds seconds)..."
-    $process = [Diagnostics.Process]::Start($Info)
+function Invoke-MonitoredPulls {
+    param([System.Collections.IDictionary]$Requests, [int]$TimeoutSeconds)
+    $workers = @()
     try {
-        # Drain stderr concurrently to prevent a full pipe from blocking Docker.
-        $errors = $process.StandardError.ReadToEndAsync()
-        $line = $process.StandardOutput.ReadLineAsync()
-        while ($line -or !$process.HasExited) {
-            $elapsed = [int][Math]::Floor($timer.Elapsed.TotalSeconds)
-            if ($elapsed -ge $TimeoutSeconds) {
-                throw "Staging $Service pull timed out after $TimeoutSeconds seconds. Check Docker before retrying."
-            }
-            if ($elapsed -ge $heartbeat) {
-                Write-Host "[$Service] Still waiting for Docker after $elapsed seconds."
-                $heartbeat = $elapsed + 15
-            }
-            if (!$line) {
-                [void]$process.WaitForExit(250)
-            } elseif ($line.Wait(250)) {
-                $message = $line.GetAwaiter().GetResult()
-                if ($null -eq $message) { $line = $null; continue }
-                if ($message) { Write-Host "[$Service] $message" }
-                $line = $process.StandardOutput.ReadLineAsync()
-            }
+        foreach ($service in $Requests.Keys) {
+            $info = $Requests[$service]
+            $info.UseShellExecute = $false
+            $info.CreateNoWindow = $true
+            $info.RedirectStandardOutput = $true
+            $info.RedirectStandardError = $true
+            Write-Host "Pulling Staging $service (limit $TimeoutSeconds seconds)..."
+            $process = [Diagnostics.Process]::Start($info)
+            $worker = @{Name=$service; Process=$process; Timer=[Diagnostics.Stopwatch]::StartNew()
+                Heartbeat=15; Layers=@{}; Completed=0; Done=$false}
+            $workers += $worker
+            # Drain both streams immediately. Never print raw registry errors or signed URLs.
+            $worker.Errors = $process.StandardError.ReadToEndAsync()
+            $worker.Line = $process.StandardOutput.ReadLineAsync()
         }
-        if ($process.ExitCode -ne 0) {
-            $details = $errors.GetAwaiter().GetResult()
-            $hint = if ($details -match 'denied|unauthorized') { 'Check GHCR access.' }
-                    elseif ($details -match 'timeout|network|connection') { 'Check the network connection.' }
-                    else { 'Check Docker Desktop and available space.' }
-            throw "Staging $Service pull failed (exit $($process.ExitCode)). $hint"
-        }
-        Write-Host "[$Service] Pull completed in $([math]::Round($timer.Elapsed.TotalSeconds,1)) seconds."
+        do {
+            $waiting = $false
+            foreach ($worker in $workers) {
+                if ($worker.Done) { continue }
+                $service = $worker.Name
+                $process = $worker.Process
+                $elapsed = [int][Math]::Floor($worker.Timer.Elapsed.TotalSeconds)
+                if ($elapsed -ge $TimeoutSeconds) {
+                    throw "Staging $service pull timed out after $TimeoutSeconds seconds. Check Docker before retrying."
+                }
+                while ($worker.Line -and $worker.Line.IsCompleted) {
+                    $message = $worker.Line.GetAwaiter().GetResult()
+                    if ($null -eq $message) { $worker.Line = $null; break }
+                    if ($message -match '^([a-f0-9]{12,64}): (.+)$') {
+                        $id = $Matches[1]
+                        $state = $Matches[2]
+                        if ($state -match '^(Pull complete|Already exists)') {
+                            $worker.Layers.Remove($id)
+                            $worker.Completed++
+                        } elseif ($state -match '^Pulling fs layer' -or $worker.Layers.ContainsKey($id)) {
+                            # Docker also reports config downloads that never emit a Pull complete event.
+                            $worker.Layers[$id] = $state
+                        }
+                    }
+                    if ($message) { Write-Host "[$service] $message" }
+                    $worker.Line = $process.StandardOutput.ReadLineAsync()
+                }
+                if ($worker.Line -or !$process.HasExited) {
+                    $waiting = $true
+                    if ($elapsed -ge $worker.Heartbeat) {
+                        $remaining = ($worker.Layers.Keys | Sort-Object) -join ', '
+                        if (!$remaining) { $remaining = 'waiting for Docker' }
+                        Write-Host "[$service] Elapsed $elapsed seconds. Completed layers: $($worker.Completed). Pending: $remaining"
+                        $worker.Heartbeat = $elapsed + 15
+                    }
+                    continue
+                }
+                if ($process.ExitCode -ne 0) {
+                    $details = $worker.Errors.GetAwaiter().GetResult()
+                    $hint = if ($details -match 'denied|unauthorized') { 'Check GHCR access.' }
+                            elseif ($details -match 'timeout|network|connection') { 'Check the network connection.' }
+                            else { 'Check Docker Desktop and available space.' }
+                    throw "Staging $service pull failed (exit $($process.ExitCode)). $hint"
+                }
+                $worker.Done = $true
+                Write-Host "[$service] Pull completed in $([math]::Round($worker.Timer.Elapsed.TotalSeconds,1)) seconds."
+            }
+            if ($waiting) { Start-Sleep -Milliseconds 150 }
+        } while ($waiting)
     } finally {
-        # Only the client process started above, never the Docker daemon or running containers.
-        try {
-            if (!$process.HasExited) { $process.Kill(); [void]$process.WaitForExit(5000) }
-        } finally { $process.Dispose() }
+        # A failed pair must not leave the sibling CLI running or change either release tag.
+        foreach ($worker in $workers) {
+            $process = $worker.Process
+            try {
+                if (!$process.HasExited) { $process.Kill(); [void]$process.WaitForExit(5000) }
+            } finally { $process.Dispose() }
+        }
     }
 }
 
@@ -197,11 +228,16 @@ function Invoke-StagingUpdate {
     }
     if (!$live -or !$PSCmdlet.ShouldProcess('rms-staging',"Pull and deploy $next")) { return }
     if (Test-Path -LiteralPath "$logRoot\release-$next.json") { throw 'Release number already recorded.' }
+    $requests = [ordered]@{}
+    foreach ($service in $services) {
+        $requests[$service] = [Diagnostics.ProcessStartInfo]::new('docker.exe',"pull --platform linux/amd64 $($refs[$service])")
+    }
+    $pullTimer = [Diagnostics.Stopwatch]::StartNew()
+    Invoke-MonitoredPulls $requests ($PullTimeoutMinutes * 60)
+    Write-Host "Both pulls completed in $([math]::Round($pullTimer.Elapsed.TotalSeconds,1)) seconds total."
     $ids = @{}
     foreach ($service in $services) {
         $ref = $refs[$service]
-        $info = [Diagnostics.ProcessStartInfo]::new('docker.exe',"pull --platform linux/amd64 $ref")
-        Invoke-MonitoredPull $info $service ($PullTimeoutMinutes * 60)
         $meta = Invoke-StagingDocker image inspect $ref | ConvertFrom-Json
         $labels = $meta.Config.Labels
         if ($meta.Id -cnotmatch '^sha256:[0-9a-f]{64}$' -or

@@ -33,11 +33,26 @@ Expect HTTP 200, healthy API and database, matching API/client versions and an
 already-running message. Check a product image and a test order in the UI.
 Review the daily log and release receipt in `D:\RMS-Logs\Staging`.
 
-The updater prints Docker layer messages and elapsed time every 15 seconds
-while waiting. Each image has a 30-minute pull limit. For a slower connection,
+The updater pulls API and client concurrently. It prefixes each Docker event
+with the service name and reports elapsed time, completed layers and outstanding
+layer IDs every 15 seconds. Layer counts are not byte percentages. Compare the
+combined time with earlier runs rather than adding the two overlapping times.
+Each image has a 30-minute pull limit. For a slower connection,
 add `-PullTimeoutMinutes 60` to the manual update command. A timeout stops
-the local pull client before tagging, backing up or migrating. Docker may
+both local pull clients before tagging, backing up or migrating. Docker may
 retain downloaded layers. Check Docker Desktop before retrying.
+
+Master CI exports BuildKit inline caches in the two commit images. Subsequent
+master pushes use the previous master images as cache sources when available.
+The first optimized push seeds the cache. Changed base images or build inputs
+can still require new layers. Each build sets and verifies its own revision
+label, then runs the existing migration and login smoke test before publishing.
+The API uses separate application and framework-dependent Linux EF bundle
+layers. Keep the matching ASP.NET runtime in the final image.
+
+After changes to update-staging.ps1, review the merged checkout and refresh
+the scheduled task to approve its new hash. Until then it rejects the changed
+file before it can start a transcript.
 
 ## Enable after the first successful manual test
 
