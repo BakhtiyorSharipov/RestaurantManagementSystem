@@ -17,10 +17,11 @@ function Assert-Blocked([scriptblock]$Action,[string]$Expected) {
     throw "Expected $Expected"
 }
 $fixture = Join-Path ([IO.Path]::GetTempPath()) ('rms-install-' + [guid]::NewGuid().ToString('N'))
-$files = @(Get-KitFiles $root)
+$sample = "$PSScriptRoot\fixtures\restaurant-release.json"
+$files = @(Get-KitFiles $root $sample)
 try {
     New-PrivateDirectory $fixture
-    Copy-RestaurantKit $root $fixture -FromRepository
+    Copy-RestaurantKit $root $fixture -ReleaseFile $sample
     if ((Get-FileHash "$fixture\docker-compose.yml").Hash -cne (Get-FileHash "$root\docker-compose.restaurant.yml").Hash) {
         throw 'Package does not contain the tracked restaurant Compose template.'
     }
