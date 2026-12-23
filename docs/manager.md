@@ -1,8 +1,9 @@
 # Restaurant System Manager preview
 
-This first Windows x64 preview checks releases on demand. It cannot install
-software, run PowerShell or Docker, change a configuration, or restart a service.
-The restaurant runs independently of this window.
+The Windows x64 Manager checks releases on demand and can update an existing
+Production installation with explicit approval. The restaurant runs independently
+of this window. Use the Manager only from a trusted build and protect the local
+deployment scripts from unauthorized changes.
 
 ## Run
 
@@ -22,8 +23,8 @@ dotnet run --project src/RestaurantManagementSystem.Manager -- --checkout
 ~~~
 
 Or run the extracted preview executable with --checkout from the repository
-root. No environment file contents are uploaded. Closing the window cancels
-a pending check and leaves services running.
+root. This targets the checkout's **Production** services, even on a laptop.
+No environment file contents are uploaded. Closing cancels a pending check.
 
 ## Check a release
 
@@ -36,7 +37,7 @@ repository will require a dedicated distribution strategy.
 - **Verified** means the signed checksums and release metadata passed, including
   version, image repository, digest format, source commit and migration list.
   The Manager compares the signed ZIP hash with the digest reported by GitHub.
-  It does not download the ZIP or inspect Docker images. Always verify actual
+  Checking alone does not download the ZIP or inspect Docker images. Verify actual
   downloaded files before using them.
 - **Older** blocks a downgrade. It does not change the installed version.
 - **Blocked** means verification failed. Stop and inspect the release workflow.
@@ -44,7 +45,35 @@ repository will require a dedicated distribution strategy.
 - **Offline**, **Unavailable** or **Limited** indicate a connectivity, access
   or rate limit problem. Retry later. No release is cached as trusted.
 
-## Signing and first promotion
+## Update an existing site
+
+Use a current checkout or a restaurant kit containing the Manager-compatible
+scripts/deploy.ps1 (ManagerDigest and ManagerFrom parameters). The original
+v1.0.11 kit predates these parameters. An older deployer will reject the update.
+The Manager updates API and client images only. It does not replace itself,
+the kit scripts, Compose configuration or credentials.
+
+1. Close the restaurant and finish orders. Start Docker Desktop, ensure internet
+   access and check the configured version and folder. Choose **Check for updates**.
+2. **Update now** is enabled only for a newer verified release. Clicking it
+   rechecks the signed manifest, then runs the local deployer's disk, Docker,
+   migration history and registry checks. No deployment starts until you confirm.
+3. Review the Windows confirmation dialog. Choose **No** to cancel or **Yes**
+   to proceed. Keep the PC powered on. The Manager blocks closing during this
+   operation. Image downloads can take several minutes.
+4. The deployer pulls pinned images, validates a pre-release backup under
+   D:\RMS-Backups\Production, runs migrations, checks the exact migration list,
+   switches applications, verifies health and records the version. Test the
+   cashier, kitchen and hall screens before reopening.
+
+If stopped, inspect D:\RMS-Logs\Production for pending-release.json and check
+the running versions before retrying. Do not delete pending records. A failed
+application switch can roll back automatically only when schema history,
+configuration and previous images remain safe. A rollback never restores the
+database. If migration state is uncertain, keep orders paused and follow
+[Production recovery guidance](production-releases.md) before reopening.
+
+## Signing and promotion
 
 The merged Production workflow uses GitHub OIDC and Cosign to sign the exact
 checksums.txt bytes. The bundle includes the signing certificate and transparency

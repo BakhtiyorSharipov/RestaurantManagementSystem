@@ -20,6 +20,15 @@ public partial class MainWindow : Window
         DataContext = new ReleasesViewModel(new ReleaseClient(_http, new ProductionSignature()), root, _closed.Token);
     }
 
+    private async void UpdateNow(object sender, RoutedEventArgs e) =>
+        await ((ReleasesViewModel)DataContext).UpdateAsync();
+
+    protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
+    {
+        base.OnClosing(e);
+        if (DataContext is ReleasesViewModel { Updating: true }) e.Cancel = true;
+    }
+
     protected override void OnClosed(EventArgs e)
     {
         _closed.Cancel();

@@ -8,7 +8,10 @@ namespace RestaurantManagementSystem.Manager.Core;
 
 public enum ReleaseState { VerifiedNewer, Current, Older, NoInstallation, Unsigned, Invalid, Offline, Unavailable, RateLimited }
 
-public sealed record ReleaseCheck(ReleaseState State, Version? Latest = null, string? Commit = null);
+public sealed record ReleaseCheck(ReleaseState State, Version? Latest = null, string? Commit = null)
+{
+    internal byte[]? ManifestBytes { get; init; }
+}
 
 public interface ISignatureVerifier
 {

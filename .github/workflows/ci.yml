@@ -99,7 +99,9 @@ jobs:
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: '10.0.x'
-      - name: Publish the read-only Windows Manager preview
+      - name: Test Manager update handoff with disposable Windows scripts
+        run: dotnet test tests/RestaurantManagementSystem.Manager.Tests -c Release
+      - name: Publish the Windows Manager preview with manual updates
         run: dotnet publish src/RestaurantManagementSystem.Manager -c Release -r win-x64 --self-contained true -o manager-preview
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'push' && github.ref == 'refs/heads/master'

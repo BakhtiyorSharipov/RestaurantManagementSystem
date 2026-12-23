@@ -85,7 +85,13 @@
                         <TextBlock Text="{Binding Detail}" Foreground="#46576B" Margin="0,6,0,1"/>
                     </StackPanel>
                 </Border>
-                <TextBlock Margin="2,16,0,0" Style="{StaticResource Caption}" Text="Read-only mode   •   Updates and restarts are disabled in this preview."/>
+                <DockPanel Margin="2,16,0,0">
+                    <Button DockPanel.Dock="Right" Content="Update now" Click="UpdateNow"
+                            IsEnabled="{Binding CanUpdate}" MinWidth="146" Padding="16,9"
+                            Background="#007863" Foreground="White" BorderThickness="0" FontWeight="SemiBold"/>
+                    <TextBlock Margin="0,0,12,0" VerticalAlignment="Center" Style="{StaticResource Caption}"
+                               Text="Keep this window open and the PC powered on during updates."/>
+                </DockPanel>
             </StackPanel>
         </ScrollViewer>
     </DockPanel>

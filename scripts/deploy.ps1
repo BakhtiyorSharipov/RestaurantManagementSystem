@@ -22,11 +22,16 @@ param(
     [switch]$ManualRollback,
     [switch]$PreviewRegistryImages,
     [ValidateNotNullOrEmpty()][string]$ProductionReceipt,
+    [ValidatePattern('\A[0-9a-f]{64}\z')][string]$ManagerDigest,
+    [ValidatePattern('\A[0-9]+\.[0-9]+\.[0-9]+\z')][string]$ManagerFrom,
     [switch]$PassThru,
     [switch]$SimulateFailure
 )
 
 $ErrorActionPreference = 'Stop'
+if (($ManagerDigest -or $ManagerFrom) -and (!$ProductionReceipt -or !$ManagerDigest -or !$ManagerFrom)) {
+    throw 'Manager requires a Production receipt, its digest and the installed version.'
+}
 if ($ManualRollback -and (!$UseExistingImages -or $ProductionReceipt -or $PreviewRegistryImages -or $SimulateFailure)) {
     throw 'Manual rollback requires the verified local image pair only.'
 }
@@ -241,6 +246,17 @@ try {
     if ($ProductionReceipt) {
         . "$PSScriptRoot\production-release.ps1"
         $release = Read-ProductionReceipt $ProductionReceipt $Version $previous
+        if ($ManagerDigest) {
+            # Windows PowerShell's Get-FileHash can skip path resolution under -WhatIf.
+            $sha = [Security.Cryptography.SHA256]::Create()
+            try {
+                $bytes = [IO.File]::ReadAllBytes((Get-Item -LiteralPath $ProductionReceipt).FullName)
+                $actual = [BitConverter]::ToString($sha.ComputeHash($bytes)).Replace('-','')
+            } finally { $sha.Dispose() }
+            if ($previous -cne $ManagerFrom -or $actual -ne $ManagerDigest) {
+                throw 'Installation or release changed. Check again.'
+            }
+        }
         $receiptPath = Join-Path $releaseRoot "release-$Version.json"
         if (Test-Path -LiteralPath $receiptPath) { throw 'This release already has a Production receipt.' }
     }
@@ -267,6 +283,12 @@ try {
         throw 'Target image already exists. Choose a new release version.'
     }
     $baseline = Get-MigrationHistory
+    if ($ManagerDigest) {
+        $expectedHistory = $release.migrations -join "`n"
+        $currentHistory = $baseline.Replace("`r","")
+        if (!$expectedHistory.StartsWith($currentHistory + "`n",[StringComparison]::Ordinal) -and
+            $currentHistory -cne $expectedHistory) { throw 'Unexpected Production migration history.' }
+    }
     if ($ManualRollback) {
         Assert-RollbackEvidence $sourceReceipt $Version $oldImages $existing $baseline
         Write-Host "Back up $Environment, switch only API/client to $Version, verify and save version. No database migration or restore."
@@ -292,6 +314,20 @@ try {
     if ($ManualRollback) {
         if (!$PSCmdlet.ShouldContinue("Back up and switch $Environment applications from $previous to $Version with the current database?", 'Manual rollback')) {
             throw 'Manual rollback cancelled.'
+        }
+    } elseif ($ManagerDigest) {
+        Add-Type -AssemblyName PresentationFramework
+        Write-Host 'RMS:approval'
+        $question = "Update Production $previous to $Version at $($config.ProjectPath)?`n`nConfirm only after closing and stopping orders. The update backs up data, runs migrations and restarts applications. Database changes may require manual recovery."
+        $choice = [System.Windows.MessageBox]::Show($question,'Restaurant System Manager',
+            [System.Windows.MessageBoxButton]::YesNo,[System.Windows.MessageBoxImage]::Warning,
+            [System.Windows.MessageBoxResult]::No)
+        if ($choice -ne 'Yes') {
+            Write-Host 'RMS:cancelled'
+            return
+        }
+        if ([IO.File]::ReadAllText($config.EnvFile) -cne $original) {
+            throw 'Production configuration changed during approval.'
         }
     } elseif ($Environment -eq 'Production' -and
         !$PSCmdlet.ShouldContinue("Deploy Production $previous -> $Version including database migrations?", 'Production approval')) {
@@ -361,6 +397,9 @@ try {
             $migration = @('run','--rm','--no-deps','-T','--pull','never','--entrypoint','/app/efbundle','api')
             Invoke-DeployProcess 'Migration' ($compose + $migration) $Version 900 | Out-Null
             $after = Get-MigrationHistory
+            if ($ManagerDigest -and $after.Replace("`r","") -cne $expectedHistory) {
+                throw 'Migration history differs from the signed release.'
+            }
             if ($ProductionReceipt) {
                 $receipt['migrationsAfter'] = $after
                 $receipt | ConvertTo-Json | Set-Content -LiteralPath $pending -Encoding utf8
@@ -399,6 +438,7 @@ try {
                 throw 'Post-rollback migration history or configuration differs from baseline.'
             }
             Write-Warning "Application rolled back to $previous. Database left intact."
+            if ($ManagerDigest) { Write-Host 'RMS:rolled-back' }
         } catch {
             Write-Warning "Automatic rollback blocked or failed: $_ Inspect containers and schema manually. Backup: $folder"
         }
