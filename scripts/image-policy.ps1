@@ -1,9 +1,10 @@
 # Pure selection logic. All removal targets are reconstructed from the fixed
 # repository names and inventory, never taken verbatim from a receipt.
 function Get-RmsImagePlan {
-    param([object[]]$Releases, [hashtable]$Inventory)
+    param([object[]]$Releases, [hashtable]$Inventory, [hashtable]$Outcomes=@{})
     $tags = @{}
     $digests = @{}
+    $protected = @{}
     $versionPattern = '(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)'
     foreach ($state in $Releases) {
         $name = $state.Environment
@@ -19,6 +20,7 @@ function Get-RmsImagePlan {
         }
         if ($current -cnotmatch "\A$versionPattern\z") { throw "Invalid $name version." }
         if (!$records.ContainsKey($current)) {
+            $Outcomes[$name] = 'NoReceipt'
             # Older installations predate receipts. Report the likely rollback
             # pair but never delete without a verified current -> previous link.
             $older = @($versions.Keys | Where-Object { [version]$_ -lt [version]$current } |
@@ -27,17 +29,40 @@ function Get-RmsImagePlan {
             continue
         }
         $previous = $records[$current].previous
+        if ($null -eq $previous -or $previous -ceq '') {
+            $Outcomes[$name] = 'NoPrevious'
+            Write-Host "$name has no recorded predecessor. Preserving all images."
+            continue
+        }
         if ($previous -isnot [string] -or $previous -cnotmatch "\A$versionPattern\z" -or
             [version]$previous -ge [version]$current) { throw "Invalid $name rollback version." }
+        $missing = @()
         foreach ($keep in $current,$previous) {
             foreach ($svc in 'api','client') {
                 $key = "rms-$svc$($suffix):$keep"
                 $id = $Inventory.Tags[$key]
+                if ($keep -eq $previous) {
+                    $expected = $records[$current].previousImages.$svc
+                    if ($expected) {
+                        if ($expected -cnotmatch '\Asha256:[a-f0-9]{64}\z' -or ($id -and $id -cne $expected)) {
+                            throw "Missing or changed protected image: $key"
+                        }
+                        $protected[$expected] = $true
+                    }
+                    if ($records.ContainsKey($keep)) { $protected[$records[$keep].images.$svc] = $true }
+                    if (!$id) { $missing += $key; continue }
+                }
                 if (!$id -or ($records.ContainsKey($keep) -and $records[$keep].images.$svc -cne $id)) {
                     throw "Missing or changed protected image: $key"
                 }
             }
         }
+        if ($missing.Count) {
+            $Outcomes[$name] = 'MissingPrevious'
+            Write-Warning "$name cleanup skipped. Rollback images missing: $($missing -join ', '). Preserve all until the next verified release."
+            continue
+        }
+        $Outcomes[$name] = 'Verified'
         Write-Host "$name keep $current and $previous."
         $first = $records.Keys | Sort-Object { [version]$_ } | Select-Object -First 1
         foreach ($version in $versions.Keys) {
@@ -81,7 +106,35 @@ function Get-RmsImagePlan {
         $other = @($Inventory.Tags.Keys | Where-Object {
             $Inventory.Tags[$_] -ceq $id -and !$tags.ContainsKey($_)
         })
-        if (!$other.Count) { [pscustomobject]@{Reference=$ref; Id=$id; Digest=$true} }
+        if (!$other.Count -and !$protected.ContainsKey($id)) { [pscustomobject]@{Reference=$ref; Id=$id; Digest=$true} }
+    }
+}
+
+# Start only an opted-in, pinned v2 launcher. Deployment never runs removal inline.
+function Request-RmsRetention([string]$Name,[string]$Root) {
+    $task = Get-ScheduledTask -TaskPath '\' -TaskName 'RMS-Image-Retention' -ErrorAction SilentlyContinue
+    if (!$task -or $task.State -ne 'Ready' -or @($task.Actions).Count -ne 1) { return }
+    $action = $task.Actions[0]
+    if ($action.WorkingDirectory -ine $Root -or $action.Execute -ine "$PSHOME\powershell.exe" -or
+        $action.Arguments -cnotmatch '-EncodedCommand ([a-zA-Z0-9+/=]+)$') { return }
+    $code = [Text.Encoding]::Unicode.GetString([Convert]::FromBase64String($Matches[1]))
+    if ($code -cnotmatch '(?m)^# RMS-Retention-v2 (Production|Staging|Both)\r?$') { return }
+    if ($Matches[1] -notin 'Both',$Name) { return }
+    Start-ScheduledTask -InputObject $task -ErrorAction Stop
+    Write-Host 'Requested scheduled image retention.'
+}
+
+function Invoke-RetentionAttempts([scriptblock]$Run,[switch]$Scheduled) {
+    $delays = @(30,90,180)
+    for ($i=0; ; $i++) {
+        try { & $Run; return }
+        catch {
+            $reason = $_.Exception.Message
+            if (!$Scheduled -or $i -ge $delays.Count -or
+                $reason -notmatch 'maintenance active|^Docker .* failed|^Unexpected or unhealthy|^Docker engine unavailable') { throw }
+            Write-Warning "$reason Retrying in $($delays[$i]) seconds."
+            Start-Sleep -Seconds $delays[$i]
+        }
     }
 }
 

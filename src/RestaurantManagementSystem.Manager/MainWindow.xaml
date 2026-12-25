@@ -162,6 +162,12 @@
                         <TextBlock Foreground="#824000" Text="{Binding Panel.BackupWarning}"/>
                     </Border>
                     <Border Style="{StaticResource Card}" Margin="4,12,4,4">
+                        <StackPanel>
+                            <TextBlock Text="Docker image retention" FontWeight="SemiBold" FontSize="16"/>
+                            <TextBlock Text="{Binding Panel.Retention}" TextWrapping="Wrap" Margin="0,5,0,0"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Card}" Margin="4,12,4,4">
                         <DockPanel>
                             <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
                                 <Button Content="Restart apps" Tag="Restart" Click="Maintain" IsEnabled="{Binding Ready}"/>

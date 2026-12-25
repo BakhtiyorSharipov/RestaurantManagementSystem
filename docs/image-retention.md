@@ -2,8 +2,19 @@
 
 The optional RMS-Image-Retention Windows task runs daily at 03:00 local time
 while the Docker Desktop user is signed in. It requests a missed run when
-available and three retries 15 minutes apart. It is independent of deployment
-and backup schedules. Merging this code does not install the task.
+available and three scheduler retries 15 minutes apart. Temporary Docker
+or maintenance failures also retry inside the task after 30, 90 and 180
+seconds. Each pass releases both locks before waiting, then checks fresh
+inventory and receipts. Manual previews never sleep or write reports.
+
+After the Staging updater or a receipt-based Production deployment records
+a verified release and releases its lock, it requests the existing v2
+scheduled task. The registered scope applies to each run. On a laptop using
+Both, either release requests a check of both environments. Disabled, busy,
+legacy, wrong-folder and out-of-scope tasks are skipped. A failed cleanup
+cannot roll back a successful deployment. Preview, rollback and no-op checks
+do not request cleanup. Fresh Windows setups only register the image task
+when image retention was selected.
 
 ## Preview first
 
@@ -24,7 +35,11 @@ previews the schedule. Neither command changes Docker or registers a task.
   configured version, Compose project, running images, health and frontend.
 - Keep the running release and the previous version recorded by its successful
   deployment. A missing current receipt preserves all images for that environment.
-  A missing rollback image, changed tracked tag or failed check blocks cleanup.
+  If one or both previous tags are missing, preserve that environment and
+  report missing rollback images. The other environment may proceed. No
+  image is guessed or downloaded. A later verified update normally makes
+  today's running pair the new rollback pair. Changed tracked tags, pending
+  deployments and unsafe identity checks still block the run.
 - Select older numeric API and client tags in the exact RMS repositories.
   Before receipt tracking began, only complete older version pairs qualify.
   Unrecorded gaps, newer candidates and custom aliases such as latest,
@@ -38,6 +53,21 @@ previews the schedule. Neither command changes Docker or registers a task.
   The separate backup retention task has its own policy.
 
 ## Enable only after explicit cleanup approval
+
+Merging alone does not refresh the scheduled launchers. After updating the
+master checkout both the Staging updater and image task will reject changed
+hashes until reviewed and re-registered. Keep the tasks unchanged until
+approval. After approval, use the existing installer with -Replace for an
+existing image task, then install-staging-task.ps1 -Apply -Replace on the
+development laptop. This can start real cleanup and deployment. Never
+install Staging on restaurant PCs. Existing restaurant kits require a
+reviewed Manager and script refresh, not just new API and client images.
+
+Manager Overview shows the Production retention task state and latest
+result on refresh. Scheduled runs save image-retention-status.json in
+each selected environment's log folder. Counts are local references
+removed across the entire run, not unique images or recovered disk bytes.
+For hash failures before the helper starts, inspect Task Scheduler history.
 
 Adding -Apply to the installer authorizes recurring removal. A missed trigger
 may run shortly after registration. Review the preview immediately beforehand.

@@ -7,7 +7,8 @@ Upgrade an existing RMS installation. -WhatIf performs read-only preflight.
 .\scripts\deploy.ps1 -Environment Staging -Version 1.0.3 -UseExistingImages -SimulateFailure -WhatIf
 .NOTES
 Windows PowerShell 5.1, local Docker Desktop. Run during a maintenance window.
-Production requires interactive confirmation. Never restores data or prunes images.
+Production requires interactive confirmation. A verified Production release
+can request the existing opt-in retention task after unlocking.
 UseExistingImages requires both local target tags and skips the build only.
 SimulateFailure requires distinct, trusted, schema-compatible Staging images.
 It skips migrations and deliberately fails after health checks, before saving
@@ -464,4 +465,10 @@ try {
 } finally {
     if ($locked) { $lock.ReleaseMutex() }
     $lock.Dispose()
+}
+if ($ProductionReceipt -and !$ManualRollback -and !$WhatIfPreference) {
+    try {
+        . "$PSScriptRoot\image-policy.ps1"
+        Request-RmsRetention Production $config.ProjectPath
+    } catch { Write-Warning 'Release verified. Could not request image retention. Check the scheduled task.' }
 }
