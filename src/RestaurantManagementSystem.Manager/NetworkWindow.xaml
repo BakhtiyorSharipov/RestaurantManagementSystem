@@ -1,0 +1,62 @@
+<Window x:Class="RestaurantManagementSystem.Manager.NetworkWindow"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="Restaurant network" Width="790" Height="720" MinWidth="680" MinHeight="490"
+ Background="#F4F6F9" Foreground="#14293E" FontFamily="Segoe UI" WindowStartupLocation="CenterOwner">
+    <Window.Resources>
+        <Style TargetType="TextBlock">
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="FontSize" Value="14"/>
+        </Style>
+        <Style TargetType="Button">
+            <Setter Property="Padding" Value="14,9"/>
+            <Setter Property="Margin" Value="0,0,8,0"/>
+            <Setter Property="Background" Value="#E1EEF3"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Cursor" Value="Hand"/>
+        </Style>
+    </Window.Resources>
+    <DockPanel>
+        <Border DockPanel.Dock="Top" Background="#14293E" Padding="26,18">
+            <TextBlock Text="Connect restaurant devices" Foreground="White" FontSize="23" FontWeight="SemiBold"/>
+        </Border>
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="26,18">
+                <TextBlock Text="Choose the staff network" FontSize="17" FontWeight="SemiBold"/>
+                <TextBlock Margin="0,5,0,10" Text="Use a trusted router with staff devices separated from guests. HTTP is unencrypted. Never forward port 8080 to the internet."/>
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="Refresh" Click="Refresh" Name="Reload"/>
+                    <ComboBox Name="Adapters" Margin="0,0,10,0" VerticalContentAlignment="Center" DisplayMemberPath="Label" SelectionChanged="SelectAdapter"/>
+                </DockPanel>
+                <TextBlock Name="State" Margin="0,9" Foreground="#815100" AutomationProperties.LiveSetting="Polite"/>
+                <TextBlock Name="Change" Foreground="#A03429" FontWeight="SemiBold"/>
+                <Border CornerRadius="10" Padding="16" Background="White" Margin="0,10">
+                    <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="196"/></Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center">
+                            <ComboBox Name="Device" Padding="8" SelectionChanged="ShowDevice">
+                                <ComboBoxItem Content="Cashier"/>
+                                <ComboBoxItem Content="Kitchen"/>
+                                <ComboBoxItem Content="Hall"/>
+                                <ComboBoxItem Content="Owner"/>
+                            </ComboBox>
+                            <TextBox Name="Address" IsReadOnly="True" FontSize="16" BorderThickness="0" Background="Transparent" Margin="0,10"/>
+                            <TextBlock Name="Instructions" Margin="0,0,0,12"/>
+                            <Button HorizontalAlignment="Left" Content="Copy link" Name="Copy" Click="CopyLink" IsEnabled="False"/>
+                        </StackPanel>
+                        <Image Name="Code" Grid.Column="1" Width="182" Height="182" RenderOptions.BitmapScalingMode="NearestNeighbor"/>
+                    </Grid>
+                </Border>
+                <TextBlock Text="Scan on a second device on this network and check the page opens. If it fails, check the Windows Private profile, firewall and router client isolation. Reserve the server IP in the router."/>
+                <TextBlock Text="Windows Firewall" Margin="0,16,0,5" FontSize="17" FontWeight="SemiBold"/>
+                <TextBlock Name="Firewall" Margin="0,0,0,10"/>
+                <WrapPanel>
+                    <Button Name="Allow" Content="Allow staff subnet…" IsEnabled="False" Click="ChangeRule"/>
+                    <Button Name="Remove" Content="Remove RMS rule…" IsEnabled="False" Click="ChangeRule"/>
+                </WrapPanel>
+                <TextBlock Name="Result" Foreground="#00694F" Margin="0,8" AutomationProperties.LiveSetting="Polite"/>
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
+</Window>

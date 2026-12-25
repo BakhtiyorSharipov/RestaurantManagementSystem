@@ -92,8 +92,9 @@
                             <TextBlock Text="Sign in as admin using the owner password you just created."/>
                             <TextBlock Text="http://localhost:8080" FontWeight="SemiBold"/>
                             <TextBlock Name="StartupNote" TextWrapping="Wrap"/>
-                            <TextBlock Name="Network"/>
+                            <TextBlock Text="Use Connect devices to check the staff network, scan device links and review firewall access."/>
                             <WrapPanel>
+                                <Button Content="Connect devices" Click="ConnectDevices"/>
                                 <Button Content="Open restaurant" Click="OpenSite"/>
                                 <Button Content="Open Manager" Click="OpenManager"/>
                             </WrapPanel>
