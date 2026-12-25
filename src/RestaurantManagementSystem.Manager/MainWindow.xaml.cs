@@ -23,6 +23,9 @@ public partial class MainWindow : Window
         Loaded += async (_, _) => await ((ReleasesViewModel)DataContext).MaintainAsync(Operation.Status);
     }
 
+    private void ConnectDevices(object sender, RoutedEventArgs e) =>
+        new NetworkWindow { Owner = this }.ShowDialog();
+
     private void RefreshStartup()
     {
         SignInButton.IsEnabled = false;

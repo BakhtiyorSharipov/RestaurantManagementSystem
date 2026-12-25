@@ -94,6 +94,7 @@
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                 <StackPanel Margin="28,18" MaxWidth="980">
                     <DockPanel Margin="4,0,4,12">
+                        <Button DockPanel.Dock="Right" Content="Connect devices" Click="ConnectDevices" IsEnabled="{Binding Idle}"/>
                         <Button DockPanel.Dock="Right" Content="Refresh" Tag="Status" Click="Maintain" IsEnabled="{Binding Idle}"/>
                         <StackPanel>
                             <TextBlock Text="System health" FontSize="25" FontWeight="SemiBold"/>

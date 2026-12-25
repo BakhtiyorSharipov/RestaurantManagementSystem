@@ -24,6 +24,8 @@ public partial class App : System.Windows.Application
             {
                 SetupKit.CheckPackage();
                 _ = new SetupWindow();
+                _ = new NetworkWindow();
+                _ = NetworkWindow.Generate("http://192.168.1.20:8080/kitchen");
                 var offline = new Dashboard { Docker = "Offline" };
                 var starting = new Dashboard { Docker = "Running", Api = "Starting" };
                 var ready = starting with { Api = "Healthy", Db = "Healthy", Client = "Healthy" };

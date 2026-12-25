@@ -2,7 +2,6 @@ using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
 using System.Net.NetworkInformation;
-using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using System.Windows;
@@ -131,17 +130,6 @@ public partial class SetupWindow : Window
                 SignIn.Configure(ManagerPath, true) ? "Startup registered. Sign in with this Windows account after a reboot." :
                 "Startup registration failed. Open Manager to retry. Start Docker manually in the meantime.";
             Page(4);
-            Network.Text = "Local network addresses depend on your router and firewall.";
-            try
-            {
-                var addresses = NetworkInterface.GetAllNetworkInterfaces().Where(n => n.OperationalStatus == OperationalStatus.Up &&
-                    n.NetworkInterfaceType is NetworkInterfaceType.Ethernet or NetworkInterfaceType.Wireless80211)
-                    .SelectMany(n => n.GetIPProperties().UnicastAddresses).Select(u => u.Address)
-                    .Where(a => a.AddressFamily == AddressFamily.InterNetwork && !System.Net.IPAddress.IsLoopback(a))
-                    .Select(a => $"http://{a}:8080").Distinct().ToArray();
-                if (addresses.Length > 0) Network.Text = "Possible LAN addresses (verify on the restaurant network)\n" + string.Join("\n", addresses);
-            }
-            catch (NetworkInformationException) { }
             Report(kit.CreateShortcuts(ManagerPath) ? "Both desktop shortcuts are ready." :
                 $"Some shortcuts were unavailable or already exist. Manager is at {ManagerPath}.");
         }
@@ -179,6 +167,9 @@ public partial class SetupWindow : Window
         else Report("Open Docker Desktop from Start or install it using the guide.", true);
     }
     private void OpenSite(object sender, RoutedEventArgs e) => Open("http://localhost:8080/");
+    private void ConnectDevices(object sender, RoutedEventArgs e) =>
+        new NetworkWindow { Owner = this }.ShowDialog();
+
     private void OpenManager(object sender, RoutedEventArgs e) => Open(ManagerPath);
     protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
     {
