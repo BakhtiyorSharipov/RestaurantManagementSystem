@@ -26,6 +26,31 @@ Use the update workflow for existing servers. Never copy another restaurant's
    below using your chosen drive. If setup fails, preserve all files and
    volumes for diagnosis. Never rerun fresh setup over an installation.
 
+## Sign-in startup and recovery
+
+On the owner page, select **Start Docker and check services** if desired.
+Review the plugged-in sleep warning. Setup leaves power and lid settings
+unchanged. After a successful installation the option registers the installed
+Manager with --startup under the current user's Windows Run key. It does
+not enable automatic Windows login or run before sign-in. Use the installed
+Manager's **Startup and recovery** card to enable or disable this later.
+Windows Startup apps policy can block a registered entry. Docker Desktop's
+own startup preference is independent. The ZIP fallback uses Docker's setting.
+
+Test on a spare PC with test data after closing. Restart Windows, sign in with
+the installing account and leave the PC awake. Allow about three minutes for
+Docker Desktop and the containers to start. The Manager checks PostgreSQL,
+the API and http://localhost:8080 and closes silently on success. Verify login
+and an existing test order. If prompted, finish Docker Desktop setup, refresh
+the dashboard and review any pending release before proceeding.
+
+Docker's unless-stopped policy respects deliberate stops. **Recover services**
+requires confirmation. It can open Docker Desktop, then starts only stopped
+containers in database, API and frontend order. It never recreates missing
+containers or resets volumes. For a failed health check, inspect logs before
+using Restart apps. For missing resources or a pending release, preserve
+the installation and backups for review. Do not reinstall over the data.
+
 ## ZIP fallback on D drive
 
 ### 1. Prepare the friend's test laptop

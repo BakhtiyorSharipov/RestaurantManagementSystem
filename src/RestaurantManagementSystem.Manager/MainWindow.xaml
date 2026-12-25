@@ -172,6 +172,16 @@
                             </StackPanel>
                         </DockPanel>
                     </Border>
+                    <Border Style="{StaticResource Card}" Margin="4,12,4,4">
+                        <StackPanel>
+                            <TextBlock Text="Startup and recovery" FontWeight="SemiBold" FontSize="16"/>
+                            <TextBlock Name="StartupInfo" TextWrapping="Wrap" Margin="0,6,0,10"/>
+                            <WrapPanel IsEnabled="{Binding Idle}">
+                                <Button Name="SignInButton" Click="ToggleStartup"/>
+                                <Button Content="Recover services" Tag="Recover" Click="Maintain" IsEnabled="{Binding Ready}"/>
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
                 </StackPanel>
                 </ScrollViewer>
             </TabItem>

@@ -1,7 +1,7 @@
 # Run from the selected installation. Never accept arbitrary commands or container names.
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)][ValidateSet('Status','Backup','Enable','Disable','Restart','Rollback','Logs')][string]$Action,
+    [Parameter(Mandatory)][ValidateSet('Status','Backup','Enable','Disable','Recover','Restart','Rollback','Logs')][string]$Action,
     [Parameter(Mandatory)][ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version,
     [ValidatePattern('^\d+\.\d+\.\d+$')][string]$Previous
 )
@@ -205,6 +205,40 @@ function Get-Diagnostics {
     }
 }
 
+function Start-StoppedServices {
+    # Validate the entire stack before starting even the first container.
+    $services = @{}
+    foreach ($name in 'db','api','client') {
+        $item = Get-ServiceInfo $name
+        if ($item.State.Status -notin 'running','exited','created','restarting' -or
+            $item.Config.Labels.'com.docker.compose.project.working_dir' -ine $root -or
+            ($name -eq 'db' -and $item.Config.Image -cne 'postgres:16-alpine')) { throw 'Unsafe target' }
+        $services[$name] = $item.Id
+    }
+    foreach ($name in 'db','api','client') {
+        $deadline = [datetime]::UtcNow.AddSeconds(65)
+        $started = $false
+        while ($true) {
+            $item = Get-ServiceInfo $name
+            if ($item.Id -cne $services[$name]) { throw 'Container changed' }
+            if ($item.State.Status -in 'exited','created') {
+                if ($started) { throw 'Service exited' }
+                $null = docker.exe start $item.Id
+                if ($LASTEXITCODE) { throw 'Start failed' }
+                $started = $true
+            } elseif ($item.State.Status -eq 'running' -and (Get-Health $item $name) -eq 'Healthy') {
+                break
+            }
+            if ([datetime]::UtcNow -ge $deadline) { throw 'Health timeout' }
+            Start-Sleep -Seconds 2
+        }
+    }
+    foreach ($name in 'db','api','client') {
+        $item = Get-ServiceInfo $name
+        if ($item.Id -cne $services[$name] -or (Get-Health $item $name) -ne 'Healthy') { throw 'Check health' }
+    }
+}
+
 function Restart-Applications {
     if ((Get-Health (Get-ServiceInfo db) db) -ne 'Healthy') { throw 'Database' }
     $api = Get-ServiceInfo api
@@ -246,6 +280,7 @@ function Invoke-Maintenance {
                 if ($paths.Count -ne 1 -or [IO.Path]::GetDirectoryName($paths[0]) -cne $config.BackupRoot) { throw 'Location' }
                 $null = Get-RmsBackupHashes $paths[0]
             }
+            'Recover' { Start-StoppedServices }
             'Restart' { Restart-Applications }
             { $_ -in 'Enable','Disable' } {
                 $task = Get-BackupTask

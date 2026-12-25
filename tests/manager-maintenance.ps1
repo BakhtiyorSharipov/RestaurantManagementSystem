@@ -33,11 +33,20 @@ function docker.exe {
         'info' { return 'Engine' }
         'inspect' {
             $name = $args[-1].Substring(4)
-            return (@{Id=($name[0].ToString() * 64); State=@{Running=$true;Health=@{Status='healthy'}}
+            $status = if ($fixture.Stopped -contains $name) { 'exited' } else { 'running' }
+            $image = if ($name -eq 'db') { 'postgres:16-alpine' } else { "rms-$name"+':1.0.11' }
+            $dir = if ($fixture.WrongClient -and $name -eq 'client') { 'wrong' } else { $root }
+            return (@{Id=($name[0].ToString() * 64); State=@{Status=$status;Running=($status -eq 'running');Health=@{Status='healthy'}}
                 Mounts=@(@{Destination='/app/wwwroot/uploads';Name='uploads';Type='volume'},
                     @{Destination='/var/lib/postgresql/data';Name='database';Type='volume'})
-                Config=@{Image=("rms-$name"+':1.0.11');Labels=@{'com.docker.compose.project'=$fixture.Project;'com.docker.compose.service'=$name}}} |
+                Config=@{Image=$image;Labels=@{'com.docker.compose.project'=$fixture.Project;'com.docker.compose.service'=$name;'com.docker.compose.project.working_dir'=$dir}}} |
                 ConvertTo-Json -Compress -Depth 5)
+        }
+        'start' {
+            $next = $fixture.Stopped[0]
+            if (!$next -or $args.Count -ne 2 -or $args[1] -cne ($next[0].ToString()*64)) { throw 'Unexpected start' }
+            $fixture.Stopped = @($fixture.Stopped | Select-Object -Skip 1)
+            $fixture.Starts++
         }
         'logs' { return '2026-12-21T00:00:10Z fail: PRIVATE_VALUE' }
         'restart' {
@@ -87,6 +96,19 @@ try {
     $fixture.Project='restaurantmanagementsystem'
     $null=Invoke-Maintenance
     if ($fixture.Restarts -ne 1) { throw 'Restart' }
+    $Action='Recover'
+    $fixture.Starts=0
+    $fixture.Stopped=@('db','api','client')
+    $fixture.WrongClient=$true
+    Assert-Rejected { Invoke-Maintenance }
+    $fixture.WrongClient=$false
+    $fixture.Project='rms-staging'
+    Assert-Rejected { Invoke-Maintenance }
+    $fixture.Project='restaurantmanagementsystem'
+    if ($fixture.Starts) { throw 'Started a service before validating all identities' }
+    if ((Invoke-Maintenance).Result -ne 'Recover' -or $fixture.Starts -ne 3) { throw 'Recovery failed' }
+    $null=Invoke-Maintenance
+    if ($fixture.Starts -ne 3 -or $fixture.Restarts -ne 1) { throw 'Healthy services interrupted' }
     $Action='Backup'
     @'
 $folder = "$PSScriptRoot\..\backups\2026-12-20_11-22-33-000"
@@ -104,6 +126,9 @@ Write-Host "Location: $folder"
     Assert-Rejected { Invoke-Maintenance }
     $Action='Restart'
     Set-Content -LiteralPath "$logs\pending-release.json" -Value '{}'
+    $Action='Recover'
+    Assert-Rejected { Invoke-Maintenance }
+    $Action='Restart'
     Assert-Rejected { Invoke-Maintenance }
     $Version='1.0.10'
     Assert-Rejected { Invoke-Maintenance }
