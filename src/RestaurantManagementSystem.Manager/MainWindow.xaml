@@ -94,6 +94,7 @@
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                 <StackPanel Margin="28,18" MaxWidth="980">
                     <DockPanel Margin="4,0,4,12">
+                        <Button DockPanel.Dock="Right" Content="Connect devices" Click="ConnectDevices" IsEnabled="{Binding Idle}"/>
                         <Button DockPanel.Dock="Right" Content="Refresh" Tag="Status" Click="Maintain" IsEnabled="{Binding Idle}"/>
                         <StackPanel>
                             <TextBlock Text="System health" FontSize="25" FontWeight="SemiBold"/>
@@ -171,6 +172,16 @@
                                 <TextBlock Style="{StaticResource Caption}" Text="{Binding Panel.RollbackLabel}"/>
                             </StackPanel>
                         </DockPanel>
+                    </Border>
+                    <Border Style="{StaticResource Card}" Margin="4,12,4,4">
+                        <StackPanel>
+                            <TextBlock Text="Startup and recovery" FontWeight="SemiBold" FontSize="16"/>
+                            <TextBlock Name="StartupInfo" TextWrapping="Wrap" Margin="0,6,0,10"/>
+                            <WrapPanel IsEnabled="{Binding Idle}">
+                                <Button Name="SignInButton" Click="ToggleStartup"/>
+                                <Button Content="Recover services" Tag="Recover" Click="Maintain" IsEnabled="{Binding Ready}"/>
+                            </WrapPanel>
+                        </StackPanel>
                     </Border>
                 </StackPanel>
                 </ScrollViewer>

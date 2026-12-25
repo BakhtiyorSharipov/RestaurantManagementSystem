@@ -51,6 +51,7 @@ public sealed partial class ReleasesViewModel
             Operation.Status => true,
             Operation.Logs => _installed != null,
             Operation.Backup => CanBackup,
+            Operation.Recover => Ready,
             Operation.Restart => Ready,
             Operation.Rollback => CanRollback,
             Operation.Enable => CanEnable,
@@ -63,6 +64,7 @@ public sealed partial class ReleasesViewModel
         Activity = action switch
         {
             Operation.Backup => "Creating and validating the Production backup…",
+            Operation.Recover => "Waiting for Docker, then checking the database, API and frontend…",
             Operation.Restart => "Restarting applications and checking health…",
             Operation.Rollback => "Checking rollback eligibility. Confirm in the Windows dialog to proceed.",
             Operation.Logs => "Reading recent events…",
@@ -83,6 +85,8 @@ public sealed partial class ReleasesViewModel
                     Detail = "Refresh the release comparison after rollback.";
                     Refresh();
                 }
+                if (action == Operation.Recover && (await SignIn.WaitForDocker(Root, _installed!, false)).Pending)
+                    throw new InvalidOperationException();
                 var result = await Maintenance.RunAsync(Root, action, _installed!, Panel.Previous);
                 if (action == Operation.Logs)
                 {
@@ -95,6 +99,7 @@ public sealed partial class ReleasesViewModel
                     var message = result.Result switch
                     {
                         "Backup" => "Manual backup validated",
+                        "Recover" => "Database, API and frontend verified",
                         "Restart" => "Applications restarted and healthy",
                         "Enable" => "Nightly backups enabled",
                         "Disable" => "Nightly backups disabled",

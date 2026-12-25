@@ -325,7 +325,8 @@ function CashierPage() {
             setCartItems((currentItems) => [
                 ...currentItems,
                 {
-                    id: crypto.randomUUID(),
+                    // Cart rows are local UI keys. randomUUID requires HTTPS on LAN devices.
+                    id: crypto.getRandomValues(new Uint32Array(4)).join('-'),
                     productId: product.id,
                     name: product.name,
                     basePrice: product.price,

@@ -1,0 +1,107 @@
+using Microsoft.Win32;
+using System.Diagnostics;
+using System.IO;
+using System.Runtime.InteropServices;
+using RestaurantManagementSystem.Manager.Core;
+
+namespace RestaurantManagementSystem.Manager;
+
+internal static class SignIn
+{
+    private const string Key = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    private const string Name = "RMS-RestaurantStartup";
+    internal static bool Installed(string? path) =>
+        string.Equals(path, @"C:\RMS\Manager\RMS-Manager.exe", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(path, @"D:\RMS\Manager\RMS-Manager.exe", StringComparison.OrdinalIgnoreCase);
+
+    private static string Command(string path) => $"\"{path}\" --startup";
+    internal static bool Registered(string path) =>
+        Registry.GetValue(@"HKEY_CURRENT_USER\" + Key, Name, null) as string == Command(path);
+
+    internal static bool Configure(string path, bool enable)
+    {
+        try
+        {
+            if (!Installed(path) || !File.Exists(path)) return false;
+            using var key = Registry.CurrentUser.CreateSubKey(Key);
+            if (key.GetValue(Name) is { } existing && !Command(path).Equals(existing)) return false;
+            if (enable) key.SetValue(Name, Command(path));
+            else key.DeleteValue(Name, false);
+            return Registered(path) == enable;
+        }
+        catch { return false; }
+    }
+
+    // A query of the active plan only. Never change power or lid settings.
+    [DllImport("powrprof.dll")]
+    private static extern uint PowerGetActiveScheme(IntPtr root, out IntPtr plan);
+    [DllImport("powrprof.dll")]
+    private static extern uint PowerReadACValueIndex(IntPtr root, ref Guid plan, ref Guid group, ref Guid setting, out uint seconds);
+    internal static string SleepStatus()
+    {
+        const string unknown = "Check plugged-in sleep and lid settings in Windows.";
+        if (PowerGetActiveScheme(IntPtr.Zero, out var ptr) != 0) return unknown;
+        try
+        {
+            var plan = Marshal.PtrToStructure<Guid>(ptr);
+            var sleep = new Guid("238c9fa8-0aad-41ed-83f4-97be242c8f20");
+            var timeout = new Guid("29f6c1db-86da-48c5-9fdb-f2b67b1f44da");
+            if (PowerReadACValueIndex(IntPtr.Zero, ref plan, ref sleep, ref timeout, out var seconds) != 0) return unknown;
+            return seconds == 0 ? "Plugged-in sleep is off. Check laptop lid settings." :
+                $"Sleep after {Math.Ceiling(seconds / 60d)} min on AC can interrupt orders. Set sleep to Never.";
+        }
+        finally { Marshal.FreeHGlobal(ptr); }
+    }
+
+    internal static Task<Dashboard> WaitForDocker(string root, Version version, bool checkServices) =>
+        PollAsync(() => Maintenance.RunAsync(root, Operation.Status, version, ""), checkServices,
+            LaunchDocker, () => Task.Delay(5000));
+
+    private static void LaunchDocker()
+    {
+        var exe = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+            @"Docker\Docker\Docker Desktop.exe");
+        if (!File.Exists(exe)) throw new FileNotFoundException();
+        using var process = Process.Start(new ProcessStartInfo(exe) { UseShellExecute = false });
+    }
+
+    internal static async Task<Dashboard> PollAsync(Func<Task<Dashboard>> read, bool checkServices,
+        Action launch, Func<Task> delay)
+    {
+        var timer = Stopwatch.StartNew();
+        var attempted = false;
+        while (timer.Elapsed < TimeSpan.FromMinutes(3))
+        {
+            var state = await read();
+            if (state.Pending) return state;
+            if (state.Docker == "Running")
+            {
+                if (!checkServices || Healthy(state)) return state;
+            }
+            else if (!attempted)
+            {
+                attempted = true;
+                launch();
+            }
+            await delay();
+        }
+        throw new TimeoutException();
+    }
+
+    private static bool Healthy(Dashboard state) =>
+        state.Db == "Healthy" && state.Api == "Healthy" && state.Client == "Healthy";
+
+    internal static async Task<bool> CheckAsync(string path)
+    {
+        try
+        {
+            if (!Registered(path)) return true;
+            var root = Directory.GetParent(Path.GetDirectoryName(path)!)!.FullName;
+            var version = ReleasePolicy.InstalledVersion(root);
+            if (version == null) return false;
+            var state = await WaitForDocker(root, version, true);
+            return !state.Pending && Healthy(state);
+        }
+        catch { return false; }
+    }
+}

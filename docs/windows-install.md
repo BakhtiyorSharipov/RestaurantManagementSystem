@@ -26,6 +26,61 @@ Use the update workflow for existing servers. Never copy another restaurant's
    below using your chosen drive. If setup fails, preserve all files and
    volumes for diagnosis. Never rerun fresh setup over an installation.
 
+## Sign-in startup and recovery
+
+On the owner page, select **Start Docker and check services** if desired.
+Review the plugged-in sleep warning. Setup leaves power and lid settings
+unchanged. After a successful installation the option registers the installed
+Manager with --startup under the current user's Windows Run key. It does
+not enable automatic Windows login or run before sign-in. Use the installed
+Manager's **Startup and recovery** card to enable or disable this later.
+Windows Startup apps policy can block a registered entry. Docker Desktop's
+own startup preference is independent. The ZIP fallback uses Docker's setting.
+
+Test on a spare PC with test data after closing. Restart Windows, sign in with
+the installing account and leave the PC awake. Allow about three minutes for
+Docker Desktop and the containers to start. The Manager checks PostgreSQL,
+the API and http://localhost:8080 and closes silently on success. Verify login
+and an existing test order. If prompted, finish Docker Desktop setup, refresh
+the dashboard and review any pending release before proceeding.
+
+Docker's unless-stopped policy respects deliberate stops. **Recover services**
+requires confirmation. It can open Docker Desktop, then starts only stopped
+containers in database, API and frontend order. It never recreates missing
+containers or resets volumes. For a failed health check, inspect logs before
+using Restart apps. For missing resources or a pending release, preserve
+the installation and backups for review. Do not reinstall over the data.
+
+## Connect the cashier, kitchen and hall
+
+1. Use a dedicated staff router or an isolated staff network. Keep guest
+   devices separate. Reserve the server IPv4 address in the router and keep
+   the server awake. Never forward port 8080 to the internet. HTTP traffic,
+   including logins, is unencrypted. Do not use an untrusted network.
+2. On the final Setup screen or in Manager Overview choose **Connect devices**.
+   Select the physical adapter connected to the staff router. Links require
+   a private IPv4 address, a Windows Private profile and a local HTTP 200.
+   The tool never changes network profiles, DHCP or router settings.
+3. Choose Cashier (/cashier), Kitchen (/kitchen), Hall (/hall) or Owner
+   (/admin). Scan the QR code or copy the link to the device browser.
+   Sign in with the corresponding Cashier, Cook or Admin account. If login
+   redirects to another page, reopen the link. Hall has a public display
+   route. A TV needs a browser or a connected computer.
+4. First test from the second device. If blocked, review client isolation,
+   network selection and firewall policy. On a trusted staff subnet only,
+   **Allow staff subnet** asks for confirmation and Windows administrator
+   approval. It adds an inbound Private TCP 8080 rule limited to the selected
+   interface, local IP and IPv4 subnet. Every device on that subnet can reach
+   the entire website. Existing Docker and Windows rules may already permit
+   wider access. **Remove RMS rule** removes only the Manager rule.
+5. Keep the router powered and disconnect its internet uplink on the test
+   network. Reload all three screens. Place a test order, check kitchen and
+   hall updates and verify uploaded images. Weather, updates and installation
+   downloads require internet. Reconnect the uplink after testing.
+6. Address changes trigger a rescan while the window is open. Refresh after
+   a profile change. Review old rules, then rescan links and update bookmarks.
+   Confirm a guest device cannot reach the site before using real data.
+
 ## ZIP fallback on D drive
 
 ### 1. Prepare the friend's test laptop
