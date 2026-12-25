@@ -15,6 +15,7 @@ public sealed record Dashboard
     public string Api { get; init; } = "—";
     public string Db { get; init; } = "—";
     public string Client { get; init; } = "—";
+    public string Retention { get; init; } = "Refresh to check image retention";
     public string Schedule { get; init; } = "Unavailable";
     public string Next { get; init; } = "Refresh to check the Windows task";
     public string Previous { get; init; } = "";
@@ -27,7 +28,7 @@ public sealed record Dashboard
     public string[] Events { get; init; } = [];
     public string? Result { get; init; }
     public string History => HistoryError ? "Backup folder unavailable" : $"{Backups.Length} backup folders";
-    public string RollbackLabel => Previous.Length == 0 ? "No compatible receipt" : $"Previous version  {Previous}";
+    public string RollbackLabel => Previous.Length == 0 ? "No verified rollback pair available" : $"Previous version  {Previous}";
 }
 
 internal static class Maintenance

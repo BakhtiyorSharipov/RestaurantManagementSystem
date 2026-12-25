@@ -75,4 +75,85 @@ $data.Tags['rms-api-staging:1.0.9'] = 'changed'
 Assert-Blocked { Get-RmsImagePlan @($stage) $data } 'Missing or changed protected*'
 $stage.Records['1.0.10'].previous = '1.0.11'
 Assert-Blocked { Get-RmsImagePlan @($stage) $data } 'Invalid Staging rollback*'
+$data = New-Inventory
+$prod = New-TestRelease Production $data
+$stage = New-TestRelease Staging $data
+$status = @{}
+$data.Tags.Remove('rms-api:1.0.9')
+$plan = @(Get-RmsImagePlan @($prod,$stage) $data $status)
+if ($status.Production -ne 'MissingPrevious' -or $status.Staging -ne 'Verified' -or
+    $plan.Count -ne 4 -or ($plan.Reference -notmatch '-staging:')) { throw 'Missing predecessor affected another environment.' }
+$data.Tags.Remove('rms-client:1.0.9')
+if (@(Get-RmsImagePlan @($prod) $data).Count) { throw 'Lost rollback pair must preserve all.' }
+$data.Tags.Remove('rms-client:1.0.10')
+Assert-Blocked { Get-RmsImagePlan @($prod) $data } 'Missing or changed protected*'
+$stage.Records['1.0.10'].previousImages = @{api=('sha256:' + '0'*64)}
+Assert-Blocked { Get-RmsImagePlan @($stage) $data } 'Missing or changed protected*'
+$stage.Records['1.0.10'].previous = $null
+if (@(Get-RmsImagePlan @($stage) $data $status).Count -or $status.Staging -ne 'NoPrevious') { throw 'First release' }
+
+$fixture = @{runs=0;waits=@();starts=0}
+function Start-Sleep { param($Seconds) $fixture.waits += $Seconds }
+Invoke-RetentionAttempts -Scheduled -Run {
+    $fixture.runs++
+    if ($fixture.runs -eq 1) { throw 'Production maintenance active. Retry later.' }
+    if ($fixture.runs -eq 2) { throw 'Docker image failed. Retention stopped.' }
+}
+if ($fixture.runs -ne 3 -or ($fixture.waits -join ',') -ne '30,90') { throw 'Retry sequence' }
+Assert-Blocked { Invoke-RetentionAttempts -Scheduled -Run { throw 'Retagged image' } } 'Retagged*'
+Assert-Blocked { Invoke-RetentionAttempts -Run { throw 'Docker image failed.' } } 'Docker*'
+if ($fixture.waits.Count -ne 2) { throw 'Retried unsafe state or preview' }
+Assert-Blocked { Invoke-RetentionAttempts -Scheduled -Run { throw 'Staging maintenance active' } } 'Staging*'
+if ($fixture.waits.Count -ne 5) { throw 'Unbounded retries' }
+
+function Get-ScheduledTask { $fixture.task }
+function Start-ScheduledTask { $fixture.starts++ }
+$action = @{WorkingDirectory='D:\RMS';Execute="$PSHOME\powershell.exe"}
+$fixture.task = @{State='Ready';Actions=@($action)}
+foreach ($scope in 'Legacy','Staging','Production','Both') {
+    $code = "# RMS-Retention-v2 $scope"
+    $action.Arguments = '-EncodedCommand ' + [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($code))
+    Request-RmsRetention Production 'D:\RMS'
+}
+Request-RmsRetention Staging 'C:\RMS'
+$fixture.task.State='Disabled'
+Request-RmsRetention Staging 'D:\RMS'
+if ($fixture.starts -ne 2) { throw 'Wrong scope, launcher, folder or disabled task triggered' }
+function Test-ImagePass {
+    [CmdletBinding(SupportsShouldProcess)]
+    param([switch]$Apply)
+    $Environment = 'Both'
+    $stats = @{Removed=0}
+    $outcomes = @{}
+    $errors = $null
+    $file = Join-Path (Split-Path -Parent $PSScriptRoot) 'scripts\image-retention.ps1'
+    $ast = [Management.Automation.Language.Parser]::ParseFile($file,[ref]$null,[ref]$errors)
+    if ($errors) { throw "$errors" }
+    $pass = $ast.EndBlock.Statements | Where-Object Name -eq 'Invoke-RetentionPass'
+    . ([scriptblock]::Create($pass.Extent.Text))
+    $data = New-Inventory
+    $pair = @{Production=New-TestRelease Production $data;Staging=New-TestRelease Staging $data}
+    $data.Tags.Remove('rms-api:1.0.9')
+    $unique = [guid]::NewGuid().ToString('N')
+    function Get-RmsEnvironment($name) { @{Name=$name;ProjectName=$unique+$name} }
+    function Get-RmsRetentionState($config,$inventory) { $pair[$config.Name] }
+    function Get-RmsImageInventory { $data }
+    function Test-Path { $false }
+    function docker.exe {
+        if ($args[0] -ne 'context') { throw 'Unexpected docker operation' }
+        $global:LASTEXITCODE=0
+        'npipe:////./pipe/docker_engine'
+    }
+    function Invoke-RetentionDocker {
+        if (($args -join ' ') -notmatch '^image rm --no-prune rms-(api|client)-staging:1\.0\.[12]$') { throw 'Bad target' }
+        $fixture.removals++
+    }
+    $fixture.removals=0
+    Invoke-RetentionPass
+    $expected = if ($Apply -and !$WhatIfPreference) { 4 } else { 0 }
+    if ($stats.Removed -ne $expected -or $fixture.removals -ne $expected) { throw 'Removal boundary failed' }
+}
+Test-ImagePass
+Test-ImagePass -Apply -WhatIf
+Test-ImagePass -Apply
 Write-Host 'Image retention tests passed.'

@@ -6,7 +6,8 @@ No backup, build cache, volume, registry or container deletion.
 [CmdletBinding(SupportsShouldProcess)]
 param(
     [Parameter(Mandatory)][ValidateSet('Production','Staging','Both')][string]$Environment,
-    [switch]$Apply
+    [switch]$Apply,
+    [switch]$Scheduled
 )
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\environment.ps1"
@@ -14,7 +15,7 @@ $ErrorActionPreference = 'Stop'
 
 function Invoke-RetentionDocker {
     $output = & docker.exe --host $endpoint @args
-    if ($LASTEXITCODE) { throw "Docker $($args[0]) failed. Retention stopped." }
+    if ($LASTEXITCODE) { throw "Docker $($args[0]) $($args[1]) failed (exit $LASTEXITCODE). Retention stopped." }
     return $output
 }
 
@@ -86,39 +87,85 @@ function Get-RmsRetentionState($Config, $Inventory) {
     return @{Environment=$name; Current=$current; Records=$records}
 }
 
-$locks = @()
-try {
-    $endpoint = docker.exe context inspect --format '{{.Endpoints.docker.Host}}'
-    if ($LASTEXITCODE -or $endpoint -isnot [string] -or
-        $endpoint -cnotmatch '\Anpipe:////\./pipe/(docker_engine|dockerDesktopLinuxEngine)\z' -or
-        ($env:DOCKER_HOST -and $env:DOCKER_HOST -cne $endpoint)) {
-        throw 'Image retention requires the local Windows Docker Desktop engine.'
-    }
-    # Always acquire in backup-task order. A GHCR reference can be shared.
-    foreach ($name in 'Production','Staging') {
-        $config = Get-RmsEnvironment $name
-        $lock = [Threading.Mutex]::new($false,"Global\RMS-deploy-$($config.ProjectName)")
-        if (!$lock.WaitOne(0)) { $lock.Dispose(); throw "$name maintenance active. Retry later." }
-        $locks += $lock
-        $marker = if ($name -eq 'Production') { 'pending-release.json' } else { 'pending.json' }
-        if (Test-Path -LiteralPath "D:\RMS-Logs\$name\$marker") { throw "Incomplete $name deployment." }
-    }
-    $inventory = Get-RmsImageInventory
-    $states = @(foreach ($name in 'Production','Staging') {
-        if ($Environment -eq 'Both' -or $Environment -eq $name) {
-            Get-RmsRetentionState (Get-RmsEnvironment $name) $inventory
+function Invoke-RetentionPass {
+    $locks = @()
+    try {
+        $endpoint = docker.exe context inspect --format '{{.Endpoints.docker.Host}}'
+        if ($LASTEXITCODE -or $endpoint -isnot [string] -or
+            $endpoint -cnotmatch '\Anpipe:////\./pipe/(docker_engine|dockerDesktopLinuxEngine)\z' -or
+            ($env:DOCKER_HOST -and $env:DOCKER_HOST -cne $endpoint)) {
+            throw 'Image retention requires the local Windows Docker Desktop engine.'
         }
-    })
-    $plan = @(Get-RmsImagePlan $states $inventory)
-    Write-Host "Eligible local references: $($plan.Count)"
-    foreach ($item in $plan) {
-        $ref = $item.Reference
-        Write-Host "Candidate $ref"
-        if (!$Apply -or !$PSCmdlet.ShouldProcess($ref,'Remove expired local Docker reference')) { continue }
-        $now = Get-RmsImageInventory
-        if (!(Test-RmsImageCandidate $item $now)) { continue }
-        Invoke-RetentionDocker image rm --no-prune $ref
+        # Always acquire in backup-task order. A GHCR reference can be shared.
+        foreach ($name in 'Production','Staging') {
+            $config = Get-RmsEnvironment $name
+            $lock = [Threading.Mutex]::new($false,"Global\RMS-deploy-$($config.ProjectName)")
+            if (!$lock.WaitOne(0)) { $lock.Dispose(); throw "$name maintenance active. Retry later." }
+            $locks += $lock
+            $marker = if ($name -eq 'Production') { 'pending-release.json' } else { 'pending.json' }
+            if (Test-Path -LiteralPath "D:\RMS-Logs\$name\$marker") { throw "Incomplete $name deployment." }
+        }
+        $inventory = Get-RmsImageInventory
+        $states = @(foreach ($name in 'Production','Staging') {
+            if ($Environment -eq 'Both' -or $Environment -eq $name) {
+                Get-RmsRetentionState (Get-RmsEnvironment $name) $inventory
+            }
+        })
+        $plan = @(Get-RmsImagePlan $states $inventory $outcomes)
+        Write-Host "Eligible local references: $($plan.Count)"
+        foreach ($item in $plan) {
+            $ref = $item.Reference
+            Write-Host "Candidate $ref"
+            if (!$Apply -or !$PSCmdlet.ShouldProcess($ref,'Remove expired local Docker reference')) { continue }
+            $now = Get-RmsImageInventory
+            if (!(Test-RmsImageCandidate $item $now)) { continue }
+            $null = Invoke-RetentionDocker image rm --no-prune $ref
+            $stats.Removed++
+            Write-Host "Removed $ref"
+        }
+    } finally {
+        foreach ($lock in $locks) { $lock.ReleaseMutex(); $lock.Dispose() }
     }
-} finally {
-    foreach ($lock in $locks) { $lock.ReleaseMutex(); $lock.Dispose() }
 }
+
+function Write-RetentionReport([string]$Failure) {
+    foreach ($name in 'Production','Staging') {
+        if ($Environment -notin 'Both',$name) { continue }
+        $dir = "D:\RMS-Logs\$name"
+        if (!(Test-Path -LiteralPath $dir -PathType Container)) { continue }
+        $file = "$dir\image-retention-status.json"
+        foreach ($path in 'D:\RMS-Logs',$dir,$file) {
+            if ((Test-Path -LiteralPath $path) -and
+                ((Get-Item -LiteralPath $path -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                throw 'Redirected retention report path.'
+            }
+        }
+        $status = if ($Failure) { $Failure } else { $outcomes[$name] }
+        [ordered]@{status=$status; scope=$Environment; removed=$stats.Removed; attempts=$stats.Attempts;
+            checkedUtc=[datetime]::UtcNow.ToString('o')} | ConvertTo-Json |
+            Set-Content -LiteralPath $file -Encoding UTF8
+    }
+}
+
+$stats = @{Removed=0;Attempts=0}
+$outcomes = @{}
+$automatic = $Scheduled -and $Apply -and !$WhatIfPreference
+try {
+    Invoke-RetentionAttempts -Scheduled:$automatic -Run {
+        $stats.Attempts++
+        $outcomes.Clear()
+        Invoke-RetentionPass
+    }
+} catch {
+    if ($automatic) {
+        $code = switch -Regex ($_.Exception.Message) {
+            'maintenance active' { 'Busy'; break }
+            '^Docker |^Image retention requires' { 'Docker'; break }
+            '^Incomplete .* deployment' { 'Pending'; break }
+            default { 'Failed' }
+        }
+        Write-RetentionReport $code
+    }
+    throw
+}
+if ($automatic) { Write-RetentionReport '' }

@@ -264,8 +264,10 @@ function Invoke-StagingUpdate {
     $record['backup'] = $result.Backup
     $record | ConvertTo-Json | Set-Content -LiteralPath $pending -Encoding UTF8
     [IO.File]::Move($pending,(Join-Path $logRoot "release-$next.json"))
+    $script:requestRetention = $true
 }
 
+$script:requestRetention = $false
 $mutex = [Threading.Mutex]::new($false,'Global\RMS-deploy-rms-staging')
 $held = $false
 $logging = $false
@@ -282,4 +284,10 @@ try {
     if ($held) { $mutex.ReleaseMutex() }
     $mutex.Dispose()
     if ($logging) { Stop-Transcript | Out-Null }
+}
+if ($live -and $script:requestRetention) {
+    try {
+        . "$PSScriptRoot\image-policy.ps1"
+        Request-RmsRetention Staging $target.ProjectPath
+    } catch { Write-Warning 'Staging verified. Could not request image retention. Check the scheduled task.' }
 }
