@@ -6,7 +6,7 @@ using RestaurantManagementSystem.Manager.Core;
 
 namespace RestaurantManagementSystem.Manager;
 
-internal enum Operation { Status, Logs, Backup, Enable, Disable, Restart, Rollback }
+internal enum Operation { Status, Logs, Backup, Enable, Disable, Recover, Restart, Rollback }
 public sealed record BackupRow(string Date, string Kind, string Size);
 
 public sealed record Dashboard
@@ -54,9 +54,9 @@ internal static class Maintenance
         using var process = Process.Start(start) ?? throw new IOException();
         var errors = process.StandardError.BaseStream.CopyToAsync(Stream.Null);
         var output = process.StandardOutput.ReadToEndAsync();
-        if (action is Operation.Status or Operation.Logs)
+        if (action is Operation.Status or Operation.Logs or Operation.Recover)
         {
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(action == Operation.Recover ? 240 : 45));
             try { await process.WaitForExitAsync(timeout.Token); }
             catch (OperationCanceledException)
             {

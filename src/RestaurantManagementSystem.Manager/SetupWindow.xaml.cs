@@ -23,6 +23,7 @@ public partial class SetupWindow : Window
     public SetupWindow()
     {
         InitializeComponent();
+        PowerNote.Text = SignIn.SleepStatus();
         Drives.Items.Add(@"D:\    Local restaurant drive");
         Drives.Items.Add(@"C:\    Windows drive");
         Drives.SelectionChanged += (_, _) => Folders.Text = $"{Root}     •     {Root}-Backups     •     {Root}-Logs";
@@ -76,6 +77,7 @@ public partial class SetupWindow : Window
             Summary.Text = $"Production    v{_version}    •    Signed kit verified\n" +
                 $"Application    {Root}    •    http://localhost:8080\nBackups    {Root}-Backups\nLogs    {Root}-Logs\n" +
                 "New PostgreSQL database and uploads\nOwner    admin   (Admin)\nInitial backup    Required\n" +
+                (AutoStart.IsChecked == true ? "Windows sign-in    Start Docker and check services\n" : "Windows sign-in    No change\n") +
                 (Nightly.IsChecked == true ? "Nightly backups    02:00    •    Keep 5 nightly and 3 pre-release\n" : "Nightly backups    Off\n") +
                 (Images.IsChecked == true ? "Image retention    03:00\n" : "Image retention    Off\n") +
                 "Install Manager and create desktop shortcuts";
@@ -125,6 +127,9 @@ public partial class SetupWindow : Window
             Password.Clear();
             Confirm.Clear();
             kit.InstallManager(ManagerPath);
+            StartupNote.Text = AutoStart.IsChecked != true ? "Start Docker manually or use Manager to enable sign-in checks." :
+                SignIn.Configure(ManagerPath, true) ? "Startup registered. Sign in with this Windows account after a reboot." :
+                "Startup registration failed. Open Manager to retry. Start Docker manually in the meantime.";
             Page(4);
             Network.Text = "Local network addresses depend on your router and firewall.";
             try

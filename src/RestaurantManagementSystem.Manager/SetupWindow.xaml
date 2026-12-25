@@ -81,6 +81,8 @@
                             <TextBlock Text="Repeat password"/>
                             <PasswordBox Name="Confirm" AutomationProperties.Name="Repeat password"/>
                             <TextBlock Text="Automatic maintenance" FontWeight="SemiBold"/>
+                            <CheckBox Name="AutoStart" Content="Start Docker and check services when this Windows account signs in"/>
+                            <TextBlock Name="PowerNote" TextWrapping="Wrap"/>
                             <CheckBox Name="Nightly" IsChecked="True" Content="02:00   Nightly backups with missed-backup checks every 15 minutes"/>
                             <CheckBox Name="Images" IsChecked="True" Content="03:00   Keep the current and previous application images"/>
                             <TextBlock Margin="0,10,0,0" Foreground="#536479" Text="Keep Windows signed in and Docker running. Updates require manual approval."/>
@@ -89,6 +91,7 @@
                         <StackPanel Name="Finish" Visibility="Collapsed">
                             <TextBlock Text="Sign in as admin using the owner password you just created."/>
                             <TextBlock Text="http://localhost:8080" FontWeight="SemiBold"/>
+                            <TextBlock Name="StartupNote" TextWrapping="Wrap"/>
                             <TextBlock Name="Network"/>
                             <WrapPanel>
                                 <Button Content="Open restaurant" Click="OpenSite"/>
