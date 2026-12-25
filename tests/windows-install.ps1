@@ -89,6 +89,8 @@ try {
     foreach ($job in $jobs.Values) {
         $code = [Text.Encoding]::Unicode.GetString([Convert]::FromBase64String(($job.Actions.Arguments -split ' ')[-1]))
         if ($job.Hour -eq 2 -and !$code.Contains("-ScheduledAt '02:00'")) { throw 'Missing nightly gate' }
+        if ($job.Hour -eq 3 -and (!$code.StartsWith('# RMS-Retention-v2 Production') -or
+            !$code.Contains('image-retention.ps1 -Environment Production -Apply -Scheduled'))) { throw 'Image hook missing' }
         if ($code -match '__KIT__|__JOB__|\.env|update-staging' -or !$code.Contains((Get-FileHash $receipt).Hash)) { throw 'Invalid task pins.' }
     }
     Write-Host 'Windows installation safeguards, package, service order and task tests passed.'

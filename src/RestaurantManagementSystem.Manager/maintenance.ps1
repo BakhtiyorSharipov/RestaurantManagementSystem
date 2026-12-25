@@ -115,6 +115,35 @@ function Get-NightlyIssue([string]$Event) {
     }
 }
 
+function Get-ImageRetentionSummary {
+    $task = Get-ScheduledTask -TaskPath '\' -TaskName 'RMS-Image-Retention' -ErrorAction SilentlyContinue
+    if (!$task) { return 'Not scheduled' }
+    if ($task.Actions[0].WorkingDirectory -ine $root) { return 'Check task installation folder' }
+    if ($task.State -eq 'Disabled') { return 'Disabled' }
+    if ($task.State -eq 'Running') { return 'Running or waiting to retry' }
+    $info = Get-ScheduledTaskInfo -InputObject $task -ErrorAction Stop
+    if ($info.LastTaskResult -eq 267011) { return 'Enabled, first run pending' }
+    $file = Get-Item -LiteralPath "$logs\image-retention-status.json" -ErrorAction SilentlyContinue
+    if (!$file -or $file.LastWriteTime -lt $info.LastRunTime.AddSeconds(-2)) {
+        if ($info.LastTaskResult) { return 'Last run failed. Review task history and approved script hashes.' }
+        return 'No recent Production report. Check task scope and registration.'
+    }
+    if ($file.Length -gt 4096 -or ($file.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Report' }
+    $report = Get-Content -Raw -LiteralPath $file.FullName | ConvertFrom-Json
+    $summary = switch ($report.status) {
+        'Verified' { "Current and previous protected. Removed $([int]$report.removed) references across this run." }
+        'MissingPrevious' { 'Skipped. Rollback images missing. Keep remaining images until the next verified update.' }
+        'NoReceipt' { 'Skipped. No verified release receipt.' }
+        'NoPrevious' { 'First release. No previous version yet.' }
+        'Busy' { 'Maintenance busy. Check next retry.' }
+        'Docker' { 'Docker failed. Check Desktop and retention logs.' }
+        'Pending' { 'Paused for an incomplete deployment.' }
+        default { 'Check retention logs and image identities.' }
+    }
+    $state = if ($info.LastTaskResult) { 'Failed' } else { 'Checked' }
+    return "$state $($file.LastWriteTime.ToString('yyyy-MM-dd HH:mm'))   $summary"
+}
+
 function Get-Dashboard {
     $data = [ordered]@{ Docker='Offline'; Api='Unknown'; Client='Unknown'; Db='Unknown'
         Schedule='Unavailable'; Next='Check task registration'; Previous=''; Backups=@(); Pending=$false }
@@ -152,13 +181,23 @@ function Get-Dashboard {
     $data.Pending = Test-Path -LiteralPath "$logs\pending-release.json"
     try {
         $record = Read-RollbackSource Production $Version
-        if ($record.migrationsBefore -and $record.migrationsBefore -ceq $record.migrationsAfter) { $data.Previous=$record.previous }
+        if ($data.Docker -eq 'Running' -and $record.migrationsBefore -and $record.migrationsBefore -ceq $record.migrationsAfter) {
+            foreach ($service in 'api','client') {
+                $tag = "rms-$service" + ':' + $record.previous
+                $id = docker.exe image inspect --format '{{.Id}}' $tag 2>$null
+                if ($LASTEXITCODE -or $id -cnotmatch '^sha256:[a-f0-9]{64}$' -or $id -cne $record.previousImages.$service) {
+                    throw 'Previous image unavailable'
+                }
+            }
+            $data.Previous=$record.previous
+        }
     } catch {}
     try {
         $data.Backups = @(Get-History)
         $latest = $data.Backups | Where-Object { $_.Kind -eq 'Nightly' } | Select-Object -First 1
         $data.LastNightly = if ($latest) { "Last nightly backup   $($latest.Date)" } else { 'No nightly backup recorded' }
     } catch { $data.HistoryError=$true; $data.LastNightly='Backup history unavailable' }
+    try { $data.Retention = Get-ImageRetentionSummary } catch { $data.Retention = 'Status unavailable. Check Windows Task Scheduler.' }
     return $data
 }
 

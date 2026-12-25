@@ -19,7 +19,7 @@ if ('__JOB__' -eq 'backup') {
 } else {
     $log = "D:\RMS-Logs\Production\images-$(Get-Date -Format yyyy-MM).log"
     Start-Transcript -Path $log -Append | Out-Null
-    try { & .\scripts\image-retention.ps1 -Environment Production -Apply }
+    try { & .\scripts\image-retention.ps1 -Environment Production -Apply -Scheduled }
     finally { Stop-Transcript | Out-Null }
 }
 '@
@@ -33,6 +33,7 @@ if ('__JOB__' -eq 'backup') {
         $name = if ($job -eq 'backup') { 'RMS-Production-Backup' } else { 'RMS-Image-Retention' }
         $hour = if ($job -eq 'backup') { 2 } else { 3 }
         $code = $launcher.Replace('__KIT__',$json.Replace("'","''")).Replace('__JOB__',$job)
+        if ($job -eq 'images') { $code = "# RMS-Retention-v2 Production`n" + $code }
         [void][scriptblock]::Create($code)
         $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($code))
         $action = New-ScheduledTaskAction -Execute "$PSHOME\powershell.exe" -WorkingDirectory $Root -Argument (

@@ -11,7 +11,7 @@ $account = [Security.Principal.WindowsIdentity]::GetCurrent().Name
 Write-Host "$taskName every five minutes while $account is signed in. Root: $root"
 if (!$Apply -or !$PSCmdlet.ShouldProcess($taskName,'Enable automatic Staging updates')) { return }
 $files = @('scripts\update-staging.ps1','scripts\environment.ps1','scripts\deploy.ps1',
-           'scripts\backup.ps1','docker-compose.staging.yml')
+           'scripts\backup.ps1','scripts\image-policy.ps1','docker-compose.staging.yml')
 $hashes = @{}
 foreach ($file in $files) {
     $hashes[$file] = (Get-FileHash -LiteralPath (Join-Path $root $file) -Algorithm SHA256).Hash

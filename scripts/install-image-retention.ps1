@@ -24,6 +24,7 @@ foreach ($file in $files) {
 }
 $json = @{root=$root; hashes=$hashes; environment=$Environment} | ConvertTo-Json -Compress
 $launcher = @'
+# RMS-Retention-v2 __SCOPE__
 $ErrorActionPreference = 'Stop'
 $task = '__SETTINGS__' | ConvertFrom-Json
 Set-Location -LiteralPath $task.root
@@ -35,11 +36,11 @@ foreach ($file in $task.hashes.PSObject.Properties) {
 $logs = 'D:\RMS-Logs\ImageRetention'
 [void][IO.Directory]::CreateDirectory($logs)
 Start-Transcript -Path "$logs\$(Get-Date -Format yyyy-MM).log" -Append | Out-Null
-try { & .\scripts\image-retention.ps1 -Environment $task.environment -Apply }
+try { & .\scripts\image-retention.ps1 -Environment $task.environment -Apply -Scheduled }
 catch { Write-Host "Retention stopped: $($_.Exception.Message)"; throw }
 finally { Stop-Transcript | Out-Null }
 '@
-$launcher = $launcher.Replace('__SETTINGS__',$json.Replace("'","''"))
+$launcher = $launcher.Replace('__SCOPE__',$Environment).Replace('__SETTINGS__',$json.Replace("'","''"))
 [void][scriptblock]::Create($launcher)
 $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($launcher))
 $action = New-ScheduledTaskAction -Execute "$PSHOME\powershell.exe" -WorkingDirectory $root -Argument (

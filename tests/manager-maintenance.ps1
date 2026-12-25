@@ -22,15 +22,20 @@ function Assert-Rejected([scriptblock]$Code) {
     throw 'Expected operation to be rejected'
 }
 function Get-ScheduledTask { return $fixture.Task }
-function Get-ScheduledTaskInfo { return @{LastTaskResult=1;NextRunTime=(Get-Date)} }
+function Get-ScheduledTaskInfo { return @{LastTaskResult=1;NextRunTime=(Get-Date);LastRunTime=(Get-Date).AddMinutes(-3)} }
 function Enable-ScheduledTask { $fixture.Task.State='Ready' }
 function Disable-ScheduledTask { $fixture.Task.State='Disabled' }
 function Invoke-WebRequest { return @{StatusCode=200} }
-function Read-RollbackSource { return @{previous='1.0.7';migrationsBefore='1';migrationsAfter='1'} }
+function Read-RollbackSource { return @{previous='1.0.7';migrationsBefore='1';migrationsAfter='1';previousImages=@{api=('sha256:'+'a'*64);client=('sha256:'+'c'*64)}} }
 function docker.exe {
     $global:LASTEXITCODE=0
     switch ($args[0]) {
         'info' { return 'Engine' }
+        'image' {
+            if ($args[-1] -eq 'rms-api:1.0.7') { return 'sha256:'+'a'*64 }
+            if ($args[-1] -eq 'rms-client:1.0.7' -and !$fixture.Missing) { return 'sha256:'+'c'*64 }
+            $global:LASTEXITCODE=1
+        }
         'inspect' {
             $name = $args[-1].Substring(4)
             $status = if ($fixture.Stopped -contains $name) { 'exited' } else { 'running' }
@@ -66,6 +71,12 @@ try {
     $fixture.Task = @{Actions=@(@{WorkingDirectory=$root;Execute="$PSHOME\powershell.exe";Arguments="-EncodedCommand $encoded"});State='Ready'}
     $Action='Status'
     $result=Invoke-Maintenance
+    if ($result.Retention -notlike 'Last run failed*') { throw 'Missing retention failure' }
+    $fixture.Missing=$true
+    if ((Get-Dashboard).Previous) { throw 'Incomplete rollback pair was offered' }
+    $fixture.Missing=$false
+    Set-Content -LiteralPath "$logs\image-retention-status.json" -Value '{"status":"MissingPrevious"}'
+    if ((Get-ImageRetentionSummary) -notlike '*Rollback images missing*') { throw 'Missing rollback warning' }
     if ($result.Db -ne 'Healthy' -or $result.Client -ne 'Healthy' -or $result.Api -ne 'Healthy' -or
         !$result.BackupFailed -or $result.Previous -ne $Previous) { throw 'Dashboard status' }
     if (Get-LogAlert '2026-12-21T00:00:10Z "GET / HTTP/1.1" 200 537') { throw 'False HTTP alert' }
