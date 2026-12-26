@@ -10,6 +10,9 @@ public partial class MainWindow : Window
     private readonly CancellationTokenSource _closed = new();
     private readonly HttpClient _http = new(new HttpClientHandler { UseCookies = false, MaxAutomaticRedirections = 4 });
 
+    private void External(object sender, RoutedEventArgs e) =>
+        new ExternalWindow(((ReleasesViewModel)DataContext).Root) { Owner = this }.ShowDialog();
+
     public MainWindow()
     {
         InitializeComponent();

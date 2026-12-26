@@ -357,3 +357,38 @@ After partial installation, inspect the running services and backup records
 before completing any missing steps. Do not clear volumes or rerun the fresh
 installer against existing data. A failed backup or task registration is not a
 successful installation.
+
+## Replace a failed server from a Production backup
+
+Use **Restore from backup** on a clean replacement PC. Keep the old server off
+the restaurant network during cutover. Never use repair, removal or a Docker
+reset to prepare a PC containing restaurant data.
+
+1. Locate a trusted timestamped folder with database.dump, uploads.tar.gz,
+   images.txt and rms-backup.json. Keep a second untouched copy. The receipt
+   checks for damage. Anyone able to replace all four files could forge it.
+   A PostgreSQL dump can contain executable SQL. Reject untrusted media.
+2. Install Docker Desktop for Linux containers and verify the latest signed
+   RMS-Setup.exe as described above. Internet is required. Leave enough space
+   on Windows and Docker storage for expanded data and a new backup.
+3. Choose **Restore from backup** and select rms-backup.json. Check the
+   timestamp and restaurant source. Select the local destination. Do not
+   rename the timestamped directory or place it inside a reserved RMS path.
+4. Choose **Check this PC**, review the maintenance and sign-in choices,
+   then **Restore**. Keep power, network and media connected. Setup refuses
+   existing RMS installations and resources. It verifies the receipt, file
+   hashes and Production metadata, creates new local secrets and restores
+   into empty volumes. Only a recognized migration history prefix can be
+   upgraded to the signed release. The original accounts are preserved.
+5. Check the initial local backup and Manager health. Sign in with the
+   existing Admin credentials. Compare orders, totals, employees, settings
+   and images with the source. Sessions must sign in again. Reconnect
+   printers and devices, review firewall access, configure USB copies again
+   and test sign-in after reboot before accepting orders.
+
+If a step fails, preserve the source, local folders, logs and Docker resources.
+Stop and review the failed step. Resume only covers the existing post-install
+checks when services and accounts already work. It cannot resume an interrupted
+database import. Application rollback does not undo a database restore.
+The isolated restore script remains a separate read-only rehearsal for the
+source backup. It never promotes a sandbox to the live restaurant.

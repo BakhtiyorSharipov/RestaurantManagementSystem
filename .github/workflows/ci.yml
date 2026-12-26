@@ -102,6 +102,9 @@ jobs:
       - name: Verify the portable restaurant kit and simulate Windows setup
         shell: powershell
         run: .\tests\windows-install.ps1
+      - name: Test disaster recovery and USB retention with disposable fixtures
+        shell: powershell
+        run: .\tests\portable-backup.ps1
       - name: Verify Production promotion and packaging policy
         shell: powershell
         run: .\tests\promotion.ps1

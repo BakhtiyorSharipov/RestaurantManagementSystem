@@ -90,7 +90,7 @@ function Get-History {
                 if ($item.Length -gt 8192 -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Invalid' }
                 $meta = Get-Content -LiteralPath $receipt -Raw | ConvertFrom-Json
                 if ($meta -is [array] -or $meta.schema -ne 1 -or $meta.environment -cne 'Production' -or
-                    $meta.id -cne $dir.Name -or $meta.kind -cnotin 'PreRelease','Nightly') { throw 'Invalid' }
+                    $meta.id -cne $dir.Name -or $meta.kind -cnotin 'PreRelease','Nightly','Manual') { throw 'Invalid' }
                 foreach ($name in 'database.dump','uploads.tar.gz','images.txt') {
                     if ($meta.hashes.$name -notmatch '^[a-f0-9]{64}$') { throw 'Invalid' }
                 }
@@ -104,6 +104,7 @@ function Get-History {
 
 function Get-NightlyIssue([string]$Event) {
     switch -Regex ($Event) {
+        'USB' { return 'Check the external backup drive and verify copies in Backup history.' }
         'Docker engine unavailable' { return 'Docker is unavailable. Check Docker Desktop and the signed-in account.' }
         'rms-db (unavailable|not healthy)' { return 'The Production database is missing or not healthy.' }
         'rms-api (unavailable|not healthy)' { return 'The Production API is missing or not healthy.' }
@@ -317,7 +318,10 @@ function Invoke-Maintenance {
                 $output = @(& "$scripts\backup.ps1" -Environment Production 6>&1)
                 $paths = @($output | ForEach-Object { if ("$_" -match '^Location: (.+)$') { $Matches[1] } })
                 if ($paths.Count -ne 1 -or [IO.Path]::GetDirectoryName($paths[0]) -cne $config.BackupRoot) { throw 'Location' }
-                $null = Get-RmsBackupHashes $paths[0]
+                # Older installed kits do not understand Manual receipts.
+                if (Get-Command Read-PortableBackup -CommandType Function -ErrorAction SilentlyContinue) {
+                    New-RmsBackupReceipt -Root $config.BackupRoot -Folder $paths[0] -Kind Manual
+                } else { $null = Get-RmsBackupHashes $paths[0] }
             }
             'Recover' { Start-StoppedServices }
             'Restart' { Restart-Applications }

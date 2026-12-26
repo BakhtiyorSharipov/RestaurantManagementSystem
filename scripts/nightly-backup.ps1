@@ -82,6 +82,9 @@ try {
         & "$PSScriptRoot\staging-retention.ps1" -BackupsOnly -Apply:$live
     }
     if ($live -and $ScheduledAt) {
+        # Leave completion unset on USB failure. The next check reuses today's local backup.
+        try { Invoke-ExternalBackup -Mode Nightly -Source $folder }
+        catch { throw 'USB backup incomplete. Local backup retained. Check the drive and verify copies.' }
         $id = [IO.Path]::GetFileName($folder)
         if (!$id.StartsWith($today + '_')) { throw 'Backup date changed. Review before retrying.' }
         if (Test-Path -LiteralPath $completion) {

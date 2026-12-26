@@ -233,3 +233,37 @@ The Windows CI job also verifies the packaged helper matches the source.
 Run dotnet test tests/RestaurantManagementSystem.Manager.Tests. Unit tests use
 a fake network and controlled signature responses plus rejection of a malformed
 bundle by the real verifier. Production signing requires a real merged promotion.
+
+## External backups and recovery
+
+Open **Backup history → External backups and recovery**. Both destinations
+are opt-in. Use separate encrypted NTFS USB drives, keep the recovery keys
+elsewhere and unlock the drives before use. RMS checks the USB bus and volume
+identity. It does not encrypt files or unlock a drive.
+
+- Choose **Nightly USB**, select the drive and confirm **Configure**. This
+  uses the installed nightly task and keeps 14 copies. Check that the task
+  is enabled and the installing account is signed in. Installing a newer
+  Manager alone leaves older pinned scripts unchanged. If the installed
+  kit lacks USB support, use the offline option until a reviewed kit upgrade.
+- Choose **Weekly offline drive** on a second device. Once a week after
+  closing, create a local backup, choose **Copy latest**, then **Verify
+  copies**. Safely eject and store separately. Four copies are kept. This
+  workflow is manual so the drive can remain disconnected.
+- **Copy latest** uses the newest receipted Production backup. It does
+  not capture live changes. Updated Manager and kit create a Manual receipt
+  when you use **Back up now**. Manual backups remain outside local automatic
+  expiry. Old untracked backups have no receipt and are skipped.
+- Each slot records the drive identity and receipt hashes in the local
+  Production log directory. The USB folder is RMS- followed by a unique ID.
+  A changed drive letter requires reconfiguration. Switching volumes starts
+  a separate history. **Disable** preserves the files. Neither operation
+  changes the Windows task registration.
+- After configuring, make an initial copy and verify it. If today's task
+  already completed, automatic copying starts with the next nightly run.
+  A failed nightly copy leaves the local backup available and the task can
+  retry at its next check. Reconnect the registered drive and inspect logs.
+  Preserve partial files and unexpected folders for review. Never repair a
+  failed verification by editing the receipt.
+- Verification compares file hashes. Rehearse restoring a test restaurant
+  on a spare PC before relying on the media. See [replacement PC recovery](windows-install.md#replace-a-failed-server-from-a-production-backup).
