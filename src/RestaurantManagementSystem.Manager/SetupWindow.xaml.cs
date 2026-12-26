@@ -29,6 +29,34 @@ public partial class SetupWindow : Window
         Drives.SelectedIndex = Directory.Exists(@"D:\") ? 0 : 1;
     }
 
+    private string? _restore, _receipt;
+
+    private void PickBackup(object sender, RoutedEventArgs e)
+    {
+        var picker = new Microsoft.Win32.OpenFileDialog { Title = "Select a trusted Production backup receipt", Filter = "Production receipt|rms-backup.json" };
+        if (picker.ShowDialog(this) != true) return;
+        try
+        {
+            var file = new FileInfo(picker.FileName);
+            if (file.Name != "rms-backup.json" || file.Length is < 1 or > 65536 || file.DirectoryName == null)
+                throw new InvalidDataException();
+            _receipt = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(file.FullName)));
+            _restore = file.DirectoryName;
+            ClearSource.Visibility = Visibility.Visible;
+            SourceNote.Text = $"{_restore}\nOnly use media you trust. Checksums detect damage but cannot prove who created a backup.";
+            Page(1);
+        }
+        catch { ClearBackup(sender, e); Report("Select a readable rms-backup.json receipt.", true); }
+    }
+
+    private void ClearBackup(object sender, RoutedEventArgs e)
+    {
+        _restore = _receipt = null;
+        SourceNote.Text = "";
+        ClearSource.Visibility = Visibility.Collapsed;
+        Page(1);
+    }
+
     private void Page(int step)
     {
         _step = step;
@@ -40,6 +68,15 @@ public partial class SetupWindow : Window
             4 => ("Your restaurant is ready", "Owner login, services and the initial backup passed verification.", "4 of 4     •     Complete", "Finish"),
             _ => ("Installation needs attention", "Setup stopped. Preserve any folders, database and Docker resources already created.", "Setup stopped", "Close")
         };
+        NewAccount.Visibility = _restore == null ? Visibility.Visible : Visibility.Collapsed;
+        if (_restore != null && step < 5)
+        {
+            Heading.Text = step == 4 ? "Restaurant restored" : "Restore a restaurant on an empty PC";
+            Intro.Text = step == 4 ? "Verify your existing Admin login before opening for orders." :
+                "Keep the original backup connected. Existing users and passwords are preserved.";
+            if (step == 2) Stage.Text = "2 of 4     •     Maintenance";
+            if (step == 3) Next.Content = "Restore";
+        }
         Back.Visibility = step is 2 or 3 ? Visibility.Visible : Visibility.Collapsed;
         Requirements.Visibility = step == 1 ? Visibility.Visible : Visibility.Collapsed;
         OwnerPage.Visibility = step == 2 ? Visibility.Visible : Visibility.Collapsed;
@@ -79,15 +116,17 @@ public partial class SetupWindow : Window
         if (_step >= 4) { Close(); return; }
         if (_step == 2)
         {
-            if (!Regex.IsMatch(Password.Password, @"\A[A-Za-z0-9._!@%+-]{14,64}\z") ||
-                Password.Password != Confirm.Password)
+            if (_restore == null && (!Regex.IsMatch(Password.Password, @"\A[A-Za-z0-9._!@%+-]{14,64}\z") ||
+                Password.Password != Confirm.Password))
             {
                 Report("Check the allowed characters, length and matching password.", true);
                 return;
             }
             Summary.Text = $"Production    v{_version}    •    Signed kit verified\n" +
                 $"Application    {Root}    •    http://localhost:8080\nBackups    {Root}-Backups\nLogs    {Root}-Logs\n" +
-                "New PostgreSQL database and uploads\nOwner    admin   (Admin)\nInitial backup    Required\n" +
+                (_restore == null ? "New PostgreSQL database and uploads\nOwner    admin   (Admin)\n" :
+                    $"Restore database, uploads and accounts from\n{_restore}\nApply compatible migrations. No existing installation will be replaced.\n") +
+                "Initial backup    Required\n" +
                 (AutoStart.IsChecked == true ? "Windows sign-in    Start Docker and check services\n" : "Windows sign-in    No change\n") +
                 (Nightly.IsChecked == true ? "Nightly backups    02:00    •    Keep 5 nightly and 3 pre-release\n" : "Nightly backups    Off\n") +
                 (Images.IsChecked == true ? "Image retention    03:00\n" : "Image retention    Off\n") +
@@ -134,11 +173,13 @@ public partial class SetupWindow : Window
                 await new ReleaseClient(_http, new ProductionSignature()).VerifyManagerAsync(release, bytes, CancellationToken.None);
             }
             using var kit = new SetupKit(release);
-            await kit.RunAsync(Root, install ? Password.Password : null, Nightly.IsChecked == true, Images.IsChecked == true, progress);
+            await kit.RunAsync(Root, install && _restore == null ? Password.Password : null,
+                Nightly.IsChecked == true, Images.IsChecked == true, progress, restore: _restore,
+                receipt: _receipt, applyRestore: install && _restore != null);
             if (!install)
             {
                 Page(2);
-                Password.Focus();
+                if (_restore == null) Password.Focus();
                 return;
             }
             Password.Clear();
