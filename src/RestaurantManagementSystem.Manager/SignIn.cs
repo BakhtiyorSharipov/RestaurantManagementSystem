@@ -59,9 +59,8 @@ internal static class SignIn
 
     private static void LaunchDocker()
     {
-        var exe = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
-            @"Docker\Docker\Docker Desktop.exe");
-        if (!File.Exists(exe)) throw new FileNotFoundException();
+        var exe = DockerPaths.Current().Desktop ??
+            throw new FileNotFoundException("Docker Desktop was not found. Start it manually under the installing Windows account.");
         using var process = Process.Start(new ProcessStartInfo(exe) { UseShellExecute = false });
     }
 
@@ -85,12 +84,13 @@ internal static class SignIn
             }
             await delay();
         }
-        throw new TimeoutException();
+        throw new TimeoutException("Docker or restaurant services did not become ready within three minutes. Check Docker Desktop and refresh Overview.");
     }
 
     private static bool Healthy(Dashboard state) =>
         state.Db == "Healthy" && state.Api == "Healthy" && state.Client == "Healthy";
 
+    internal static string StartupProblem { get; private set; } = "Check the installation folder, Docker Desktop and the Production configuration.";
     internal static async Task<bool> CheckAsync(string path)
     {
         try
@@ -100,8 +100,11 @@ internal static class SignIn
             var version = ReleasePolicy.InstalledVersion(root);
             if (version == null) return false;
             var state = await WaitForDocker(root, version, true);
+            if (state.Pending) StartupProblem = "A Production release is pending. Review the release records before starting services.";
             return !state.Pending && Healthy(state);
         }
+        catch (FileNotFoundException) { StartupProblem = "Docker Desktop or an installation file is missing. Open Docker Desktop from Start and refresh Manager."; return false; }
+        catch (TimeoutException) { StartupProblem = "Services did not become ready in time. Check Docker Desktop and refresh Overview."; return false; }
         catch { return false; }
     }
 }

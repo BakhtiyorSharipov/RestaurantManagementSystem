@@ -12,7 +12,7 @@ internal sealed class SetupKit : IDisposable
 {
     private readonly DirectoryInfo _workspace;
 
-    private static byte[] Resource(string name)
+    internal static byte[] Resource(string name)
     {
         using var stream = typeof(SetupKit).Assembly.GetManifestResourceStream(name) ?? throw new InvalidDataException();
         using var result = new MemoryStream();
@@ -27,9 +27,13 @@ internal sealed class SetupKit : IDisposable
         if (!files.Contains("scripts/install-restaurant.ps1") || !files.Contains("scripts/restaurant-release.json") ||
             !files.Contains("docker-compose.yml") || Resource("maintenance.ps1").Length == 0)
             throw new InvalidDataException();
+        using var manifest = kit.Entries.Single(e => e.FullName.Replace('\\', '/') == "scripts/restaurant-release.json").Open();
+        using var doc = System.Text.Json.JsonDocument.Parse(manifest);
+        if (doc.RootElement.GetProperty("version").GetString() != ManagerUpgrade.VersionNumber.ToString())
+            throw new InvalidDataException("Manager build version differs from the embedded release.");
     }
 
-    public SetupKit(ReleaseCheck release)
+    internal static byte[] VerifyPackage(ReleaseCheck release)
     {
         var bytes = Resource(ReleasePolicy.Archive);
         using var kit = new ZipArchive(new MemoryStream(bytes, writable: false));
@@ -39,6 +43,13 @@ internal sealed class SetupKit : IDisposable
         try { release.VerifySetupKit(bytes, content.ToArray()); }
         catch (InvalidDataException) { throw new SetupProblem("This installer does not match the latest signed release. Download the newest RMS-Setup.exe."); }
 
+        return bytes;
+    }
+
+    public SetupKit(ReleaseCheck release)
+    {
+        var bytes = VerifyPackage(release);
+        using var kit = new ZipArchive(new MemoryStream(bytes, writable: false));
         _workspace = Directory.CreateTempSubdirectory("RMS-Setup-");
         try { kit.ExtractToDirectory(_workspace.FullName, overwriteFiles: false); }
         catch { Dispose(); throw; }
@@ -71,6 +82,17 @@ internal sealed class SetupKit : IDisposable
             if (password != null && line.StartsWith("Installation verified.", StringComparison.Ordinal)) verified = true;
             string? next = line switch
             {
+                "RMS-CHECK:local" => "Checking Windows, drives, existing installation and port 8080",
+                "RMS-CHECK:cli" => "Finding docker.exe for this Windows account",
+                "RMS-CHECK:context" => "Checking the local Docker Desktop context",
+                "RMS-CHECK:engine" => "Checking Docker Engine and Linux x64 containers",
+                "RMS-CHECK:compose" => "Checking Docker Compose 2.20 or newer",
+                "RMS-CHECK:buildx" => "Checking Docker Buildx",
+                "RMS-CHECK:inventory" => "Checking existing restaurant containers, volumes and images",
+                "RMS-CHECK:manifest" => "Checking the Production release manifest",
+                "RMS-CHECK:registry-api" => "Verifying API image metadata at ghcr.io",
+                "RMS-CHECK:registry-client" => "Verifying frontend image metadata at ghcr.io",
+                "RMS-CHECK:folders" => "Creating protected restaurant folders and configuration",
                 _ when line.StartsWith("Downloading api ") => "Downloading the verified API image",
                 _ when line.StartsWith("Downloading client ") => "Downloading the frontend and database dependencies",
                 _ when line.StartsWith("Starting new PostgreSQL") => "Creating the database and applying migrations",
@@ -93,7 +115,10 @@ internal sealed class SetupKit : IDisposable
             _ when error.Contains("8080") => "Port 8080 is already in use.",
             _ when error.Contains("Compose variable") => "Remove conflicting Compose environment overrides.",
             _ when error.Contains("Admin sign-in") => "Owner sign-in or Admin role verification failed.",
-            _ when error.Contains("registry") || error.Contains("buildx") => "Check internet access, Docker Buildx and GHCR package access.",
+            _ when stage.StartsWith("Finding docker.exe") => "Open Docker Desktop under this account and reopen Setup. Check the Docker Desktop installation path.",
+            _ when stage.Contains("Docker Engine") => "Start Docker Desktop, wait for Engine running and use Linux containers.",
+            _ when stage.Contains("Docker Compose") => "Update the Compose plugin included with Docker Desktop.",
+            _ when stage.Contains("ghcr.io") || error.Contains("registry") || error.Contains("buildx") => "Check internet access, Docker Buildx and GHCR package access.",
             _ when error.Contains("Docker") || error.Contains("docker.exe") => "Check Docker Desktop, Linux containers, Compose 2.20+ and internet access.",
             _ => "Check Windows permissions, storage, Docker and the selected release."
         };

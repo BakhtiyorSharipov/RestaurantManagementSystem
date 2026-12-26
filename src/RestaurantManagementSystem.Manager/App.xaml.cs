@@ -5,6 +5,7 @@ public partial class App : System.Windows.Application
     protected override async void OnStartup(System.Windows.StartupEventArgs e)
     {
         base.OnStartup(e);
+        RestaurantManagementSystem.Manager.Core.DockerPaths.PrepareProcess();
         if (e.Args is ["--startup"])
         {
             if (!SignIn.Installed(Environment.ProcessPath) || await SignIn.CheckAsync(Environment.ProcessPath!))
@@ -14,7 +15,7 @@ public partial class App : System.Windows.Application
             }
             MainWindow = new MainWindow();
             MainWindow.Show();
-            System.Windows.MessageBox.Show(MainWindow, "Startup could not confirm all services. Check Docker Desktop and refresh the dashboard. Use Recover services if a service is stopped. Leave pending releases for administrator review.", "Restaurant startup");
+            System.Windows.MessageBox.Show(MainWindow, SignIn.StartupProblem, "Restaurant startup");
             return;
         }
         if (e.Args is ["--check-package"])
@@ -24,6 +25,7 @@ public partial class App : System.Windows.Application
             {
                 SetupKit.CheckPackage();
                 _ = new SetupWindow();
+                _ = new ManagerUpgrade(@"D:\RMS");
                 _ = new NetworkWindow();
                 _ = NetworkWindow.Generate("http://192.168.1.20:8080/kitchen");
                 var offline = new Dashboard { Docker = "Offline" };
@@ -42,8 +44,19 @@ public partial class App : System.Windows.Application
             return;
         }
         var setup = typeof(App).Assembly.GetManifestResourceInfo("RMS-Windows.zip") != null &&
-            !string.Equals(System.IO.Path.GetFileName(Environment.ProcessPath), "RMS-Manager.exe", StringComparison.OrdinalIgnoreCase);
-        MainWindow = setup ? new SetupWindow() : new MainWindow();
+            !SignIn.Installed(Environment.ProcessPath);
+        if (setup)
+        {
+            var roots = new[] { @"C:\RMS", @"D:\RMS" }.Where(System.IO.Directory.Exists).ToArray();
+            if (roots.Length > 1 || (roots.Length == 0 && e.Args.Contains("--manager-only")))
+            {
+                System.Windows.MessageBox.Show("Cannot identify one existing installation on C or D. No changes made.", "Restaurant System Manager");
+                Shutdown(1);
+                return;
+            }
+            MainWindow = roots.Length == 1 ? new ManagerUpgrade(roots[0]) : new SetupWindow();
+        }
+        else MainWindow = new MainWindow();
         MainWindow.Show();
     }
 }

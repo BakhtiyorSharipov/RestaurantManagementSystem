@@ -5,6 +5,59 @@ Production installation with explicit approval. The restaurant runs independentl
 of this window. Use the Manager only from a trusted build and protect the local
 deployment scripts from unauthorized changes.
 
+## Update Manager on an installed restaurant PC
+
+Manager and restaurant software have separate versions. A Manager update
+replaces only RMS-Manager.exe and maintenance.ps1 inside the installed
+Manager folder. It preserves the executable path, desktop shortcut, startup
+registration, pinned scripts, scheduled tasks, database, uploads and .env.
+Manager does not update the installer scripts in an existing restaurant kit.
+
+### First update from 1.0.19
+
+1. After closing, sign into the installing Windows account. Open Docker
+   Desktop if necessary. In Manager create and check a manual backup.
+   Record the restaurant version and one test order or product. Close
+   Manager and wait for active maintenance to finish.
+2. Download the latest Production RMS-Setup.exe and verify its detached
+   Sigstore bundle as described in [Windows setup](windows-install.md).
+   Use the release containing the new Manager updater (1.0.20 or later).
+   The 1.0.19 installer cannot perform this upgrade.
+3. Run the verified download outside the installation folder. Confirm
+   **Existing restaurant detected**, the expected C:\RMS or D:\RMS folder,
+   and the Manager package version. If asked to create an owner or initialize
+   a restaurant, close Setup and check the existing drive and folder.
+4. Select **Update Manager only**. The updater verifies the latest release,
+   signed kit and executable, then checks the maintenance lock. Choose
+   **Open Manager**. Under Software updates confirm Manager 1.0.20 while
+   the restaurant still displays 1.0.19. Check that the same login, test
+   data and backup history are present. Do not use a second fresh install.
+5. Check **Enable at sign-in** is active (the button then says Disable at
+   sign-in). Test after restarting and signing into the same account.
+   To isolate Manager's Docker launch on a test PC, record Docker's own
+   startup preference and disable it temporarily with the owner's permission.
+   Restore that preference after testing. Check the local page, phone access
+   and saved data. Use Recover services for deliberately stopped containers.
+6. Separately use **Check for updates** and **Update now** when ready for
+   the restaurant upgrade. Confirm the pre-release backup and previous
+   image pair after the service health checks. Recheck data and phone access.
+
+### Later Manager releases
+
+In the installed Manager choose Software updates > Update Manager.
+Confirm the download. The old window closes after verifying and launching
+the signed package. Review the detected folder and confirm the Manager-only
+replacement. If a previous Manager is still exiting, close it and retry.
+Checkouts and CI previews do not self-update. If downloads fail, use the
+verified standalone package above. A matching or newer Manager is preserved.
+
+Keep the two .previous files together. If the new Manager cannot start,
+close Manager and the updater, preserve both current files and have the
+operator restore the matched RMS-Manager.exe.previous and maintenance.ps1.previous
+under their original names. Never touch Docker volumes for a Manager issue.
+An interrupted replacement may require manual review. The restaurant
+application rollback is separate and does not restore Manager files.
+
 ## Run
 
 After a successful master CI run, download the **RMS-Manager-Preview** artifact

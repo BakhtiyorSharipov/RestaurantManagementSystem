@@ -10,6 +10,81 @@ namespace RestaurantManagementSystem.Manager.Tests;
 public sealed class ReleaseTests
 {
     [Fact]
+    public void ResolveBothDesktopLayoutsWithoutChangingWindows()
+    {
+        var system = Path.GetFullPath("ProgramFiles");
+        var local = Path.GetFullPath("LocalAppData");
+        var perUser = Path.Combine(local, "Programs", "DockerDesktop");
+        var userOnly = DockerPaths.Resolve(system, local, f => f.StartsWith(perUser, StringComparison.Ordinal));
+        Assert.Equal(Path.Combine(perUser, "Docker Desktop.exe"), userOnly.Desktop);
+        Assert.Equal(Path.Combine(perUser, "resources", "bin", "docker.exe"), userOnly.Cli);
+        Assert.Equal(Path.Combine(system, "Docker", "Docker", "Docker Desktop.exe"),
+            DockerPaths.Resolve(system, local, _ => true).Desktop);
+        Assert.Null(DockerPaths.Resolve(system, local, _ => false).Desktop);
+    }
+
+    [Fact]
+    public async Task ManagerDownloadRequiresBothValidSignatureAndExactDigest()
+    {
+        using var feed = new Feed();
+        using var http = new HttpClient(feed);
+        var client = new ReleaseClient(http, feed);
+        var old = await feed.Check(null);
+        await Assert.ThrowsAsync<InvalidDataException>(() => client.VerifyManagerAsync(old, null, default));
+        feed.Files[ManagerExe] = "new Manager"u8.ToArray();
+        feed.Files[ManagerBundle] = "manager signature"u8.ToArray();
+        var release = await feed.Check(null);
+        Assert.Equal(feed.Files[ManagerExe], await client.VerifyManagerAsync(release, null, default));
+        await Assert.ThrowsAsync<InvalidDataException>(() => client.VerifyManagerAsync(release, [1], default));
+        feed.RejectSignature = true;
+        await Assert.ThrowsAsync<InvalidDataException>(() => client.VerifyManagerAsync(release, null, default));
+        feed.RejectSignature = false;
+        feed.Files[ManagerBundle] = [3];
+        await Assert.ThrowsAsync<InvalidDataException>(() => client.VerifyManagerAsync(release, null, default));
+    }
+
+    [Fact]
+    public void UpgradeOnlyManagerAndPreserveSite()
+    {
+        var temp = Directory.CreateTempSubdirectory("rms-upgrade-");
+        try
+        {
+            var root = Path.Combine(temp.FullName, "RMS");
+            var folder = Directory.CreateDirectory(Path.Combine(root, "Manager")).FullName;
+            var exe = Path.Combine(folder, "RMS-Manager.exe");
+            var script = Path.Combine(folder, "maintenance.ps1");
+            var deployment = Path.Combine(Directory.CreateDirectory(Path.Combine(root,"scripts")).FullName, "deploy.ps1");
+            File.WriteAllText(deployment, "pinned");
+            File.WriteAllText(Path.Combine(root, ".env"), "RMS_VERSION=1.0.19");
+            File.WriteAllText(Path.Combine(root, "docker-compose.yml"), "existing compose");
+            File.WriteAllText(exe, "old Manager");
+            File.WriteAllText(script, "old helper");
+            var logs = Directory.CreateDirectory(Path.Combine(root + "-Logs", "Production"));
+            var pending = Path.Combine(logs.FullName, "pending-release.json");
+            File.WriteAllText(pending, "pending");
+            Assert.Throws<InvalidDataException>(() => ManagerFiles.Replace(root, [1], [2]));
+            File.Delete(pending);
+            if (OperatingSystem.IsWindows())
+            {
+                using var locked = File.Open(exe, FileMode.Open, FileAccess.Read, FileShare.Read);
+                Assert.ThrowsAny<IOException>(() => ManagerFiles.Replace(root, [1], [2]));
+                Assert.Equal("old helper", File.ReadAllText(script));
+            }
+            ManagerFiles.Replace(root, [1], [2]);
+            Assert.Equal("old Manager", File.ReadAllText(exe + ".previous"));
+            Assert.Equal("old helper", File.ReadAllText(script + ".previous"));
+            Assert.Equal(new byte[]{1}, File.ReadAllBytes(exe));
+            Assert.Equal(new byte[]{2}, File.ReadAllBytes(script));
+            ManagerFiles.Replace(root, [3], [4]);
+            Assert.Equal(new byte[]{1}, File.ReadAllBytes(exe + ".previous"));
+            Assert.Equal("pinned", File.ReadAllText(deployment));
+            Assert.Equal("RMS_VERSION=1.0.19", File.ReadAllText(Path.Combine(root, ".env")));
+            Assert.Equal("existing compose", File.ReadAllText(Path.Combine(root, "docker-compose.yml")));
+        }
+        finally { temp.Delete(true); }
+    }
+
+    [Fact]
     public async Task FreshSetupRequiresExactSignedKitAndManifest()
     {
         using var feed = new Feed();
@@ -184,7 +259,9 @@ public sealed class ReleaseTests
 
         public Task VerifyAsync(byte[] checksums, byte[] signature, CancellationToken token)
         {
-            if (RejectSignature || !signature.SequenceEqual(Files[SignatureName]) || !checksums.SequenceEqual(Files[Checksums]))
+            var manager = Files.TryGetValue(ManagerExe, out var exe) && checksums.SequenceEqual(exe)
+                && signature.SequenceEqual(Files[ManagerBundle]);
+            if (RejectSignature || (!manager && (!signature.SequenceEqual(Files[SignatureName]) || !checksums.SequenceEqual(Files[Checksums]))))
                 throw new InvalidDataException();
             return Task.CompletedTask;
         }
