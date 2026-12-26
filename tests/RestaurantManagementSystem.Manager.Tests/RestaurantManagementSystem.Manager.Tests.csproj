@@ -12,4 +12,8 @@
     <Using Include="Xunit" />
     <ProjectReference Include="../../src/RestaurantManagementSystem.Manager.Core/RestaurantManagementSystem.Manager.Core.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../../src/RestaurantManagementSystem.StagingManager/TaskPolicy.cs" Link="TaskPolicy.cs"/>
+  </ItemGroup>
+  <Import Project="../../src/RestaurantManagementSystem.StagingManager/TaskTemplates.props"/>
 </Project>

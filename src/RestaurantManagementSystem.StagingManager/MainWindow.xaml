@@ -1,0 +1,68 @@
+<Window x:Class="Rms.Staging.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="RMS · Staging Manager" Width="940" Height="790" MinWidth="740" MinHeight="560" WindowStartupLocation="CenterScreen"
+ Background="#F3F5FA" Foreground="#172944" FontFamily="Segoe UI" FontSize="15">
+ <Window.Resources>
+  <Style TargetType="Button">
+   <Setter Property="Padding" Value="17,9"/><Setter Property="Margin" Value="6,0,0,0"/>
+   <Setter Property="Background" Value="#E6EBF7"/><Setter Property="Foreground" Value="#243F71"/>
+   <Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Cursor" Value="Hand"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+    <Border x:Name="Shell" CornerRadius="7" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+     <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+    </Border>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Shell" Property="Opacity" Value=".8"/></Trigger>
+     <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Shell" Property="Opacity" Value=".45"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style TargetType="Border" x:Key="Card"><Setter Property="Background" Value="White"/><Setter Property="CornerRadius" Value="10"/><Setter Property="Margin" Value="4"/><Setter Property="Padding" Value="17,14"/></Style>
+  <Style TargetType="TextBlock" x:Key="Value"><Setter Property="FontSize" Value="19"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Margin" Value="0,5,0,0"/></Style>
+ </Window.Resources>
+ <DockPanel>
+  <DockPanel DockPanel.Dock="Top" Background="#162541" LastChildFill="True">
+   <Button DockPanel.Dock="Right" x:Name="RefreshButton" Content="Refresh" Click="RefreshClick" VerticalAlignment="Center" Margin="12,0,28,0"/>
+   <StackPanel Margin="30,20">
+    <TextBlock Text="Staging Manager" FontWeight="SemiBold" Foreground="White" FontSize="26"/>
+    <TextBlock x:Name="RootLabel" Foreground="#BDD1FB" TextTrimming="CharacterEllipsis"/>
+   </StackPanel>
+  </DockPanel>
+  <TextBlock DockPanel.Dock="Bottom" x:Name="Footer" Margin="30,10,30,18" Foreground="#435777" TextWrapping="Wrap"/>
+  <ScrollViewer VerticalScrollBarVisibility="Auto">
+   <StackPanel Margin="24,16">
+    <TextBlock x:Name="Release" Margin="5,6,5,12" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap"/>
+    <UniformGrid Columns="4" x:Name="Health">
+     <Border Style="{StaticResource Card}"><StackPanel><TextBlock Foreground="#536683" Text="Docker engine"/><TextBlock Style="{StaticResource Value}" Text="{Binding Docker}"/></StackPanel></Border>
+     <Border Style="{StaticResource Card}"><StackPanel><TextBlock Foreground="#536683" Text="API"/><TextBlock Style="{StaticResource Value}" Text="{Binding Api}"/></StackPanel></Border>
+     <Border Style="{StaticResource Card}"><StackPanel><TextBlock Foreground="#536683" Text="Database"/><TextBlock Style="{StaticResource Value}" Text="{Binding Database}"/></StackPanel></Border>
+     <Border Style="{StaticResource Card}"><StackPanel><TextBlock Foreground="#536683" Text="Web · 8081"/><TextBlock Style="{StaticResource Value}" Text="{Binding Client}"/></StackPanel></Border>
+    </UniformGrid>
+    <StackPanel x:Name="Controls" IsEnabled="False">
+     <DockPanel Margin="5,24,5,10">
+      <Button DockPanel.Dock="Right" x:Name="Enable" Content="Enable all" Click="EnableClick" Background="#4057B8" Foreground="White"/>
+      <Button DockPanel.Dock="Right" x:Name="Pause" Content="Pause all" Click="PauseClick"/>
+      <TextBlock Text="Local RMS schedules" FontSize="22" FontWeight="SemiBold" VerticalAlignment="Center"/>
+     </DockPanel>
+     <TextBlock Margin="5,0,5,12" TextWrapping="Wrap" Foreground="#566582" Text="Includes Production backups and image retention on this PC. Paused tasks stay off across restarts until you enable them. Running jobs finish."/>
+     <ItemsControl x:Name="Rows">
+      <ItemsControl.ItemTemplate><DataTemplate>
+       <Border Style="{StaticResource Card}">
+        <DockPanel>
+         <Button DockPanel.Dock="Right" MinWidth="102" Content="{Binding Toggle}" IsEnabled="{Binding CanToggle}" Click="ToggleClick" VerticalAlignment="Center"/>
+         <StackPanel>
+          <WrapPanel><TextBlock Text="{Binding Job.Title}" FontWeight="SemiBold" FontSize="17" Margin="0,0,14,0"/>
+           <TextBlock Text="{Binding State}" Foreground="{Binding Color}" FontWeight="SemiBold" VerticalAlignment="Center"/></WrapPanel>
+          <TextBlock Text="{Binding Job.Name}" Foreground="#596B89" FontSize="13"/>
+          <TextBlock Text="{Binding Details}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+          <TextBlock Text="{Binding Warning}" TextWrapping="Wrap" Foreground="#9B460C"><TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers><DataTrigger Binding="{Binding Warning}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
+         </StackPanel>
+        </DockPanel>
+       </Border>
+      </DataTemplate></ItemsControl.ItemTemplate>
+     </ItemsControl>
+    </StackPanel>
+    <TextBlock x:Name="Feedback" Margin="5,10" TextWrapping="Wrap" Foreground="#914710"/>
+   </StackPanel>
+  </ScrollViewer>
+ </DockPanel>
+</Window>
