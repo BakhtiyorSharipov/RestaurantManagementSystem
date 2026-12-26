@@ -14,17 +14,27 @@ function FakeDocker {
             if ($args[1] -ne 'rm') { throw 'Unexpected image call.' }
             $writes.Add("$args")
         }
+        'ps' {
+            if ($args[1] -eq '-a') { return ('rms-recovery-' + 'a'*32 + '-db') }
+            if ($fixture.shared) { 'b'*64 }
+            return ('e'*64)
+        }
+        'exec' {
+            if ($fixture.mismatch) { return (('0'*64)+'  checksum') }
+            $leaf = Split-Path -Leaf $args[3]
+            return ((Get-FileHash -LiteralPath "$root\backups\Staging\2026-12-26_17-15-19-067\$leaf").Hash.ToLowerInvariant()+'  checksum')
+        }
         'volume' {
             if ($args[1] -eq 'rm') { $writes.Add("$args"); return }
-            return (@{Name=$args[2];Labels=@{purpose='rms-recovery-test'}} | ConvertTo-Json -Compress)
+            return (@{Name=$args[2];Driver='local';CreatedAt='today';Labels=@{purpose='rms-recovery-test'}} | ConvertTo-Json -Compress)
         }
         'container' {
             if ($args[1] -eq 'rm') { $writes.Add("$args"); return }
             if ($args[2] -like 'rms-recovery-*') {
                 $prefix = $args[2] -replace '-db$',''
                 return (@{Name="/$($args[2])";Id=('e'*64);HostConfig=@{NetworkMode='none'}
-                    Config=@{Labels=@{purpose='rms-recovery-test'}}
-                    Mounts=@(@{Name="$prefix-data"},@{Name="$prefix-uploads"})
+                    State=@{Running=$true};Config=@{Image='postgres:16-alpine';Labels=@{purpose='rms-recovery-test'}}
+                    Mounts=@(@{Name="$prefix-data";Type="volume";Destination="/var/lib/postgresql/data"},@{Name="$prefix-uploads";Type="volume";Destination="/restored"})
                 } | ConvertTo-Json -Depth 6 -Compress)
             }
             if ($args[1] -ne 'inspect' -or $args[2] -notmatch '^rms-staging-(db|api|client)-1$') { throw 'Wrong container.' }
@@ -91,11 +101,44 @@ $prefix = 'rms-recovery-' + ('a'*32)
 Write-Host "Recovery resources retained for review: $prefix-db, $prefix-data, $prefix-uploads"
 Write-Host 'Recovery verified: 13 tables, 9 migrations, 12 files.'
 '@
+    $folder = "$root\backups\Staging\2026-12-26_17-15-19-067"
+    [void](New-Item -ItemType Directory -Path $folder -Force)
+    Set-Content -LiteralPath "$folder\database.dump" -Value 'dummy'
+    Set-Content -LiteralPath "$folder\uploads.tar.gz" -Value 'archive'
     $params = @{Action='Verify';BackupId='2026-12-26_17-15-19-067'}
     $review = & "$root\test.ps1" @params | Where-Object { $_ -like 'RMS|Review *' }
     & "$root\test.ps1" @params -Approval $review.Split(' ')[1]
     if ($writes.Count -ne 2 -or $writes[0] -ne ('container rm -f ' + 'e'*64) -or
         $writes[1] -notmatch '^volume rm rms-recovery-a{32}-data rms-recovery-a{32}-uploads$') { throw 'Sandbox cleanup failed.' }
+    $writes.Clear()
+    $kept = & "$root\test.ps1" @params -KeepSandbox | Where-Object { $_ -like 'RMS|Review *' }
+    $result = & "$root\test.ps1" @params -KeepSandbox -Approval $kept.Split(' ')[1]
+    if ($writes.Count -or $result -like 'RMS|Plan *' -or !($result -like 'RMS|Kept *')) { throw 'Retain sandbox or duplicate progress failed.' }
+    $params.Action = 'Sandboxes'
+    $matchesFound = & "$root\test.ps1" @params
+    if (!($matchesFound -like 'RMS|Match *')) { throw 'Missing sandbox.' }
+    $params.Action = 'RemoveSandbox'
+    $params.SandboxId = 'rms-recovery-' + 'a'*32
+    $approval = (& "$root\test.ps1" @params | Where-Object { $_ -like 'RMS|Review *' }).Split(' ')[1]
+    foreach ($risk in 'shared','mismatch') {
+        $fixture[$risk] = $true
+        try { & "$root\test.ps1" @params -Approval $approval; throw 'Unsafe removal accepted.' }
+        catch { if ($_.Exception.Message -notmatch '^Sandbox (storage changed|archives differ)') { throw } }
+        $fixture[$risk] = $false
+    }
+    if ($writes.Count) { throw 'Unverified sandbox touched.' }
+    & "$root\test.ps1" @params -Approval $approval
+    if ($writes.Count -ne 2) { throw 'Explicit sandbox cleanup failed.' }
+    $writes.Clear()
+    Set-Content "$root\staging-retention.ps1" 'param([switch]$BackupsOnly,[switch]$Apply); if (!$BackupsOnly) {throw "Wrong scope"}; Write-Host "Expired Staging backup: D:\RMS-Backups\Staging\$($fixture.expired)"; if ($Apply) {$writes.Add($fixture.expired)}'
+    $fixture.expired='2026-12-20_12-00-00-000'
+    $approval = Get-Approval Backups
+    $fixture.expired='2026-12-21_12-00-00-000'
+    try { & "$root\test.ps1" -Action Backups -Approval $approval; throw 'Changed backups accepted.' }
+    catch { if ($_.Exception.Message -ne 'Plan changed.') { throw } }
+    if ($writes.Count) { throw 'Stale backup plan changed state.' }
+    & "$root\test.ps1" -Action Backups -Approval (Get-Approval Backups)
+    if ($writes.Count -ne 1 -or $writes[0] -ne $fixture.expired) { throw 'Backup scope mismatch.' }
     Write-Host 'Staging maintenance simulations passed.'
 } finally {
     if ((Split-Path -Parent $root) -eq ([IO.Path]::GetTempPath()).TrimEnd('\') -and

@@ -9,7 +9,8 @@ public class MaintenanceTests
     {
         foreach (var action in Enum.GetValues<Care>())
         {
-            var preview = MaintenancePolicy.Command(action,action == Care.Verify ? Id : null,null);
+            var preview = MaintenancePolicy.Command(action,action is Care.Verify or Care.Sandboxes or Care.RemoveSandbox ? Id : null,null,
+                action == Care.RemoveSandbox ? "rms-recovery-"+new string('a',32) : null);
             Assert.Equal("staging-maintenance.ps1",preview[0]);
             Assert.DoesNotContain("-Approval",preview);
             Assert.DoesNotContain("Production",preview);
@@ -20,6 +21,44 @@ public class MaintenanceTests
         Assert.Throws<InvalidDataException>(()=>MaintenancePolicy.Command(Care.Images,Id,null));
         Assert.Throws<InvalidDataException>(()=>MaintenancePolicy.Command(Care.Inspect,null,new string('A',64)));
         Assert.False(MaintenancePolicy.BackupId("2026-02-31_17-15-19-067"));
+    }
+
+    [Fact]
+    public async Task WindowsPowerShellCanHashDespiteIncompatibleParentModulePath()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var host = Path.Combine(Environment.SystemDirectory,@"WindowsPowerShell\v1.0\powershell.exe");
+        var start = new System.Diagnostics.ProcessStartInfo(host)
+        {
+            UseShellExecute=false, CreateNoWindow=true, RedirectStandardOutput=true
+        };
+        start.Environment["PSModulePath"] = @"C:\unavailable-modules";
+        var original = Environment.GetEnvironmentVariable("PSModulePath");
+        MaintenancePolicy.ConfigureModules(start);
+        Assert.Equal(original,Environment.GetEnvironmentVariable("PSModulePath"));
+        foreach (var arg in new[]{"-NoProfile","-NonInteractive","-Command",
+            "(Get-FileHash -LiteralPath (Join-Path $PSHOME 'powershell.exe') -Algorithm SHA256).Hash"})
+            start.ArgumentList.Add(arg);
+        using var process = System.Diagnostics.Process.Start(start)!;
+        var result = await process.StandardOutput.ReadToEndAsync();
+        await process.WaitForExitAsync();
+        Assert.Equal(0,process.ExitCode);
+        Assert.Equal(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(host))),result.Trim());
+    }
+
+    [Fact]
+    public void SandboxRemovalMustBeBoundToOneBackupAndOneSandbox()
+    {
+        var prefix = "rms-recovery-" + new string('a',32);
+        var token = new string('F',64);
+        Assert.Throws<InvalidDataException>(()=>MaintenancePolicy.Command(Care.RemoveSandbox,Id,token,"rms-db"));
+        Assert.Throws<InvalidDataException>(()=>MaintenancePolicy.Command(Care.RemoveSandbox,null,token,prefix));
+        Assert.Throws<InvalidDataException>(()=>MaintenancePolicy.Command(Care.Sandboxes,Id,token));
+        Assert.Throws<InvalidDataException>(()=>MaintenancePolicy.Command(Care.Images,null,null,prefix));
+        Assert.Throws<InvalidDataException>(()=>MaintenancePolicy.Command(Care.Backup,null,null,keep:true));
+        Assert.Contains("-KeepSandbox",MaintenancePolicy.Command(Care.Verify,Id,null,keep:true));
+        Assert.Equal(new[]{"staging-maintenance.ps1","-Action","RemoveSandbox","-BackupId",Id,"-SandboxId",prefix,"-Approval",token},
+            MaintenancePolicy.Command(Care.RemoveSandbox,Id,token,prefix));
     }
 
     [Fact]

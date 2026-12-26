@@ -60,6 +60,7 @@ internal static class Operations
         foreach (var key in start.Environment.Keys.Where(k => k.StartsWith("COMPOSE_",StringComparison.OrdinalIgnoreCase)
             || k is "DOCKER_CONTEXT" or "DOCKER_HOST" or "DOCKER_TLS_VERIFY" or "DOCKER_CERT_PATH").ToArray())
             start.Environment.Remove(key);
+        MaintenancePolicy.ConfigureModules(start);
         start.Environment["DOCKER_CONTEXT"] = "desktop-linux";
         start.Environment["PATH"] = Path.GetDirectoryName(cli) + ";" + start.Environment["PATH"];
         foreach (var arg in new[]{"-NoProfile","-NonInteractive","-ExecutionPolicy","Bypass","-File",

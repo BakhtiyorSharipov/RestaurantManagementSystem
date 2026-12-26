@@ -138,6 +138,18 @@
            <Button x:Name="TestCopy" IsEnabled="False" Content="Test restore" Click="CareClick" Tag="Verify"/>
            <Button Content="Review expired backups" Click="CareClick" Tag="Backups"/>
           </WrapPanel>
+          <CheckBox x:Name="KeepSandbox" IsChecked="True" Margin="6,12,0,2" Content="Keep the isolated sandbox after a successful restore test"/>
+         </StackPanel>
+        </Border>
+        <Border Style="{StaticResource Card}" Background="#F3F5FA">
+         <StackPanel>
+          <TextBlock FontSize="18" FontWeight="SemiBold" Text="Recovery sandboxes"/>
+          <TextBlock Margin="0,5,0,8" TextWrapping="Wrap" Text="Select a backup above to find its running, offline recovery containers. Both archive hashes must match."/>
+          <ComboBox x:Name="Sandboxes" Padding="9,5" SelectionChanged="SandboxChanged"/>
+          <WrapPanel Margin="0,9,0,0">
+           <Button x:Name="FindSandbox" Content="Find matching sandboxes" Tag="Sandboxes" Click="CareClick" IsEnabled="False"/>
+           <Button x:Name="RemoveSandbox" Content="Review removal" Tag="RemoveSandbox" Click="CareClick" IsEnabled="False" Foreground="#8E2A18"/>
+          </WrapPanel>
          </StackPanel>
         </Border>
         <Border Style="{StaticResource Card}" Background="#F3F5FA">

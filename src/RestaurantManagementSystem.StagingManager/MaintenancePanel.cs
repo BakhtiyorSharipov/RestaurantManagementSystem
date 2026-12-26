@@ -8,6 +8,8 @@ public partial class MainWindow
 {
     private DeploymentRun[] recent = [];
     private bool supportBusy;
+    private string? matchingBackup;
+    private bool loadingCopies;
 
     private async Task LoadSupport()
     {
@@ -24,11 +26,14 @@ public partial class MainWindow
         {
             var selected = (Copies.SelectedItem as BackupItem)?.Id;
             var items = await Task.Run(() => MaintenancePolicy.List());
+            loadingCopies = true;
             Copies.ItemsSource = items;
             Copies.SelectedItem = items.FirstOrDefault(i => i.Id == selected) ?? items.FirstOrDefault();
+            loadingCopies = false;
+            CheckSelection();
             CopySummary.Text = $"{items.Length} backups    ·    {items.Sum(i => i.Size)/1048576d:N2} MiB    ·    {MaintenancePolicy.Folder}";
         }
-        catch (Exception) { Copies.ItemsSource = null; CopySummary.Text = "Unable to read backup folder."; }
+        catch (Exception) { loadingCopies = false; Copies.ItemsSource = null; CopySummary.Text = "Unable to read backup folder."; }
         Disk.Text = string.Join("     ·     ",new[]{@"C:\",@"D:\"}.Select(path =>
         {
             try { return $"{path}  {new DriveInfo(path).AvailableFreeSpace/1073741824d:N1} GiB free"; }
@@ -65,7 +70,25 @@ public partial class MainWindow
 
     private void CopyChanged(object sender,SelectionChangedEventArgs e)
     {
-        if (TestCopy != null) TestCopy.IsEnabled = Copies.SelectedItem is BackupItem { Complete:true };
+        if (!loadingCopies && FindSandbox != null) CheckSelection();
+    }
+
+    private void CheckSelection()
+    {
+        var item = Copies.SelectedItem as BackupItem;
+        TestCopy.IsEnabled = FindSandbox.IsEnabled = item?.Complete == true;
+        if (matchingBackup != item?.Id || item?.Complete != true)
+        {
+            matchingBackup = null;
+            Sandboxes.ItemsSource = null;
+            RemoveSandbox.IsEnabled = false;
+        }
+    }
+
+    private void SandboxChanged(object sender,SelectionChangedEventArgs e)
+    {
+        if (RemoveSandbox != null)
+            RemoveSandbox.IsEnabled = MaintenancePolicy.ValidSandbox(Sandboxes.SelectedItem as string);
     }
 
     private async void DesktopClick(object sender,RoutedEventArgs e)
@@ -87,7 +110,9 @@ public partial class MainWindow
     private async void CareClick(object sender,RoutedEventArgs e)
     {
         if (busy || supportBusy || sender is not Button { Tag:string name } || !Enum.TryParse<Care>(name,out var action)) return;
-        var id = action == Care.Verify ? (Copies.SelectedItem as BackupItem)?.Id : null;
+        var sandbox = action == Care.RemoveSandbox ? Sandboxes.SelectedItem as string : null;
+        var keep = action == Care.Verify && KeepSandbox.IsChecked == true;
+        var id = action is Care.Verify or Care.Sandboxes or Care.RemoveSandbox ? (Copies.SelectedItem as BackupItem)?.Id : null;
         var title = MaintenancePolicy.Title(action);
         LockPanel();
         supportBusy = true;
@@ -97,6 +122,7 @@ public partial class MainWindow
         var time = System.Diagnostics.Stopwatch.StartNew();
         try
         {
+            string? failure = null;
             var preview = new List<string>();
             var progress = new Progress<string>(line =>
             {
@@ -111,17 +137,31 @@ public partial class MainWindow
                     foreach (var script in new[]{"staging-maintenance","restore","staging-retention","image-retention"})
                         OperationsPolicy.VerifiedHash(root,"scripts/"+script+".ps1");
                     if (Dashboard.Version(root) != current) throw new InvalidDataException("Version changed. Refresh first.");
-                    var args = MaintenancePolicy.Command(action,id,token);
-                    await Operations.Shell(root,args,line =>
+                    var args = MaintenancePolicy.Command(action,id,token,sandbox,keep);
+                    try { await Operations.Shell(root,args,line =>
                     {
                         if (!line.StartsWith("RMS|",StringComparison.Ordinal) || line.Length > 380) return;
                         var value = line[4..];
+                        if (value.StartsWith("Stopped. ")) failure = value;
+                        if (token != null && value.StartsWith("Plan ")) return;
                         if (token == null) { lock (preview) preview.Add(value); }
                         if (!value.StartsWith("Review ")) ((IProgress<string>)progress).Report(value);
-                    });
+                    }); }
+                    catch (InvalidDataException) when (failure != null) { throw new InvalidDataException(failure); }
                 });
             }
+            if (action == Care.Sandboxes) Sandboxes.ItemsSource = null;
             await Run(null);
+            if (action == Care.Sandboxes)
+            {
+                var matches = preview.Where(s=>s.StartsWith("Match ")).Select(s=>s[6..])
+                    .Where(MaintenancePolicy.ValidSandbox).Distinct().ToArray();
+                matchingBackup = id;
+                Sandboxes.ItemsSource = matches;
+                if (matches.Length == 1) Sandboxes.SelectedIndex = 0;
+                CareStatus.Text = $"{matches.Length} verified sandbox(es) for {id}.";
+                return;
+            }
             if (action == Care.Inspect)
             {
                 Storage.Text = preview.Count == 0 ? "No inventory returned." : string.Join("\n",preview);
@@ -135,6 +175,7 @@ public partial class MainWindow
             {
                 Care.Images => "Only the listed Staging tags will be removed. Shared layers can remain.",
                 Care.Backups => "These managed backup folders will be permanently removed.",
+                Care.RemoveSandbox => $"Permanently remove this offline container and both test volumes matching {id}? The backup files stay in place.",
                 Care.Verify => "An unsuccessful test can leave sandbox resources for inspection.",
                 _ => "Only Staging services are targeted."
             };
@@ -143,6 +184,12 @@ public partial class MainWindow
             CareStatus.Text = title + " · Running…";
             await Run(approval);
             CareStatus.Text = $"{title} completed in {time.Elapsed.TotalSeconds:N1}s";
+            if (action is Care.RemoveSandbox or Care.Verify)
+            {
+                Sandboxes.ItemsSource = null;
+                matchingBackup = null;
+                if (keep) CareStatus.Text += " · Use Find matching sandboxes to inspect.";
+            }
             if (action == Care.Images) Storage.Text = "Cleanup completed. Scan again for updated totals.";
         }
         catch (Exception ex)
