@@ -31,6 +31,8 @@ public sealed record Dashboard
     public string RollbackLabel => Previous.Length == 0 ? "No verified rollback pair available" : $"Previous version  {Previous}";
 }
 
+internal sealed class RecoveryProblem(string message) : Exception(message);
+
 internal static class Maintenance
 {
     public static async Task<Dashboard> RunAsync(string root, Operation action, Version version, string previous)
@@ -67,7 +69,21 @@ internal static class Maintenance
         }
         else await process.WaitForExitAsync(); // Never interrupt backup or deployment.
         await errors;
-        var payload = (await output).Split('\n').SingleOrDefault(line => line.StartsWith("RMS-DATA ", StringComparison.Ordinal));
+        var lines = (await output).Split('\n');
+        if (action == Operation.Recover && process.ExitCode != 0)
+            throw new RecoveryProblem(lines.LastOrDefault(line => line.StartsWith("RMS-FAILED ", StringComparison.Ordinal))?.Trim() switch
+            {
+                "RMS-FAILED Busy" => "Maintenance is active or a release is pending. Check Production records before retrying.",
+                "RMS-FAILED Version" => "The configured version changed. Refresh Overview before retrying.",
+                "RMS-FAILED Container" => "A restaurant container is missing. Check Docker Desktop. Do not reset Docker or reinstall.",
+                "RMS-FAILED Volume" => "The database or uploads volume does not match this installation. Preserve all volumes.",
+                "RMS-FAILED Identity" => "A service belongs to another folder, project or version. Verify the installation before recovery.",
+                "RMS-FAILED Exited" => "A service stopped after launch. Check the container logs.",
+                "RMS-FAILED Start" => "Docker could not start a service. Check port 8080 and the container logs.",
+                "RMS-FAILED Health" => "The services did not pass health checks. Refresh Overview and inspect the unhealthy service.",
+                _ => "Could not recover services. Check Docker Desktop, the Manager helper and Production records."
+            });
+        var payload = lines.SingleOrDefault(line => line.StartsWith("RMS-DATA ", StringComparison.Ordinal));
         if (process.ExitCode != 0 || payload is null) throw new IOException();
         var data = JsonSerializer.Deserialize<Dashboard>(payload[9..],
             new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? throw new InvalidDataException();

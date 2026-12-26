@@ -243,10 +243,19 @@
                         </Button.Template>
                     </Button>
                     <StackPanel>
-                        <TextBlock Text="Software updates" FontSize="28" FontWeight="SemiBold"/>
+                        <TextBlock Text="Restaurant software" FontSize="28" FontWeight="SemiBold"/>
                         <TextBlock Text="{Binding LastCheck}" Style="{StaticResource Caption}" Margin="0,5,0,0"/>
                     </StackPanel>
                 </DockPanel>
+                <Border Name="ManagerPanel" Style="{StaticResource Card}" Visibility="Collapsed" Margin="0,0,0,14">
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Name="ManagerButton" Content="Update Manager…" Click="UpdateManager" IsEnabled="{Binding Idle}"/>
+                        <StackPanel>
+                            <TextBlock Name="ManagerBuild" FontSize="16" FontWeight="SemiBold"/>
+                            <TextBlock Name="ManagerStatus" TextWrapping="Wrap" Style="{StaticResource Caption}" Text="Manager updates are separate from restaurant updates."/>
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
                 <UniformGrid Columns="2">
                     <Border Style="{StaticResource Card}" Margin="0,0,8,0">
                         <StackPanel>

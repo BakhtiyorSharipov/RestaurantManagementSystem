@@ -49,6 +49,7 @@ function Invoke-SetupDocker {
 }
 
 function Assert-NewServer {
+    Write-Host 'RMS-CHECK:local'
     if ($PSVersionTable.PSEdition -ne 'Desktop') { throw 'Use Windows PowerShell 5.1 (powershell.exe).' }
     foreach ($path in 'C:\RMS','C:\RMS-Backups','C:\RMS-Logs','D:\RMS','D:\RMS-Backups','D:\RMS-Logs',"$sourceRoot\.env","$sourceRoot\.env.staging") {
         if (Test-Path -LiteralPath $path) { throw "Existing installation or data at $path. Use the update workflow." }
@@ -70,14 +71,21 @@ function Assert-NewServer {
         if (Test-Path -LiteralPath "Env:$($key.Groups[1].Value)") { throw 'Remove inherited Compose variable overrides before setup.' }
     }
     if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT -or (Get-ChildItem Env:COMPOSE_*)) { throw 'Use a clean local Docker session.' }
+    Write-Host 'RMS-CHECK:cli'
+    $null = Get-Command docker.exe -CommandType Application -ErrorAction Stop
+    Write-Host 'RMS-CHECK:context'
     $endpoint = Invoke-SetupDocker context inspect --format '{{.Endpoints.docker.Host}}'
+    Write-Host 'RMS-CHECK:engine'
     if ($endpoint -cnotmatch '\Anpipe:////\./pipe/(docker_engine|dockerDesktopLinuxEngine)\z' -or
         (Invoke-SetupDocker version --format '{{.Server.Os}}/{{.Server.Arch}}') -cne 'linux/amd64') {
         throw 'Use local Docker Desktop with Linux x64 containers.'
     }
+    Write-Host 'RMS-CHECK:compose'
     if ((Invoke-SetupDocker compose version --short) -notmatch '^v?(\d+)\.(\d+)' -or
         [version]"$($Matches[1]).$($Matches[2])" -lt [version]'2.20') { throw 'Use Docker Compose 2.20 or newer.' }
+    Write-Host 'RMS-CHECK:buildx'
     Invoke-SetupDocker buildx version | Out-Null
+    Write-Host 'RMS-CHECK:inventory'
     Assert-EmptyDocker
 }
 
@@ -150,6 +158,7 @@ function Get-InstallImages($Release,[switch]$Pull) {
             Assert-ReleaseMetadata $local $service $Release.commit
             if ($local.RepoDigests -cnotcontains $ref) { throw "Digest mismatch for $service." }
         } else {
+            Write-Host "RMS-CHECK:registry-$service"
             $remote = Invoke-SetupDocker buildx imagetools inspect $ref --format '{{json .Image}}' | ConvertFrom-Json
             if ($remote.'linux/amd64') { $remote = $remote.'linux/amd64' }
             Assert-ReleaseMetadata $remote $service $Release.commit
@@ -199,6 +208,7 @@ try {
     if (!$held) { throw 'Production maintenance in progress.' }
     if ($Wizard -and $Apply -and !$WhatIfPreference) { $admin = Read-AdminPassword }
     Assert-NewServer
+    Write-Host 'RMS-CHECK:manifest'
     $path = "$PSScriptRoot\restaurant-release.json"
     $version = (Get-Content -LiteralPath $path -Raw | ConvertFrom-Json).version
     $release = Read-ProductionReceipt $path $version '0.0.0'
@@ -214,6 +224,7 @@ try {
         if (!(Invoke-SetupDocker image ls -q $image)) { Invoke-SetupDocker pull $image | Out-Null }
     }
     Assert-NewServer
+    Write-Host 'RMS-CHECK:folders'
     foreach ($dir in $destination,"$destination-Logs","$destination-Backups") { New-PrivateDirectory $dir }
     Copy-RestaurantKit $sourceRoot $destination
     $lines = @("RMS_VERSION=$version",'POSTGRES_DB=restaurant','POSTGRES_USER=rms',

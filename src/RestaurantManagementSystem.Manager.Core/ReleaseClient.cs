@@ -32,7 +32,8 @@ public sealed class ReleaseClient(HttpClient http, ISignatureVerifier verifier)
             var state = installed is null ? ReleaseState.NoInstallation
                 : version > installed ? ReleaseState.VerifiedNewer
                 : version == installed ? ReleaseState.Current : ReleaseState.Older;
-            return new(state, version, commit) { ManifestBytes = manifest, KitDigest = digests[Archive] };
+            return new(state, version, commit) { ManifestBytes = manifest, KitDigest = digests[Archive],
+                ManagerDigest = digests.GetValueOrDefault(ManagerExe), ManagerBundleDigest = digests.GetValueOrDefault(ManagerBundle) };
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
         catch (OperationCanceledException) { return new(ReleaseState.Offline); }
@@ -51,6 +52,20 @@ public sealed class ReleaseClient(HttpClient http, ISignatureVerifier verifier)
         }
     }
 
+    public async Task<byte[]> VerifyManagerAsync(ReleaseCheck release, byte[]? local, CancellationToken ct)
+    {
+        if (release.State != ReleaseState.NoInstallation || release.Latest == null ||
+            release.ManagerDigest == null || release.ManagerBundleDigest == null)
+            throw new InvalidDataException("Signed Manager assets are unavailable.");
+        var prefix = $"https://github.com/{Repository}/releases/download/v{release.Latest}/";
+        var bundle = await ReadAsync(prefix + ManagerBundle, 256 * 1024, ct);
+        MatchDigest(bundle, release.ManagerBundleDigest);
+        var exe = local ?? await ReadAsync(prefix + ManagerExe, 128 * 1024 * 1024, ct);
+        MatchDigest(exe, release.ManagerDigest);
+        await verifier.VerifyAsync(exe, bundle, ct);
+        return exe;
+    }
+
     private async Task<byte[]> ReadAsync(string url, int limit, CancellationToken ct)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
@@ -62,9 +77,10 @@ public sealed class ReleaseClient(HttpClient http, ISignatureVerifier verifier)
         response.EnsureSuccessStatusCode();
         if (response.Content.Headers.ContentLength > limit) throw new InvalidDataException();
         await using var input = await response.Content.ReadAsStreamAsync(ct);
-        var buffer = new byte[limit + 1];
+        var buffer = new byte[(int)(response.Content.Headers.ContentLength ?? limit) + 1];
         var count = await input.ReadAtLeastAsync(buffer, buffer.Length, throwOnEndOfStream: false, cancellationToken: ct);
-        if (count > limit) throw new InvalidDataException();
+        if (count > limit || (response.Content.Headers.ContentLength is long expected && count != expected))
+            throw new InvalidDataException();
         return buffer[..count];
     }
 }

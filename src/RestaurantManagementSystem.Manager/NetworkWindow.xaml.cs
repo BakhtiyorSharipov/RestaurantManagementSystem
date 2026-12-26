@@ -159,7 +159,7 @@ public partial class NetworkWindow : Window
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException) { }
         if (revision != _revision) return;
         State.Text = !_reachable ? "Page unavailable on this address. Check Manager service health, then refresh." :
-            !link.Private ? "Windows profile is not confirmed Private. Check network settings before sharing." :
+            !link.Private ? "Only on trusted staff Wi-Fi or Ethernet, open Windows Settings > Network & internet > Properties, select Private, then Refresh. Keep public or guest networks Public." :
             $"Page responds locally on {link.Subnet}. Access from another device is unverified.";
         Buttons();
         RenderDevice();

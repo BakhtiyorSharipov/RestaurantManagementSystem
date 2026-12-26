@@ -5,6 +5,17 @@ scripts\restaurant-release.json. No developer checkout, Rider, Git, Node or .NET
 Use the update workflow for existing servers. Never copy another restaurant's
 .env, volumes, logs or backups.
 
+## Existing installations
+
+To upgrade a v1.0.19 Manager, close Manager and use a verified v1.0.20 or
+later RMS-Setup.exe. Expect **Existing restaurant detected** and **Update
+Manager only**. Stop if a fresh installation wizard appears. Follow the
+[Manager upgrade checklist](manager.md#first-update-from-1019) in the repository.
+
+Setup and Manager look under both Program Files\Docker\Docker and the current
+account's LocalAppData\Programs\DockerDesktop. The Docker CLI fallback affects
+only the process and its children. No global Windows PATH changes are required.
+
 ## Guided installation for a fresh PC
 
 1. Install Docker Desktop with Linux containers and Compose 2.20 or later.

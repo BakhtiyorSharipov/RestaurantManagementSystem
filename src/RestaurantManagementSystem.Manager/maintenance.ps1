@@ -347,6 +347,21 @@ try {
     [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
     Write-Output ('RMS-DATA ' + ($payload | ConvertTo-Json -Depth 5 -Compress))
 } catch {
-    Write-Output 'RMS-FAILED'
+    # Never forward raw exception text or the command line to the dashboard.
+    $code = switch -Exact ($_.Exception.Message) {
+        'Busy' { 'Busy' }
+        'Version' { 'Version' }
+        'Container' { 'Container' }
+        'Volume' { 'Volume' }
+        'Identity' { 'Identity' }
+        'Unsafe target' { 'Identity' }
+        'Container changed' { 'Identity' }
+        'Service exited' { 'Exited' }
+        'Start failed' { 'Start' }
+        'Health timeout' { 'Health' }
+        'Check health' { 'Health' }
+        default { 'Unknown' }
+    }
+    Write-Output "RMS-FAILED $code"
     exit 1
 }

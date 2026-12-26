@@ -9,6 +9,11 @@ function Register-RestaurantTasks([string]$Root,[switch]$SkipNightly,[switch]$Sk
 $ErrorActionPreference = 'Stop'
 $config = '__KIT__' | ConvertFrom-Json
 Set-Location -LiteralPath $config.root
+if (!(Get-Command docker.exe -CommandType Application -ErrorAction SilentlyContinue)) {
+    foreach ($bin in "$env:ProgramFiles\Docker\Docker\resources\bin","$env:LOCALAPPDATA\Programs\DockerDesktop\resources\bin") {
+        if (Test-Path -LiteralPath "$bin\docker.exe" -PathType Leaf) { $env:Path += ";$bin"; break }
+    }
+}
 foreach ($file in $config.hashes.PSObject.Properties) {
     if ((Get-FileHash -LiteralPath $file.Name).Hash -cne $file.Value) {
         throw "Installed kit changed: $($file.Name). Review before scheduling again."

@@ -12,6 +12,8 @@ public sealed record ReleaseCheck(ReleaseState State, Version? Latest = null, st
 {
     internal byte[]? ManifestBytes { get; init; }
     internal string? KitDigest { get; init; }
+    internal string? ManagerDigest { get; init; }
+    internal string? ManagerBundleDigest { get; init; }
 
     public void VerifySetupKit(byte[] archive, byte[] manifest)
     {
@@ -55,6 +57,8 @@ public static class ReleasePolicy
 {
     public const string Repository = "BakhtiyorSharipov/RestaurantManagementSystem";
     public const string SignatureName = "checksums.sigstore.json";
+    public const string ManagerExe = "RMS-Setup.exe";
+    public const string ManagerBundle = "RMS-Setup.exe.sigstore.json";
     public const string Archive = "RMS-Windows.zip";
     public const string Manifest = "release.json";
     public const string Checksums = "checksums.txt";
@@ -84,7 +88,7 @@ public static class ReleasePolicy
         foreach (var asset in root.GetProperty("assets").EnumerateArray())
         {
             var name = asset.GetProperty("name").GetString();
-            if (name is not (Manifest or Archive or Checksums or SignatureName)) continue;
+            if (name is not (Manifest or Archive or Checksums or SignatureName or ManagerExe or ManagerBundle)) continue;
             var digest = asset.GetProperty("digest").GetString() ?? "";
             if (asset.GetProperty("state").GetString() != "uploaded" ||
                 !Regex.IsMatch(digest, @"\Asha256:[a-f0-9]{64}\z") || !digests.TryAdd(name, digest[7..]))
