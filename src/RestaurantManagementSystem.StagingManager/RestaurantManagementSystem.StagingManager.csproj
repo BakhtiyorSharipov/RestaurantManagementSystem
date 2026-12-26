@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <OutputType>WinExe</OutputType>
+    <UseWPF>true</UseWPF>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>RMS-Staging-Manager</AssemblyName>
+    <RootNamespace>Rms.Staging</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../RestaurantManagementSystem.Manager.Core/DockerPaths.cs" Link="DockerPaths.cs"/>
+  </ItemGroup>
+  <Import Project="TaskTemplates.props"/>
+</Project>

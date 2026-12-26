@@ -55,7 +55,7 @@ internal sealed class SetupKit : IDisposable
         catch { Dispose(); throw; }
     }
 
-    public async Task RunAsync(string root, string? password, bool nightly, bool images, IProgress<string> progress, bool? remove = null)
+    public async Task RunAsync(string root, string? password, bool nightly, bool images, IProgress<string> progress, bool? remove = null, string? restore = null, string? receipt = null, bool applyRestore = false)
     {
         if (root is not (@"C:\RMS" or @"D:\RMS")) throw new InvalidDataException();
         var script = Path.Combine(_workspace.FullName, "scripts", "install-restaurant.ps1");
@@ -64,11 +64,18 @@ internal sealed class SetupKit : IDisposable
             UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = _workspace.FullName,
             RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
             ArgumentList = { "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script,
-                "-Wizard", "-DriveLetter", root[..1], password == null && remove == null ? "-WhatIf" : "-Apply" }
+                "-Wizard", "-DriveLetter", root[..1], password == null && remove == null && !applyRestore ? "-WhatIf" : "-Apply" }
         };
         info.Environment.Remove("PSModulePath");
         var action = remove == true ? "Remove" : "Resume";
         if (remove != null) { info.ArgumentList.Add("-Recovery"); info.ArgumentList.Add(action); }
+        if (restore != null)
+        {
+            info.ArgumentList.Add("-RestoreFolder");
+            info.ArgumentList.Add(restore);
+            info.ArgumentList.Add("-ReceiptHash");
+            info.ArgumentList.Add(receipt ?? throw new InvalidDataException());
+        }
         if (!nightly) info.ArgumentList.Add("-SkipNightly");
         if (!images) info.ArgumentList.Add("-SkipImages");
         var stage = "Checking Docker, local resources and registry access";
@@ -77,15 +84,18 @@ internal sealed class SetupKit : IDisposable
         var errors = process.StandardError.ReadToEndAsync();
         if (password != null) await process.StandardInput.WriteLineAsync(password);
         if (remove != null) await process.StandardInput.WriteLineAsync($"{action} {root}");
+        if (applyRestore) await process.StandardInput.WriteLineAsync($"Restore {receipt}");
         process.StandardInput.Close();
         bool verified = false;
         while (await process.StandardOutput.ReadLineAsync() is { } line)
         {
             if (remove != null && line == "RMS-RECOVERY-OK") verified = true;
-            if (remove == null && password == null && line.StartsWith("Fresh Production ", StringComparison.Ordinal)) verified = true;
-            if (password != null && line.StartsWith("Installation verified.", StringComparison.Ordinal)) verified = true;
+            if (remove == null && password == null && !applyRestore && line.StartsWith("Fresh Production ", StringComparison.Ordinal)) verified = true;
+            if ((password != null || applyRestore) && line.StartsWith("Installation verified.", StringComparison.Ordinal)) verified = true;
             string? next = line switch
             {
+                "RMS-CHECK:source" => "Checking Production receipt and backup integrity",
+                "RMS-CHECK:restore" => "Restoring uploads, database and checking schema compatibility",
                 "RMS-CHECK:local" => "Checking Windows, drives, existing installation and port 8080",
                 "RMS-CHECK:cli" => "Finding docker.exe for this Windows account",
                 "RMS-CHECK:context" => "Checking the local Docker Desktop context",
@@ -120,6 +130,8 @@ internal sealed class SetupKit : IDisposable
         {
             _ when error.Contains("Docker probe timed out") => "Docker did not respond after three attempts. Wait for Engine running and use Resume.",
             _ when error.Contains("Docker engine unavailable") => "Docker readiness failed after three attempts. Check the local context and backup log.",
+            _ when stage.StartsWith("Checking Production receipt") => "Select an intact, trusted Production backup with its original folder name.",
+            _ when stage.StartsWith("Restoring uploads") => "Preserve the source and partial installation. Check the archive and release compatibility before retrying.",
             _ when error.Contains("LAN rule") => "Remove the RMS firewall rule under Connect devices before deleting.",
             _ when error.Contains("Existing") => "Existing RMS files, resources or tasks detected. Setup will not replace them.",
             _ when error.Contains("8080") => "Port 8080 is already in use.",

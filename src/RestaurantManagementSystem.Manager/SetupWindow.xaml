@@ -62,6 +62,11 @@
                 <Border Background="White" CornerRadius="12" BorderBrush="#DAE3EB" BorderThickness="1" Padding="22,17" Margin="0,9">
                     <StackPanel>
                         <StackPanel Name="Requirements">
+                            <WrapPanel>
+                                <Button Content="Restore from backup…" Click="PickBackup"/>
+                                <Button Name="ClearSource" Content="Use fresh install" Visibility="Collapsed" Click="ClearBackup"/>
+                            </WrapPanel>
+                            <TextBlock Name="SourceNote" TextWrapping="Wrap" Foreground="#925300"/>
                             <TextBlock FontWeight="SemiBold" Text="Installation drive"/>
                             <ComboBox Name="Drives" Padding="9" FontSize="15" Margin="0,0,0,12"/>
                             <TextBlock Name="Folders" Foreground="#536479"/>
@@ -75,12 +80,14 @@
                             </WrapPanel>
                         </StackPanel>
                         <StackPanel Name="OwnerPage" Visibility="Collapsed">
+                            <StackPanel Name="NewAccount">
                             <TextBlock Text="Username     admin             Role     Admin" FontWeight="SemiBold"/>
                             <TextBlock Text="Choose a unique password with 14–64 characters. Use English letters, numbers or . _ ! @ % + -" Foreground="#536479"/>
                             <TextBlock Text="Owner password"/>
                             <PasswordBox Name="Password" AutomationProperties.Name="Owner password"/>
                             <TextBlock Text="Repeat password"/>
                             <PasswordBox Name="Confirm" AutomationProperties.Name="Repeat password"/>
+                            </StackPanel>
                             <TextBlock Text="Automatic maintenance" FontWeight="SemiBold"/>
                             <CheckBox Name="AutoStart" Content="Start Docker and check services when this Windows account signs in"/>
                             <TextBlock Name="PowerNote" TextWrapping="Wrap"/>
@@ -90,7 +97,7 @@
                         </StackPanel>
                         <TextBlock Name="Summary" LineHeight="26" Visibility="Collapsed"/>
                         <StackPanel Name="Finish" Visibility="Collapsed">
-                            <TextBlock Text="Sign in as admin using the owner password you just created."/>
+                            <TextBlock Text="Sign in with the restaurant Admin account and verify orders and images."/>
                             <TextBlock Text="http://localhost:8080" FontWeight="SemiBold"/>
                             <TextBlock Name="StartupNote" TextWrapping="Wrap"/>
                             <TextBlock Text="Use Connect devices to check the staff network, scan device links and review firewall access."/>

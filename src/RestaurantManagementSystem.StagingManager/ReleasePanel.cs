@@ -1,0 +1,191 @@
+using System.Diagnostics;
+using System.Windows;
+using System.Windows.Threading;
+
+namespace Rms.Staging;
+
+public partial class MainWindow
+{
+    private BuildInfo? build;
+    private Records? records;
+    private string current = "";
+    private bool checking;
+    private readonly Stopwatch elapsed = new();
+    private readonly DispatcherTimer clock = new() { Interval = TimeSpan.FromSeconds(1) };
+    private string stage = "";
+
+    private void Tick(object? sender, EventArgs e) =>
+        Activity.Text = $"{stage}   ·   {elapsed.Elapsed:hh\\:mm\\:ss}";
+
+    private async void CheckCi(object sender, RoutedEventArgs e)
+    {
+        if (checking || changing) return;
+        checking = true;
+        CiButton.IsEnabled = false;
+        CiText.Text = "Checking master…";
+        build = null;
+        UpdateButtons();
+        try { build = await Operations.Latest(); }
+        catch (Exception) { CiText.Text = "GitHub unavailable. Check connectivity or API rate limits and retry."; }
+        finally
+        {
+            checking = false;
+            CiButton.IsEnabled = true;
+            checkedAt = DateTime.Now;
+            UpdateButtons();
+        }
+    }
+
+    private DateTime checkedAt;
+
+    private void UpdateButtons()
+    {
+        if (build != null)
+        {
+            var match = records?.Commit == build.Sha ? "deployed" : "different from local receipt";
+            CiText.Text = $"master   {build.Sha[..8]}    ·    CI {build.Status}    ·    {match}    ·    checked {checkedAt:T}";
+        }
+        RunLink.IsEnabled = build?.Run > 0;
+        var ready = records is { Pending:false } && OperationsPolicy.Version(current) && !scheduled;
+        Deploy.IsEnabled = ready && build is { Ready:true } && build.Sha != records?.Commit;
+        Rollback.IsEnabled = ready && records?.Previous != null;
+        Rollback.Content = records?.Previous is string target ? $"Roll back to {target}" : "Roll back";
+        Eligibility.Text = scheduled ? "Scheduled update running. See recent Staging events." :
+            records?.Pending == true ? "Incomplete release. Inspect pending.json before continuing." :
+            !OperationsPolicy.Version(current) ? "Check RMS_VERSION in .env.staging." :
+            records?.Previous == null ? "No compatible rollback receipt for this version." : "";
+    }
+
+    private bool scheduled;
+    private async Task LoadRecords()
+    {
+        if (!checking && DateTime.Now - checkedAt >= TimeSpan.FromMinutes(10))
+            CheckCi(this,new RoutedEventArgs());
+        current = Dashboard.Version(root);
+        records = await Task.Run(() => Records.Read(current));
+        History.Text = records.History;
+        if (Events.Text.ReplaceLineEndings("\n") != records.Events) { Events.Text = records.Events; Events.ScrollToEnd(); }
+        scheduled = rows.Any(r => r.Job.Id == Job.Staging && r.State.Contains("Running"));
+        timer.Interval = TimeSpan.FromSeconds(scheduled ? 4 : 30);
+        if (scheduled)
+        {
+            var started = await Task.Run(() => tasks.StagingStart());
+            if (started != null)
+            {
+                stage = "Scheduled update started " + started.Value.ToString("T");
+                var last = records.Events.Split('\n').Last();
+                var detail = last.StartsWith(started.Value.ToString("yyyy-MM-dd HH:mm")) ? last : "Waiting for progress";
+                Activity.Text = $"{stage}   ·   {(DateTime.Now-started.Value):hh\\:mm\\:ss}   ·   {detail}";
+            }
+        }
+        else if (stage.StartsWith("Scheduled")) { Activity.Text = "Scheduled check finished. See last result below."; stage = ""; }
+        UpdateButtons();
+    }
+
+    private void OpenCi(object sender,RoutedEventArgs e)
+    {
+        if (build?.Run is not long id || id <= 0) return;
+        try { Process.Start(new ProcessStartInfo($"https://github.com/{BuildInfo.Repo}/actions/runs/{id}") { UseShellExecute=true }); }
+        catch { CiText.Text = "Could not open the browser."; }
+    }
+
+    private async void DeployClick(object sender,RoutedEventArgs e)
+    {
+        if (Deploy.IsEnabled && build is { Ready:true }) await Execute(null);
+    }
+
+    private async void RollbackClick(object sender,RoutedEventArgs e)
+    {
+        if (Rollback.IsEnabled && records?.Previous is string target) await Execute(target);
+    }
+
+    private void LockPanel()
+    {
+        busy = changing = true;
+        CarePanel.IsEnabled = Actions.IsEnabled = Controls.IsEnabled = RefreshButton.IsEnabled = CiButton.IsEnabled = false;
+    }
+
+    private async Task UnlockPanel()
+    {
+        busy = changing = false;
+        CiButton.IsEnabled = !checking;
+        await RefreshAsync();
+    }
+
+    private async void ReviewClick(object sender, RoutedEventArgs e)
+    {
+        if (busy || ((FrameworkElement)sender).DataContext is not Row row || !row.CanReview) return;
+        LockPanel();
+        try
+        {
+            var review = await Task.Run(() => tasks.Preview(row));
+            var prompt = $"Refresh only {row.Job.Name} in {root}?\n\n{string.Join("\n",review.Changes)}\n\n" +
+                $"Keep current timing and {row.State} state. Enabled tasks may run when due. Approve only reviewed changes.";
+            if (MessageBox.Show(this,prompt,"Refresh approved hashes",MessageBoxButton.YesNo,
+                MessageBoxImage.Warning,MessageBoxResult.No) != MessageBoxResult.Yes) return;
+            await Task.Run(() => tasks.Approve(review));
+            Feedback.Text = row.Job.Title + " hashes refreshed and verified.";
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this,ex is InvalidDataException ? ex.Message : "Inspect task permissions and master files. Refresh to verify state.",
+                "Hash refresh incomplete");
+        }
+        finally { await UnlockPanel(); }
+    }
+
+    private async Task Execute(string? target)
+    {
+        if (busy) return;
+        LockPanel();
+        Live.Clear();
+        Live.Visibility = Working.Visibility = Visibility.Visible;
+        Working.IsIndeterminate = true;
+        stage = "Checking Staging";
+        elapsed.Restart();
+        clock.Start();
+        Tick(null,EventArgs.Empty);
+        var lines = new Queue<string>();
+        IProgress<string> progress = new Progress<string>(line =>
+        {
+            if (lines.Count == 60) lines.Dequeue();
+            lines.Enqueue(line);
+            Live.Text = string.Join("\n",lines);
+            Live.ScrollToEnd();
+        });
+        var result = "Cancelled";
+        try
+        {
+            async Task VerifyBuild()
+            {
+                if (target == null && (build is not { Ready:true } || build != await Operations.Latest()))
+                    throw new InvalidDataException("Master or CI changed. Check GitHub again.");
+            }
+            await VerifyBuild();
+            await Task.Run(() => Operations.Run(root,current,target,false,progress));
+            var prompt = target == null ?
+                $"Deploy the latest successful master to Staging? Current candidate {build!.Sha[..8]}.\n\nThe updater resolves master again, backs up, migrates and switches services. Normal image retention may run." :
+                $"Roll Staging back from {current} to {target}?\n\nBack up and replace API and client only. The database stays in place. No migration or database restore.";
+            if (MessageBox.Show(this,prompt+"\n\nAllow brief downtime. Keep Manager open.","Confirm Staging operation",
+                MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No) != MessageBoxResult.Yes) return;
+            await VerifyBuild();
+            stage = target == null ? "Deploying Staging" : "Rolling back Staging";
+            await Task.Run(() => Operations.Run(root,current,target,true,progress));
+            result = "Check complete · see result below";
+        }
+        catch (Exception ex)
+        {
+            result = ex is InvalidDataException ? ex.Message : ex is System.Net.Http.HttpRequestException or TaskCanceledException ?
+                "GitHub check failed. Try again later." : $"Operation stopped ({ex.GetType().Name}). Review the repository and Staging logs.";
+        }
+        finally
+        {
+            elapsed.Stop();
+            clock.Stop();
+            Working.IsIndeterminate = false;
+            Working.Visibility = Visibility.Collapsed;
+            Activity.Text = $"{result}   ·   {elapsed.Elapsed:hh\\:mm\\:ss}";
+            await UnlockPanel();
+        }
+    }
+}

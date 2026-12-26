@@ -48,6 +48,11 @@ try {
     }
     Copy-Item -LiteralPath "$source\backup-policy.ps1" -Destination $fixture
     @'
+function Invoke-ExternalBackup($Mode,$Source) {
+    if ($Mode -ne 'Nightly' -or !(Test-Path -LiteralPath "$Source\rms-backup.json")) { throw 'Unexpected external request' }
+    $global:NightlyFixture.Copies++
+    if ($global:NightlyFixture.Missing) { throw 'USB fixture disconnected' }
+}
 function Invoke-NightlyProbe($Arguments,$Problem) {
     $global:NightlyFixture.Probes++
     if ($global:NightlyFixture.Down -and $Arguments.Contains($global:NightlyFixture.Down)) { throw $Problem }
@@ -55,7 +60,7 @@ function Invoke-NightlyProbe($Arguments,$Problem) {
     return 'running healthy'
 }
 '@ | Add-Content -LiteralPath "$fixture\backup-policy.ps1"
-    $global:NightlyFixture = @{ Probes=0; Down='info'; Starting=$false }
+    $global:NightlyFixture = @{ Copies=0; Missing=$false; Probes=0; Down='info'; Starting=$false }
     . "$fixture\backup-policy.ps1"
     # Redirect both log paths, shared locks and the free-space threshold for the fixture.
     foreach ($name in 'nightly-backup.ps1','staging-retention.ps1') {
@@ -137,6 +142,11 @@ Write-Host "Location: $dir"
     if (Test-Path "$logs\nightly-complete.txt") { throw 'A failed retention run was marked complete.' }
     Assert-Count $stage 3
     [IO.File]::WriteAllText($dump,$original)
+    $global:NightlyFixture.Missing = $true
+    try { & $scriptPath -Apply -WithRetention -ScheduledAt '00:00'; throw 'Missing USB accepted' }
+    catch { if ($_.Exception.Message -notlike 'USB backup incomplete*') { throw } }
+    if (Test-Path "$logs\nightly-complete.txt") { throw 'USB copy failure suppressed retry.' }
+    $global:NightlyFixture.Missing = $false
     & $scriptPath -Apply -WithRetention -ScheduledAt '00:00'
     $hint = "$logs\nightly-complete.txt"
     if (!(Test-Path -LiteralPath $hint)) { throw 'Missing completion record' }
@@ -145,6 +155,7 @@ Write-Host "Location: $dir"
     & $scriptPath -Apply -WithRetention -ScheduledAt '00:00'
     if ((Get-Item -LiteralPath $hint).LastWriteTimeUtc -ne $last) { throw 'Repeated scheduled retention' }
     & $scriptPath -Apply -WithRetention
+    if ($global:NightlyFixture.Copies -ne 2) { throw 'Wrong copy retry count.' }
     Assert-Count $prod 9
     Assert-Count $stage 2
     $kept = @(Get-RmsProductionBackups $prod)

@@ -1,6 +1,6 @@
 #Requires -Version 5.1
 [CmdletBinding(SupportsShouldProcess)]
-param([switch]$Apply, [ValidateSet('C','D')][string]$DriveLetter='D',
+param([switch]$Apply, [string]$RestoreFolder, [string]$ReceiptHash, [ValidateSet('C','D')][string]$DriveLetter='D',
     [ValidateSet('Resume','Remove')][string]$Recovery, [switch]$Wizard, [switch]$SkipNightly, [switch]$SkipImages)
 $ErrorActionPreference = 'Stop'
 $sourceRoot = Split-Path -Parent $PSScriptRoot
@@ -137,13 +137,90 @@ function New-PrivateDirectory([string]$Path) {
     if (!(Get-Acl -LiteralPath $Path).AreAccessRulesProtected) { throw "Check permissions on $Path." }
 }
 
+
+function Test-PortableSource([string]$Folder,[string]$Digest) {
+    if ($Folder -cnotmatch '\A[A-Za-z]:\\' -or $Folder -match '[\r\n"]' -or
+        [IO.Path]::GetFullPath($Folder) -cne $Folder -or $Digest -cnotmatch '\A[A-F0-9]{64}\z') {
+        throw 'Select a local backup receipt.'
+    }
+    $parent = [IO.DirectoryInfo]::new($Folder)
+    while ($parent) { Assert-RmsDirectory $parent.FullName; $parent = $parent.Parent }
+    if ((Read-PortableBackup $Folder) -cne $Digest) { throw 'Selected backup changed.' }
+    $names = Get-Content -LiteralPath "$Folder\images.txt" | ForEach-Object { ($_.Trim() -split '\s+')[0] }
+    foreach ($name in 'rms-db','rms-api','rms-client') {
+        if ($names -cnotcontains $name) { throw 'Missing Production metadata.' }
+    }
+}
+
+function Restore-NewRestaurant([string[]]$Compose,$Release) {
+    Write-Host 'RMS-CHECK:restore'
+    Test-PortableSource $RestoreFolder $ReceiptHash
+    $receiptBytes = [IO.File]::ReadAllBytes("$RestoreFolder\rms-backup.json")
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try {
+        if ([BitConverter]::ToString($sha.ComputeHash($receiptBytes)).Replace('-','') -cne $ReceiptHash) {
+            throw 'Backup receipt changed during restore.'
+        }
+    } finally { $sha.Dispose() }
+    $receipt = [Text.Encoding]::UTF8.GetString($receiptBytes).TrimStart([char]0xFEFF) | ConvertFrom-Json
+    # Let Compose create and label the new uploads volume without starting the API.
+    Invoke-SetupDocker @Compose run --rm --no-deps -T --pull never --entrypoint /bin/true api | Out-Null
+    $volume = 'restaurantmanagementsystem_restaurant_uploads'
+    if ((Invoke-SetupDocker volume ls -q) -cnotcontains $volume) { throw 'Missing uploads volume.' }
+    $helper = Invoke-SetupDocker create --network none --mount "type=volume,source=$volume,target=/restore" alpine:3.21 sleep 3600
+    if ($helper -cnotmatch '\A[a-f0-9]{64}\z') { throw 'Invalid restore helper.' }
+    try {
+        Invoke-SetupDocker start $helper | Out-Null
+        Invoke-SetupDocker cp "$RestoreFolder\uploads.tar.gz" "$helper`:/tmp/files.tgz"
+        $hash = Invoke-SetupDocker exec $helper sha256sum /tmp/files.tgz
+        if (($hash -split ' ')[0] -ne $receipt.hashes.'uploads.tar.gz') { throw 'Archive transfer failed.' }
+        Invoke-SetupDocker exec $helper gzip -t /tmp/files.tgz
+        $listing = @(Invoke-SetupDocker exec $helper tar -tvzf /tmp/files.tgz)
+        $paths = @(Invoke-SetupDocker exec $helper tar -tzf /tmp/files.tgz)
+        if (!$paths.Count -or $paths.Count -ne $listing.Count -or ($listing -match '^[^-d]') -or
+            ($paths -notmatch '^\./[a-zA-Z0-9_./-]*$') -or ($paths -match '(^|/)\.\.(/|$)') -or
+            (Invoke-SetupDocker exec $helper ls -A /restore)) { throw 'Unexpected upload archive or volume.' }
+        Invoke-SetupDocker exec $helper tar -xzf /tmp/files.tgz -C /restore
+        for ($i=0; $i -lt $paths.Count; $i++) {
+            if ($listing[$i].StartsWith('d')) { continue }
+            $path = $paths[$i]
+            $expected = Invoke-SetupDocker exec $helper sh -c 'set -o pipefail; tar -xOzf /tmp/files.tgz -- $1 | sha256sum' sh $path
+            $actual = Invoke-SetupDocker exec $helper sha256sum "/restore/$path"
+            if (!$expected -or ($expected -split ' ')[0] -cne ($actual -split ' ')[0]) { throw 'Upload verification failed.' }
+        }
+    } finally { Invoke-SetupDocker rm -f $helper | Out-Null }
+
+    $db = Invoke-SetupDocker @Compose ps --no-trunc -q db
+    if ($db -cnotmatch '\A[a-f0-9]{64}\z') { throw 'Expected one new database.' }
+    $tmp = "/tmp/rms-$([guid]::NewGuid().ToString('N')).dump"
+    try {
+        Invoke-SetupDocker cp "$RestoreFolder\database.dump" "$db`:$tmp"
+        $hash = Invoke-SetupDocker exec $db sha256sum $tmp
+        if (($hash -split ' ')[0] -ne $receipt.hashes.'database.dump') { throw 'Database transfer failed.' }
+        Invoke-SetupDocker exec $db pg_restore --exit-on-error --single-transaction --no-owner --no-privileges -U rms -d restaurant $tmp
+    } finally { Invoke-SetupDocker exec $db rm -f $tmp }
+    $history = @('SELECT "MigrationId" FROM public."__EFMigrationsHistory" ORDER BY 1' |
+        docker.exe exec -i $db psql -XqAt -v ON_ERROR_STOP=1 -U rms -d restaurant)
+    if ($LASTEXITCODE -or !$history.Count -or $history.Count -gt $Release.migrations.Count -or
+        ($history -join ',') -cne ($Release.migrations[0..($history.Count-1)] -join ',')) {
+        throw 'Unknown or newer database schema.'
+    }
+    $tables = @(Invoke-SetupDocker exec $db psql -XqAt -U rms -d restaurant -c "SELECT tablename FROM pg_tables WHERE schemaname='public'")
+    foreach ($table in 'categories','employees','expense_categories','expenses','order_items','order_item_options',
+        'order_number_counters','orders','payments','product_options','products','restaurant_settings') {
+        if ($tables -cnotcontains $table) { throw 'Missing restaurant table.' }
+    }
+}
 function Start-RestaurantServices([string[]]$Compose,[string]$OwnerPassword) {
     Invoke-SetupDocker @Compose config --quiet | Out-Null
     Write-Host 'Starting new PostgreSQL database and applying migrations.'
     Invoke-SetupDocker @Compose up -d --no-build --pull never --wait --wait-timeout 120 db | Out-Null
+    if ($RestoreFolder) { Restore-NewRestaurant $Compose $release }
     Invoke-SetupDocker @Compose run --rm --no-deps -T --pull never --entrypoint /app/efbundle api | Out-Null
-    Write-Host 'Creating restaurant owner.'
-    Invoke-SetupDocker @Compose run --rm --no-deps -T --pull never api --seed-owner | Out-Null
+    if (!$RestoreFolder) {
+        Write-Host 'Creating restaurant owner.'
+        Invoke-SetupDocker @Compose run --rm --no-deps -T --pull never api --seed-owner | Out-Null
+    }
     Write-Host 'Starting API and frontend.'
     Invoke-SetupDocker @Compose up -d --no-build --pull never --wait --wait-timeout 180 | Out-Null
 }
@@ -190,7 +267,7 @@ function Test-RestaurantServices($Release,[string]$Password) {
         Start-Sleep -Seconds 1
     }
     if ($attempt -gt 15) { throw 'Frontend unavailable.' }
-    if ($Recovery) {
+    if ($Recovery -or $RestoreFolder) {
         # Verify an Admin exists without resetting or sending any password.
         $owner = 'SELECT 1 FROM public.employees WHERE "Role"=1 LIMIT 1' |
             docker.exe exec -i rms-db psql -XqAt -v ON_ERROR_STOP=1 -U rms -d restaurant
@@ -388,7 +465,13 @@ try {
         Invoke-RestaurantRecovery $Recovery
         return
     }
-    if ($Wizard -and $Apply -and !$WhatIfPreference) { $admin = Read-AdminPassword }
+    if ($RestoreFolder) {
+        if (!$Wizard) { throw 'Use verified Setup for disaster recovery.' }
+        Write-Host 'RMS-CHECK:source'
+        . "$PSScriptRoot\backup-policy.ps1"
+        Test-PortableSource $RestoreFolder $ReceiptHash
+        if ($Apply -and !$WhatIfPreference -and [Console]::ReadLine() -cne "Restore $ReceiptHash") { throw 'Missing restore confirmation.' }
+    } elseif ($Wizard -and $Apply -and !$WhatIfPreference) { $admin = Read-AdminPassword }
     Assert-NewServer
     Write-Host 'RMS-CHECK:manifest'
     $path = "$PSScriptRoot\restaurant-release.json"

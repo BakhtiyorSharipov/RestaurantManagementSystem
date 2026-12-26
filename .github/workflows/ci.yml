@@ -92,6 +92,9 @@ jobs:
       - name: Test Manager maintenance with disposable services and tasks
         shell: powershell
         run: .\tests\manager-maintenance.ps1
+      - name: Test Staging Manager maintenance with simulated resources
+        shell: powershell
+        run: .\tests\staging-maintenance.ps1
       - name: Check restaurant subnet and firewall policy with simulated adapters
         shell: powershell
         run: .\tests\restaurant-network.ps1
@@ -99,6 +102,9 @@ jobs:
       - name: Verify the portable restaurant kit and simulate Windows setup
         shell: powershell
         run: .\tests\windows-install.ps1
+      - name: Test disaster recovery and USB retention with disposable fixtures
+        shell: powershell
+        run: .\tests\portable-backup.ps1
       - name: Verify Production promotion and packaging policy
         shell: powershell
         run: .\tests\promotion.ps1
@@ -127,6 +133,16 @@ jobs:
           if ((Get-FileHash .\manager-preview\maintenance.ps1).Hash -ne (Get-FileHash .\src\RestaurantManagementSystem.Manager\maintenance.ps1).Hash) {
             throw 'Unexpected Manager maintenance script.'
           }
+      - name: Publish developer Staging Manager
+        run: dotnet publish src/RestaurantManagementSystem.StagingManager -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o staging-manager
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        with:
+          name: RMS-Staging-Manager
+          path: staging-manager/RMS-Staging-Manager.exe
+          if-no-files-found: error
+          retention-days: 14
+
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'push' && github.ref == 'refs/heads/master'
         with:

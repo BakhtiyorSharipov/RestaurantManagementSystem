@@ -1,0 +1,206 @@
+<Window x:Class="Rms.Staging.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="RMS · Staging Manager" Width="940" Height="790" MinWidth="740" MinHeight="560" WindowStartupLocation="CenterScreen"
+ Background="#F3F5FA" Foreground="#172944" FontFamily="Segoe UI" FontSize="15">
+ <Window.Resources>
+  <Style TargetType="Button">
+   <Setter Property="Padding" Value="17,9"/><Setter Property="Margin" Value="6,0,0,0"/>
+   <Setter Property="Background" Value="#E6EBF7"/><Setter Property="Foreground" Value="#243F71"/>
+   <Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Cursor" Value="Hand"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+    <Border x:Name="Shell" CornerRadius="7" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+     <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+    </Border>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Shell" Property="Opacity" Value=".8"/></Trigger>
+     <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Shell" Property="Opacity" Value=".45"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style TargetType="Border" x:Key="Card"><Setter Property="Background" Value="White"/><Setter Property="CornerRadius" Value="10"/><Setter Property="Margin" Value="4"/><Setter Property="Padding" Value="17,14"/></Style>
+  <Style TargetType="TextBlock" x:Key="Value"><Setter Property="FontSize" Value="19"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Margin" Value="0,5,0,0"/></Style>
+ </Window.Resources>
+ <DockPanel>
+  <DockPanel DockPanel.Dock="Top" Background="#162541" LastChildFill="True">
+   <Button DockPanel.Dock="Right" x:Name="RefreshButton" Content="Refresh" Click="RefreshClick" VerticalAlignment="Center" Margin="12,0,28,0"/>
+   <StackPanel Margin="30,20">
+    <TextBlock Text="Staging Manager" FontWeight="SemiBold" Foreground="White" FontSize="26"/>
+    <TextBlock x:Name="RootLabel" Foreground="#BDD1FB" TextTrimming="CharacterEllipsis"/>
+   </StackPanel>
+  </DockPanel>
+  <TextBlock DockPanel.Dock="Bottom" x:Name="Footer" Margin="30,10,30,18" Foreground="#435777" TextWrapping="Wrap"/>
+   <StackPanel DockPanel.Dock="Top" Margin="24,10,24,8">
+    <TextBlock x:Name="Release" Margin="5,6,5,12" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap"/>
+    <UniformGrid Columns="4" x:Name="Health">
+     <Border Style="{StaticResource Card}"><StackPanel><TextBlock Foreground="#536683" Text="Docker engine"/><TextBlock Style="{StaticResource Value}" Text="{Binding Docker}"/></StackPanel></Border>
+     <Border Style="{StaticResource Card}"><StackPanel><TextBlock Foreground="#536683" Text="API"/><TextBlock Style="{StaticResource Value}" Text="{Binding Api}"/></StackPanel></Border>
+     <Border Style="{StaticResource Card}"><StackPanel><TextBlock Foreground="#536683" Text="Database"/><TextBlock Style="{StaticResource Value}" Text="{Binding Database}"/></StackPanel></Border>
+     <Border Style="{StaticResource Card}"><StackPanel><TextBlock Foreground="#536683" Text="Web · 8081"/><TextBlock Style="{StaticResource Value}" Text="{Binding Client}"/></StackPanel></Border>
+    </UniformGrid>
+    <TextBlock x:Name="LatestRun" Margin="6,6,6,2" Foreground="#536683"/>
+   </StackPanel>
+   <TabControl Margin="26,4" BorderThickness="0" Background="White">
+    <TabControl.Resources>
+     <Style TargetType="TabItem">
+      <Setter Property="Padding" Value="15,9"/><Setter Property="Foreground" Value="#34456B"/>
+      <Setter Property="Template">
+       <Setter.Value><ControlTemplate TargetType="TabItem">
+        <Border x:Name="Tab" Padding="{TemplateBinding Padding}" BorderThickness="0,0,0,3" Background="Transparent">
+         <ContentPresenter ContentSource="Header"/>
+        </Border>
+        <ControlTemplate.Triggers>
+         <Trigger Property="IsSelected" Value="True"><Setter TargetName="Tab" Property="BorderBrush" Value="#4057B8"/><Setter TargetName="Tab" Property="Background" Value="White"/><Setter Property="Foreground" Value="#3046A6"/></Trigger>
+         <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Tab" Property="Background" Value="#E6EBF7"/></Trigger>
+        </ControlTemplate.Triggers>
+       </ControlTemplate></Setter.Value>
+      </Setter>
+     </Style>
+    </TabControl.Resources>
+    <TabItem Header="Releases">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <Border Style="{StaticResource Card}" Margin="4,12,4,6">
+     <StackPanel>
+      <DockPanel>
+       <Button DockPanel.Dock="Right" x:Name="CiButton" Content="Check GitHub" Click="CheckCi"/>
+       <TextBlock Text="Staging releases" FontSize="21" FontWeight="SemiBold" VerticalAlignment="Center"/>
+      </DockPanel>
+      <TextBlock x:Name="CiText" Margin="0,8" Text="Checking master…" TextWrapping="Wrap"/>
+      <WrapPanel x:Name="Actions" IsEnabled="False">
+       <Button x:Name="Deploy" Margin="0,0,6,0" Content="Deploy now" Click="DeployClick" Background="#4057B8" Foreground="White"/>
+       <Button x:Name="Rollback" Content="Roll back" Click="RollbackClick"/>
+       <Button x:Name="RunLink" Content="View CI" Click="OpenCi" IsEnabled="False"/>
+      </WrapPanel>
+      <TextBlock x:Name="Eligibility" Margin="0,8,0,0" TextWrapping="Wrap" Foreground="#785119"/>
+      <TextBlock x:Name="Activity" TextWrapping="Wrap" Foreground="#234785" FontWeight="SemiBold" Margin="0,6,0,0"/>
+      <ProgressBar x:Name="Working" Height="4" Visibility="Collapsed" Margin="0,6"/>
+      <TextBox x:Name="Live" MaxHeight="140" Visibility="Collapsed" IsReadOnly="True" TextWrapping="Wrap" Background="#F3F5FA" Padding="8" BorderThickness="0" VerticalScrollBarVisibility="Auto"/>
+      <Expander Header="Deployment history and diagnostics" Margin="0,10,0,0">
+       <StackPanel>
+        <TextBlock Text="Recent receipts" FontWeight="SemiBold" Margin="0,8"/>
+        <TextBox x:Name="History" MaxHeight="150" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"/>
+        <TextBlock Text="Recent Staging events · D:\RMS-Logs\Staging" FontWeight="SemiBold" Margin="0,8"/>
+        <TextBox x:Name="Events" MaxHeight="180" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"/>
+       </StackPanel>
+      </Expander>
+     </StackPanel>
+    </Border>
+    </ScrollViewer>
+    </TabItem>
+   <TabItem Header="Activity">
+    <Grid Margin="12">
+     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+     <DockPanel Margin="4,4,4,12">
+      <ComboBox x:Name="RunFilter" DockPanel.Dock="Right" Padding="10,6" SelectedIndex="0" SelectionChanged="FilterChanged">
+       <ComboBoxItem Content="All checks"/><ComboBoxItem Content="Deployments"/><ComboBoxItem Content="Needs review"/>
+      </ComboBox>
+      <TextBlock x:Name="RunSummary" VerticalAlignment="Center" FontWeight="SemiBold" TextWrapping="Wrap"/>
+     </DockPanel>
+     <Grid Grid.Row="1">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="43*"/><ColumnDefinition Width="57*"/></Grid.ColumnDefinitions>
+      <ListBox x:Name="RunList" FontSize="14" SelectionChanged="RunChanged" BorderThickness="0" Background="#F3F5FA" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+       <ListBox.ItemTemplate><DataTemplate><StackPanel Margin="7">
+        <TextBlock Text="{Binding Started, StringFormat=g}" Foreground="#526482"/>
+        <WrapPanel><TextBlock Text="{Binding Outcome}" FontWeight="SemiBold" Margin="0,0,12,0"/><TextBlock Text="{Binding Duration}"/></WrapPanel>
+       </StackPanel></DataTemplate></ListBox.ItemTemplate>
+      </ListBox>
+      <TextBox x:Name="RunDetail" Grid.Column="1" IsReadOnly="True" Padding="14" BorderThickness="0" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"/>
+     </Grid>
+     <TextBlock Grid.Row="2" Margin="5,12,0,0" Text="Recent Staging updater transcripts · Up to 500 checks from seven logs · Local time" TextWrapping="Wrap" Foreground="#526482"/>
+    </Grid>
+   </TabItem>
+   <TabItem Header="Maintenance">
+    <DockPanel Margin="8">
+     <StackPanel DockPanel.Dock="Bottom" Margin="12,4">
+      <TextBlock x:Name="CareStatus" Text="Changes require a preview and confirmation." FontWeight="SemiBold" TextWrapping="Wrap"/>
+      <ProgressBar x:Name="CareProgress" Margin="0,5" Height="3"/>
+      <TextBox x:Name="CareLog" IsReadOnly="True" BorderThickness="0" Background="#F3F5FA" TextWrapping="Wrap" MaxHeight="90" VerticalScrollBarVisibility="Auto"/>
+     </StackPanel>
+     <ScrollViewer VerticalScrollBarVisibility="Auto">
+      <StackPanel x:Name="CarePanel">
+       <DockPanel Margin="14,6">
+        <Button x:Name="StartDesktop" Content="Start Docker Desktop" DockPanel.Dock="Right" Click="DesktopClick" IsEnabled="False"/>
+        <TextBlock VerticalAlignment="Center" x:Name="Disk" FontWeight="SemiBold" Foreground="#4057B8"/>
+       </DockPanel>
+       <StackPanel x:Name="CareButtons" IsEnabled="False">
+        <Border Style="{StaticResource Card}" Background="#F3F5FA">
+         <StackPanel>
+          <TextBlock FontSize="18" FontWeight="SemiBold" Text="Staging services"/>
+          <TextBlock Margin="0,5,0,10" Text="Start stopped containers in dependency order or restart the API and frontend." TextWrapping="Wrap"/>
+          <WrapPanel><Button Content="Recover services" Tag="Recover" Click="CareClick"/><Button Content="Restart apps" Tag="Restart" Click="CareClick"/></WrapPanel>
+         </StackPanel>
+        </Border>
+        <Border Style="{StaticResource Card}" Background="#F3F5FA">
+         <StackPanel>
+          <TextBlock FontSize="18" FontWeight="SemiBold" Text="Staging backups"/>
+          <TextBlock x:Name="CopySummary" Margin="0,5,0,8" TextWrapping="Wrap"/>
+          <ComboBox x:Name="Copies" Padding="9,5" DisplayMemberPath="Label" SelectionChanged="CopyChanged"/>
+          <WrapPanel Margin="0,10,0,0">
+           <Button Content="Back up now" Click="CareClick" Tag="Backup" Background="#4057B8" Foreground="White"/>
+           <Button x:Name="TestCopy" IsEnabled="False" Content="Test restore" Click="CareClick" Tag="Verify"/>
+           <Button Content="Review expired backups" Click="CareClick" Tag="Backups"/>
+          </WrapPanel>
+          <CheckBox x:Name="KeepSandbox" IsChecked="True" Margin="6,12,0,2" Content="Keep the isolated sandbox after a successful restore test"/>
+         </StackPanel>
+        </Border>
+        <Border Style="{StaticResource Card}" Background="#F3F5FA">
+         <StackPanel>
+          <TextBlock FontSize="18" FontWeight="SemiBold" Text="Recovery sandboxes"/>
+          <TextBlock Margin="0,5,0,8" TextWrapping="Wrap" Text="Select a backup above to find its running, offline recovery containers. Both archive hashes must match."/>
+          <ComboBox x:Name="Sandboxes" Padding="9,5" SelectionChanged="SandboxChanged"/>
+          <WrapPanel Margin="0,9,0,0">
+           <Button x:Name="FindSandbox" Content="Find matching sandboxes" Tag="Sandboxes" Click="CareClick" IsEnabled="False"/>
+           <Button x:Name="RemoveSandbox" Content="Review removal" Tag="RemoveSandbox" Click="CareClick" IsEnabled="False" Foreground="#8E2A18"/>
+          </WrapPanel>
+         </StackPanel>
+        </Border>
+        <Border Style="{StaticResource Card}" Background="#F3F5FA">
+         <StackPanel>
+          <TextBlock FontSize="18" FontWeight="SemiBold" Text="Docker storage"/>
+          <TextBlock Margin="0,5,0,9" TextWrapping="Wrap" Text="Engine totals include every project. Staging tags can share layers. Cleanup keeps the current and previous releases."/>
+          <WrapPanel><Button Content="Scan storage" Tag="Inspect" Click="CareClick"/><Button Content="Review expired tags" Tag="Images" Click="CareClick"/></WrapPanel>
+          <TextBox x:Name="Storage" Margin="0,9,0,0" Background="Transparent" BorderThickness="0" IsReadOnly="True" TextWrapping="Wrap"/>
+         </StackPanel>
+        </Border>
+       </StackPanel>
+      </StackPanel>
+     </ScrollViewer>
+    </DockPanel>
+   </TabItem>
+    <TabItem Header="Schedules">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <StackPanel Margin="12">
+    <StackPanel x:Name="Controls" IsEnabled="False">
+     <DockPanel Margin="5,24,5,10">
+      <Button DockPanel.Dock="Right" x:Name="Enable" Content="Enable all" Click="EnableClick" Background="#4057B8" Foreground="White"/>
+      <Button DockPanel.Dock="Right" x:Name="Pause" Content="Pause all" Click="PauseClick"/>
+      <TextBlock Text="Local RMS schedules" FontSize="22" FontWeight="SemiBold" VerticalAlignment="Center"/>
+     </DockPanel>
+     <TextBlock Margin="5,0,5,12" TextWrapping="Wrap" Foreground="#566582" Text="Includes Production backups and image retention on this PC. Paused tasks stay off across restarts until you enable them. Running jobs finish."/>
+     <ItemsControl x:Name="Rows">
+      <ItemsControl.ItemTemplate><DataTemplate>
+       <Border Style="{StaticResource Card}">
+        <DockPanel>
+         <Button DockPanel.Dock="Right" Content="Review hashes" VerticalAlignment="Center" Click="ReviewClick">
+          <Button.Style><Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+           <Style.Triggers><DataTrigger Binding="{Binding CanReview}" Value="False"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers>
+          </Style></Button.Style>
+         </Button>
+         <Button DockPanel.Dock="Right" MinWidth="102" Content="{Binding Toggle}" IsEnabled="{Binding CanToggle}" Click="ToggleClick" VerticalAlignment="Center"/>
+         <StackPanel>
+          <WrapPanel><TextBlock Text="{Binding Job.Title}" FontWeight="SemiBold" FontSize="17" Margin="0,0,14,0"/>
+           <TextBlock Text="{Binding State}" Foreground="{Binding Color}" FontWeight="SemiBold" VerticalAlignment="Center"/></WrapPanel>
+          <TextBlock Text="{Binding Job.Name}" Foreground="#596B89" FontSize="13"/>
+          <TextBlock Text="{Binding Details}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+          <TextBlock Text="{Binding Warning}" TextWrapping="Wrap" Foreground="#9B460C"><TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers><DataTrigger Binding="{Binding Warning}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
+         </StackPanel>
+        </DockPanel>
+       </Border>
+      </DataTemplate></ItemsControl.ItemTemplate>
+     </ItemsControl>
+    </StackPanel>
+    <TextBlock x:Name="Feedback" Margin="5,10" TextWrapping="Wrap" Foreground="#914710"/>
+   </StackPanel>
+  </ScrollViewer>
+   </TabItem>
+   </TabControl>
+ </DockPanel>
+</Window>

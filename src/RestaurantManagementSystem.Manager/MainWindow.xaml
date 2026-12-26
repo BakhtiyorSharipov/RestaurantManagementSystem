@@ -194,6 +194,7 @@
             </TabItem>
             <TabItem Header="Backup history">
                 <DockPanel Margin="32,22">
+                    <Button DockPanel.Dock="Bottom" HorizontalAlignment="Left" Content="External backups and recovery…" Click="External" IsEnabled="{Binding Idle}"/>
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,16">
                         <Button DockPanel.Dock="Right" Content="Refresh" Tag="Status" Click="Maintain" IsEnabled="{Binding Idle}"/>
                         <StackPanel>
