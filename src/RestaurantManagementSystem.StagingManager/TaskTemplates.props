@@ -1,0 +1,7 @@
+<Project>
+  <ItemGroup>
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)../../scripts/install-staging-task.ps1" LogicalName="Staging.template"/>
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)../../scripts/install-nightly-backup.ps1" LogicalName="Backup.template"/>
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)../../scripts/install-image-retention.ps1" LogicalName="Images.template"/>
+  </ItemGroup>
+</Project>
