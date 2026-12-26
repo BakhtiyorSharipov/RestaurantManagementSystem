@@ -162,8 +162,8 @@ public partial class SetupWindow : Window
     private void WslHelp(object sender, RoutedEventArgs e) => Open("https://learn.microsoft.com/en-us/windows/wsl/install");
     private void StartDocker(object sender, RoutedEventArgs e)
     {
-        var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"Docker\Docker\Docker Desktop.exe");
-        if (File.Exists(path)) Open(path);
+        var path = DockerPaths.Current().Desktop;
+        if (path != null) Open(path);
         else Report("Open Docker Desktop from Start or install it using the guide.", true);
     }
     private void OpenSite(object sender, RoutedEventArgs e) => Open("http://localhost:8080/");

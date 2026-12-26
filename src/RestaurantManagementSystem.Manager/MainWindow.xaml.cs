@@ -19,8 +19,62 @@ public partial class MainWindow : Window
             File.Exists(Path.Combine(Environment.CurrentDirectory, "RestaurantManagementSystem.sln"));
         var installedOnC = AppContext.BaseDirectory.Equals(@"C:\RMS\Manager\", StringComparison.OrdinalIgnoreCase);
         var root = development ? Environment.CurrentDirectory : installedOnC ? @"C:\RMS" : @"D:\RMS";
+        if (!development && SignIn.Installed(Environment.ProcessPath))
+        {
+            ManagerPanel.Visibility = Visibility.Visible;
+            ManagerBuild.Text = $"Manager {ManagerUpgrade.VersionNumber}";
+        }
         DataContext = new ReleasesViewModel(new ReleaseClient(_http, new ProductionSignature()), root, _closed.Token);
         Loaded += async (_, _) => await ((ReleasesViewModel)DataContext).MaintainAsync(Operation.Status);
+    }
+
+    private async void UpdateManager(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is not ReleasesViewModel vm || vm.Busy || !SignIn.Installed(Environment.ProcessPath)) return;
+        IsEnabled = false;
+        try
+        {
+            ManagerStatus.Text = "Checking the latest signed Manager…";
+            var client = new ReleaseClient(_http, new ProductionSignature());
+            var release = await client.CheckAsync(null, _closed.Token);
+            if (release.State != ReleaseState.NoInstallation || release.Latest == null)
+                throw new InvalidDataException();
+            if (release.Latest <= ManagerUpgrade.VersionNumber)
+            {
+                ManagerStatus.Text = "No newer Manager available.";
+                return;
+            }
+            if (MessageBox.Show(this, $"Download Manager {release.Latest} and close this window? Review the update in the signed updater before it replaces any files.",
+                "Update Manager", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
+            {
+                ManagerStatus.Text = "Manager update cancelled.";
+                return;
+            }
+            ManagerStatus.Text = "Downloading and verifying the signed Manager package…";
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_closed.Token);
+            timeout.CancelAfter(TimeSpan.FromMinutes(15));
+            var bytes = await client.VerifyManagerAsync(release, null, timeout.Token);
+            var folder = ManagerFiles.Validate(vm.Root);
+            var path = Path.Combine(folder, "RMS-Manager-Update.exe");
+            if (File.Exists(path) && File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint)) throw new IOException();
+            var temp = Path.Combine(folder, Guid.NewGuid().ToString("N") + ".download");
+            try
+            {
+                await using (var file = new FileStream(temp, FileMode.CreateNew, FileAccess.Write))
+                    await file.WriteAsync(bytes, timeout.Token);
+                timeout.Token.ThrowIfCancellationRequested();
+                File.Move(temp, path, true);
+            }
+            finally { if (File.Exists(temp)) File.Delete(temp); }
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path, "--manager-only")
+                { UseShellExecute = false, WorkingDirectory = folder });
+            Close();
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            ManagerStatus.Text = "Could not verify or launch the update. Check internet access, free space and any pending restaurant update.";
+        }
+        finally { IsEnabled = true; }
     }
 
     private void ConnectDevices(object sender, RoutedEventArgs e) =>

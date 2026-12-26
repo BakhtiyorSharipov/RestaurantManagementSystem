@@ -137,5 +137,5 @@ jobs:
             --certificate-identity "$identity" \
             --certificate-oidc-issuer https://token.actions.githubusercontent.com RMS-Setup.exe
           gh release create "v$VERSION" --target "$MERGE" --title "Restaurant Management System v$VERSION" \
-            --notes "Approved master commit $SOURCE. New Windows PCs use RMS-Setup.exe. Existing sites use Manager after closing. See docs/windows-install.md for signature verification." \
+            --notes "Approved master commit $SOURCE. Verify RMS-Setup.exe using docs/windows-install.md. New PCs use guided setup. Existing sites can close Manager and use Update Manager only. Update restaurant services separately after closing. See docs/manager.md." \
             RMS-Setup.exe RMS-Setup.exe.sigstore.json RMS-Windows.zip release.json checksums.txt checksums.sigstore.json

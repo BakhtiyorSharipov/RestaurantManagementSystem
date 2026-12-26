@@ -2,6 +2,7 @@
 function Get-KitFiles([string]$Root,[string]$ManifestPath = "$Root\scripts\restaurant-release.json") {
     'docker-compose.yml'
     'docs\windows-install.md'
+    'docs\manager.md'
     'scripts\restaurant-release.json'
     foreach ($name in 'windows-kit','install-restaurant','restaurant-tasks','environment',
         'backup','backup-policy','nightly-backup','staging-retention','restore','deploy',

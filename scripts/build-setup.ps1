@@ -9,7 +9,9 @@ if ((Get-Content -LiteralPath "$dir/checksums.txt") -cnotcontains "$hash  RMS-Wi
 }
 $project = Join-Path (Split-Path -Parent $PSScriptRoot) 'src/RestaurantManagementSystem.Manager'
 $build = Join-Path $dir 'setup-build'
-dotnet publish $project -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true "-p:SetupKit=$archive" -o $build
+$version = (Get-Content "$dir/release.json" -Raw | ConvertFrom-Json).version
+if ($version -cnotmatch '^\d+\.\d+\.\d+$') { throw 'Invalid Manager release version.' }
+dotnet publish $project -c Release -r win-x64 --self-contained true "-p:Version=$version" -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true "-p:SetupKit=$archive" -o $build
 if ($LASTEXITCODE) { throw 'Setup publish failed.' }
 $exe = Join-Path $build 'RestaurantManagementSystem.Manager.exe'
 [IO.File]::Copy($exe,(Join-Path $dir 'RMS-Setup.exe'),$false)
