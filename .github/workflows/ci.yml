@@ -92,6 +92,9 @@ jobs:
       - name: Test Manager maintenance with disposable services and tasks
         shell: powershell
         run: .\tests\manager-maintenance.ps1
+      - name: Test Staging Manager maintenance with simulated resources
+        shell: powershell
+        run: .\tests\staging-maintenance.ps1
       - name: Check restaurant subnet and firewall policy with simulated adapters
         shell: powershell
         run: .\tests\restaurant-network.ps1

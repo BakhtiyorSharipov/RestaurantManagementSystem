@@ -30,6 +30,27 @@ internal static class Operations
             record.Pending || (rollback != null && rollback != record.Previous))
             throw new InvalidDataException("Staging state changed or pending. Refresh and check the history.");
         var args = OperationsPolicy.Arguments(rollback,apply);
+        await Shell(root,args,line =>
+        {
+            if (OperationsPolicy.Progress(line) is string safe) progress.Report(safe);
+        });
+        if (!apply) return;
+        var version = Dashboard.Version(root);
+        var after = Records.Read(version);
+        if (version == current && rollback == null && !after.Pending)
+        {
+            progress.Report("No version change. Check CI and any rejected commit in history.");
+            return;
+        }
+        if (!OperationsPolicy.Version(version) || after.Pending ||
+            (rollback == null ? after.Commit == null : version != rollback ||
+             !File.Exists(Path.Combine(Records.Logs,$"rollback-{current}.json"))))
+            throw new InvalidDataException("No verified completion record. Inspect Staging before retrying.");
+        progress.Report($"Verified Staging {current} → {version}");
+    }
+
+    internal static async Task Shell(string root, string[] args, Action<string> receive)
+    {
         var cli = DockerPaths.Current().Cli ?? throw new InvalidDataException("Docker Desktop CLI missing.");
         var start = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,@"WindowsPowerShell\v1.0\powershell.exe"))
         {
@@ -48,24 +69,11 @@ internal static class Operations
         async Task Pump(StreamReader reader)
         {
             while (await reader.ReadLineAsync() is string line)
-                if (OperationsPolicy.Progress(line) is string safe) progress.Report(safe);
+                receive(line);
         }
         // Drain both pipes concurrently. Never terminate a migration or switch on a UI timeout.
         await Task.WhenAll(Pump(process.StandardOutput),Pump(process.StandardError),process.WaitForExitAsync());
         if (process.ExitCode != 0)
             throw new InvalidDataException($"PowerShell exited with code {process.ExitCode}. Check Docker, release evidence and Staging logs.");
-        if (!apply) return;
-        var version = Dashboard.Version(root);
-        var after = Records.Read(version);
-        if (version == current && rollback == null && !after.Pending)
-        {
-            progress.Report("No version change. Check CI and any rejected commit in history.");
-            return;
-        }
-        if (!OperationsPolicy.Version(version) || after.Pending ||
-            (rollback == null ? after.Commit == null : version != rollback ||
-             !File.Exists(Path.Combine(Records.Logs,$"rollback-{current}.json"))))
-            throw new InvalidDataException("No verified completion record. Inspect Staging before retrying.");
-        progress.Report($"Verified Staging {current} → {version}");
     }
 }

@@ -102,7 +102,7 @@ public partial class MainWindow
     private void LockPanel()
     {
         busy = changing = true;
-        Actions.IsEnabled = Controls.IsEnabled = RefreshButton.IsEnabled = CiButton.IsEnabled = false;
+        CarePanel.IsEnabled = Actions.IsEnabled = Controls.IsEnabled = RefreshButton.IsEnabled = CiButton.IsEnabled = false;
     }
 
     private async Task UnlockPanel()
