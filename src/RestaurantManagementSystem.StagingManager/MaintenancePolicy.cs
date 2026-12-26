@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 
 namespace Rms.Staging;
 
-internal enum Care { Inspect, Backup, Verify, Images, Backups, Recover, Restart }
+internal enum Care { Inspect, Backup, Verify, Images, Backups, Recover, Restart, Sandboxes, RemoveSandbox }
 
 internal record BackupItem(string Id, long Size, bool Complete)
 {
@@ -16,16 +16,29 @@ internal static class MaintenancePolicy
     internal static bool BackupId(string? id) => DateTime.TryParseExact(id,"yyyy-MM-dd_HH-mm-ss-fff",
         CultureInfo.InvariantCulture,DateTimeStyles.None,out _);
 
-    public static string[] Command(Care action,string? backup,string? approval)
+    internal static void ConfigureModules(System.Diagnostics.ProcessStartInfo start)
     {
-        if (!Enum.IsDefined(action) || (action == Care.Verify ? !BackupId(backup) : backup != null)
-            || approval != null && (action == Care.Inspect || !Regex.IsMatch(approval,@"\A[A-F0-9]{64}\z")))
+        // A launcher hosted by PowerShell 7 can leak incompatible modules into Windows PowerShell 5.1.
+        start.Environment["PSModulePath"] = Path.Combine(Environment.SystemDirectory,@"WindowsPowerShell\v1.0\Modules");
+    }
+
+    public static string[] Command(Care action,string? backup,string? approval,string? sandbox = null,bool keep = false)
+    {
+        if (!Enum.IsDefined(action) || (action is Care.Verify or Care.Sandboxes or Care.RemoveSandbox ? !BackupId(backup) : backup != null)
+            || (action == Care.RemoveSandbox ? !ValidSandbox(sandbox) : sandbox != null)
+            || keep && action != Care.Verify
+            || approval != null && (action is Care.Inspect or Care.Sandboxes || !Regex.IsMatch(approval,@"\A[A-F0-9]{64}\z")))
             throw new InvalidDataException("Invalid maintenance request.");
         var list = new List<string> { "staging-maintenance.ps1","-Action",action.ToString() };
         if (backup != null) list.AddRange(["-BackupId",backup]);
+        if (sandbox != null) list.AddRange(["-SandboxId",sandbox]);
+        if (keep) list.Add("-KeepSandbox");
         if (approval != null) list.AddRange(["-Approval",approval]);
         return list.ToArray();
     }
+
+    public static bool ValidSandbox(string? value) =>
+        Regex.IsMatch(value ?? "",@"\Arms-recovery-[a-f0-9]{32}\z");
 
     public static BackupItem[] List(string path = Folder)
     {
@@ -45,6 +58,8 @@ internal static class MaintenancePolicy
 
     public static string Title(Care action) => action switch
     {
+        Care.Sandboxes => "Find matching sandboxes",
+        Care.RemoveSandbox => "Remove selected sandbox",
         Care.Inspect => "Docker storage",
         Care.Images => "Remove expired Staging tags",
         Care.Backups => "Delete expired Staging backups",

@@ -1,8 +1,10 @@
 # Developer Manager only. No environment, path, command or container arguments from the UI.
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)][ValidateSet('Inspect','Backup','Verify','Images','Backups','Recover','Restart')][string]$Action,
+    [Parameter(Mandatory)][ValidateSet('Inspect','Backup','Verify','Images','Backups','Recover','Restart','Sandboxes','RemoveSandbox')][string]$Action,
     [ValidatePattern('\A[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{2}-[0-9]{2}-[0-9]{2}-[0-9]{3}\z')][string]$BackupId,
+    [ValidatePattern('\Arms-recovery-[a-f0-9]{32}\z')][string]$SandboxId,
+    [switch]$KeepSandbox,
     [ValidatePattern('\A[A-F0-9]{64}\z')][string]$Approval
 )
 $ErrorActionPreference = 'Stop'
@@ -83,22 +85,51 @@ function Invoke-RecoveryTest {
         if ($line -match '^\[[1-5]/5\]') { Report $line }
     }
     if (!$success -or !$sandbox) { throw 'Recovery incomplete.' }
-    $db = (DockerRead container inspect "$sandbox-db" | ConvertFrom-Json)[0]
+    if ($KeepSandbox) { Report "Kept $sandbox for review."; return }
+    $verified = @(Get-SandboxIdentity $sandbox)
+    Remove-TestSandbox $sandbox $verified
+}
+
+function Get-SandboxIdentity([string]$Prefix) {
+    if ($Prefix -cnotmatch '\Arms-recovery-[a-f0-9]{32}\z') { throw 'Sandbox name invalid.' }
+    $db = (DockerRead container inspect "$Prefix-db" | ConvertFrom-Json)[0]
     if ($db.Config.Labels.purpose -cne 'rms-recovery-test' -or $db.HostConfig.NetworkMode -cne 'none' -or
-        $db.Id -cnotmatch '\A[a-f0-9]{64}\z' -or $db.Name -cne "/$sandbox-db") { throw 'Sandbox changed.' }
-    foreach ($v in "$sandbox-data","$sandbox-uploads") {
+        $db.Config.Image -cne 'postgres:16-alpine' -or !$db.State.Running -or
+        $db.Id -cnotmatch '\A[a-f0-9]{64}\z' -or $db.Name -cne "/$Prefix-db" -or
+        @($db.Mounts).Count -ne 2) { throw 'Sandbox changed.' }
+    $identity = @($db.Id)
+    foreach ($v in "$Prefix-data","$Prefix-uploads") {
+        $dest = if ($v -ceq "$Prefix-data") { '/var/lib/postgresql/data' } else { '/restored' }
         $disk = (DockerRead volume inspect $v | ConvertFrom-Json)[0]
-        if ($disk.Name -cne $v -or $disk.Labels.purpose -cne 'rms-recovery-test' -or $v -cnotin $db.Mounts.Name) {
+        $owners = @(DockerRead ps -aq --no-trunc --filter "volume=$v")
+        if ($disk.Name -cne $v -or $disk.Labels.purpose -cne 'rms-recovery-test' -or
+            $disk.Driver -cne 'local' -or $disk.Options -or $owners.Count -ne 1 -or $owners[0] -cne $db.Id -or
+            @($db.Mounts | Where-Object { $_.Type -ceq 'volume' -and $_.Name -ceq $v -and $_.Destination -ceq $dest }).Count -ne 1) {
             throw 'Sandbox storage changed.'
         }
+        $identity += $disk.CreatedAt
     }
-    DockerRead container rm -f $db.Id | Out-Null
-    DockerRead volume rm "$sandbox-data" "$sandbox-uploads" | Out-Null
-    Report 'Verified sandbox removed.'
+    foreach ($file in 'database.dump','uploads.tar.gz') {
+        $line = DockerRead exec $db.Id sha256sum "/backup/$file"
+        if ($line -isnot [string] -or $line -cnotmatch '^([a-f0-9]{64})\s+' -or $Matches[1] -ne $archiveHashes[$file]) {
+            throw 'Sandbox archives differ.'
+        }
+        $identity += $archiveHashes[$file]
+    }
+    return $identity
+}
+
+function Remove-TestSandbox([string]$Prefix,[string[]]$Expected) {
+    $now = @(Get-SandboxIdentity $Prefix)
+    if (($now -join '|') -cne ($Expected -join '|')) { throw 'Sandbox changed.' }
+    DockerRead container rm -f $now[0] | Out-Null
+    DockerRead volume rm "$Prefix-data" "$Prefix-uploads" | Out-Null
+    Report "Removed verified sandbox $Prefix"
 }
 
 $locks = @()
 try {
+    if (!(Get-Command Get-FileHash -ErrorAction SilentlyContinue)) { throw 'Hash module unavailable.' }
     if ((DockerRead context inspect --format '{{.Endpoints.docker.Host}}') -cne 'npipe:////./pipe/dockerDesktopLinuxEngine') {
         throw 'Local Docker Desktop required.'
     }
@@ -119,7 +150,7 @@ try {
     $identity = @($Action,$version)
     $containers = @{}
     $tagIds = @{}
-    if ($Action -in 'Verify','Backup','Backups') {
+    if ($Action -in 'Verify','Backup','Backups','Sandboxes','RemoveSandbox') {
         foreach ($path in 'D:\RMS-Backups',$target.BackupRoot) {
             if (Test-Path -LiteralPath $path) { Check-Folder $path }
         }
@@ -159,13 +190,36 @@ try {
             }
         }
     }
-    if ($Action -eq 'Verify') {
+    if ($Action -in 'Verify','Sandboxes','RemoveSandbox') {
         if (!$BackupId) { throw 'Choose a backup.' }
         & "$PSScriptRoot\restore.ps1" -Environment Staging -BackupId $BackupId -WhatIf 6>&1 | Out-Null
-        $plan += "Test $BackupId offline. Remove only this test sandbox after success."
+        $archiveHashes = @{}
+        foreach ($file in 'database.dump','uploads.tar.gz') {
+            $archiveHashes[$file] = (Get-FileHash -LiteralPath (Join-Path $target.BackupRoot "$BackupId\$file") -Algorithm SHA256).Hash
+            $identity += $archiveHashes[$file]
+        }
+        if ($Action -eq 'Sandboxes') {
+            $names = @(DockerRead ps -a --filter 'label=purpose=rms-recovery-test' --format '{{.Names}}')
+            $skipped = 0
+            foreach ($name in $names) {
+                if ($name -cnotmatch '^(rms-recovery-[a-f0-9]{32})-db$') { continue }
+                $prefix = $Matches[1]
+                try { $null = Get-SandboxIdentity $prefix; Report "Match $prefix" }
+                catch { $skipped++ }
+            }
+            if ($skipped) { Report "Skipped $skipped stopped, unmatched or unverified sandbox(es)." }
+            return
+        }
+        if ($Action -eq 'RemoveSandbox') {
+            $verified = @(Get-SandboxIdentity $SandboxId)
+            $identity += $verified
+            $plan += "$SandboxId-db","$SandboxId-data","$SandboxId-uploads"
+        } elseif ($KeepSandbox) {
+            $plan += "Test $BackupId offline. Keep the sandbox for review."
+        } else { $plan += "Test $BackupId offline. Remove only this test sandbox after success." }
     }
     if (!$plan.Count) { Report 'Nothing eligible. No changes.'; return }
-    foreach ($entry in $plan) { Report "Plan $entry" }
+    if (!$Approval) { foreach ($entry in $plan) { Report "Plan $entry" } }
     $hash = [Security.Cryptography.SHA256]::Create()
     try {
         $token = [BitConverter]::ToString($hash.ComputeHash([Text.Encoding]::UTF8.GetBytes(
@@ -181,6 +235,7 @@ try {
             Report 'Backup validated.'
         }
         'Verify' { Invoke-RecoveryTest }
+        'RemoveSandbox' { Remove-TestSandbox $SandboxId $verified }
         'Images' {
             foreach ($tag in $plan) {
                 if ((DockerRead image inspect --format '{{.Id}}' $tag) -cne $tagIds[$tag]) { throw 'Image changed.' }
@@ -209,6 +264,13 @@ try {
     }
 } catch {
     $reason = switch -Regex ($_.Exception.Message) {
+        'Hash module|Get-FileHash' { 'Windows PowerShell hashing is unavailable. Check Microsoft.PowerShell.Utility.'; break }
+        'backup metadata|Invalid backup file|Choose a backup|regular directory' { 'Select a complete local Staging backup with all three files.'; break }
+        'checksum|SHA-256|archive failed' { 'Archive validation failed. Keep the partial backup and inspect disk space.'; break }
+        'migration' { 'Migration mismatch. Use the checkout matching this backup.'; break }
+        'Docker command failed|Local Docker Desktop' { 'Check the desktop-linux engine and Staging containers.'; break }
+        'Redirected|Unexpected backup' { 'Unsafe backup path or contents. Inspect the backup directory.'; break }
+        'missing protected|missing or changed protected|unhealthy' { 'Check Staging health and rollback images before cleanup.'; break }
         '^Plan changed|^Image changed' { 'Plan changed. Preview again.'; break }
         '^Maintenance active|^Pending deployment' { 'Deployment active or incomplete. Check Activity.'; break }
         '^Unexpected Staging|^Container changed' { 'Container identity or mounted volume differs. Inspect Staging.'; break }
