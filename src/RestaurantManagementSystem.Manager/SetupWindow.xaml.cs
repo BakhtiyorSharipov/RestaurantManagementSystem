@@ -49,6 +49,18 @@ public partial class SetupWindow : Window
         Scroll.ScrollToHome();
     }
 
+    private void Resume(object sender, RoutedEventArgs e)
+    {
+        if (_busy || !File.Exists(Path.Combine(Root, ".env"))) return;
+        var recovery = new ManagerUpgrade(Root);
+        recovery.BackupTask.IsChecked = Nightly.IsChecked;
+        recovery.ImageTask.IsChecked = Images.IsChecked;
+        recovery.Startup.IsChecked = AutoStart.IsChecked;
+        Application.Current.MainWindow = recovery;
+        recovery.Show();
+        Close();
+    }
+
     private void GoBack(object sender, RoutedEventArgs e)
     {
         if (_step == 2) { Password.Clear(); Confirm.Clear(); }
@@ -115,6 +127,12 @@ public partial class SetupWindow : Window
                 throw new SetupProblem($"Cannot confirm the latest signed release ({release.State}). Check internet access and download the latest Setup.");
             _version = release.Latest;
             var progress = new Progress<string>(s => { if (_busy) Report(s); });
+            byte[]? bytes = null;
+            if (install)
+            {
+                bytes = await File.ReadAllBytesAsync(Environment.ProcessPath!);
+                await new ReleaseClient(_http, new ProductionSignature()).VerifyManagerAsync(release, bytes, CancellationToken.None);
+            }
             using var kit = new SetupKit(release);
             await kit.RunAsync(Root, install ? Password.Password : null, Nightly.IsChecked == true, Images.IsChecked == true, progress);
             if (!install)
@@ -125,7 +143,7 @@ public partial class SetupWindow : Window
             }
             Password.Clear();
             Confirm.Clear();
-            kit.InstallManager(ManagerPath);
+            kit.InstallManager(ManagerPath, bytes!);
             StartupNote.Text = AutoStart.IsChecked != true ? "Start Docker manually or use Manager to enable sign-in checks." :
                 SignIn.Configure(ManagerPath, true) ? "Startup registered. Sign in with this Windows account after a reboot." :
                 "Startup registration failed. Open Manager to retry. Start Docker manually in the meantime.";
@@ -140,6 +158,7 @@ public partial class SetupWindow : Window
                 Password.Clear();
                 Confirm.Clear();
                 Page(5);
+                if (File.Exists(Path.Combine(Root, ".env"))) ResumeButton.Visibility = Visibility.Visible;
                 Summary.Text = $"Check Docker Desktop and {Root}-Logs. If setup created any restaurant resources, inspect them before retrying. Do not delete volumes or overwrite configuration.";
             }
             Report(ex is SetupProblem ? ex.Message : "Setup could not verify the kit or complete this step. Check the signed download, disk permissions and Docker Desktop.", true);

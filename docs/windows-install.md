@@ -16,6 +16,37 @@ Setup and Manager look under both Program Files\Docker\Docker and the current
 account's LocalAppData\Programs\DockerDesktop. The Docker CLI fallback affects
 only the process and its children. No global Windows PATH changes are required.
 
+## Resume, repair or remove from v1.0.21
+
+Use verified standalone Setup outside the restaurant directory or **Software
+updates → Repair or remove** in an installed Manager. Close Manager and finish
+all orders first. Keep internet access for release verification. Use a trusted
+Windows PC with Docker running under the installing account.
+
+- **Resume** handles failures after services, migrations and the Admin account
+  exist. It checks the signed original kit, running images, database and uploads,
+  verifies the web endpoint and repeats the backup and retention preview.
+  Tick any missing schedules and sign-in option you want to add. Existing tasks
+  stay unchanged. It restores Manager and missing shortcuts without reseeding
+  the owner or reapplying migrations. Check Overview, backup history, sign-in
+  and one existing order. For earlier interruptions or changed kit files,
+  preserve the installation and inspect the failing step.
+- Supported initial kits start at 1.0.20. The running app must match the original
+  or latest signed version. Manager upgrades keep existing pinned kit scripts.
+  Fresh kits attempt Docker readiness three times with 30-second timeouts.
+- **Delete RMS** is for retiring a working installation. First make a separate
+  verified backup away from the PC. Remove the RMS LAN rule under Connect
+  devices if present. Expand the removal section, type **DELETE RMS DATA** and
+  confirm. Setup stops the web client and validates a fresh backup before
+  unregistering owned tasks, removing containers, local release tags, network,
+  live database and uploads volumes, installed kit and Manager files, matching
+  sign-in registration and desktop links. In-use or shared registry references
+  can remain. Docker Desktop, WSL, PostgreSQL and Alpine base images stay.
+  Protect the drive-local RMS-Removed-* archive. It includes configuration
+  secrets, backups, logs and any unrecognized files. This is not secure erasure.
+  If removal stops partway, inspect the archive, tasks and Docker inventory
+  before retrying. Never prune Docker to clear a failed installation.
+
 ## Guided installation for a fresh PC
 
 1. Install Docker Desktop with Linux containers and Compose 2.20 or later.

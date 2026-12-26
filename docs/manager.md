@@ -5,6 +5,18 @@ Production installation with explicit approval. The restaurant runs independentl
 of this window. Use the Manager only from a trusted build and protect the local
 deployment scripts from unauthorized changes.
 
+## Recover an installed restaurant
+
+See [Resume, repair and removal](windows-install.md#resume-repair-or-remove-from-v1021).
+Installed Manager checks its executable against a local SHA-256 record and its
+maintenance helper against the embedded copy before starting, including sign-in.
+This detects accidental changes. A replaced executable could bypass local checks.
+Verify Setup independently and investigate unexpected changes on a trusted PC.
+
+If a browser fails while rendering, turn off browser translation and reload.
+Check the last change before repeating a payment or order. The browser stores
+only the last UI failure code and time in session storage under rms:last-ui-error.
+
 ## Update Manager on an installed restaurant PC
 
 Manager and restaurant software have separate versions. A Manager update

@@ -31,6 +31,7 @@ public partial class MainWindow : Window
     private async void UpdateManager(object sender, RoutedEventArgs e)
     {
         if (DataContext is not ReleasesViewModel vm || vm.Busy || !SignIn.Installed(Environment.ProcessPath)) return;
+        var recovery = ReferenceEquals(sender, RepairButton);
         IsEnabled = false;
         try
         {
@@ -39,13 +40,15 @@ public partial class MainWindow : Window
             var release = await client.CheckAsync(null, _closed.Token);
             if (release.State != ReleaseState.NoInstallation || release.Latest == null)
                 throw new InvalidDataException();
-            if (release.Latest <= ManagerUpgrade.VersionNumber)
+            if (!recovery && release.Latest <= ManagerUpgrade.VersionNumber)
             {
                 ManagerStatus.Text = "No newer Manager available.";
                 return;
             }
-            if (MessageBox.Show(this, $"Download Manager {release.Latest} and close this window? Review the update in the signed updater before it replaces any files.",
-                "Update Manager", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
+            var question = recovery
+                ? "Download verified Setup and close Manager? You can then choose Resume or review removal. No data will be changed until you confirm."
+                : $"Download Manager {release.Latest} and close this window? Review the update in the signed updater before it replaces any files.";
+            if (MessageBox.Show(this, question, recovery ? "Repair or remove" : "Update Manager", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
             {
                 ManagerStatus.Text = "Manager update cancelled.";
                 return;
@@ -55,7 +58,8 @@ public partial class MainWindow : Window
             timeout.CancelAfter(TimeSpan.FromMinutes(15));
             var bytes = await client.VerifyManagerAsync(release, null, timeout.Token);
             var folder = ManagerFiles.Validate(vm.Root);
-            var path = Path.Combine(folder, "RMS-Manager-Update.exe");
+            if (recovery) folder = Directory.CreateTempSubdirectory("RMS-Recovery-").FullName;
+            var path = Path.Combine(folder, recovery ? "RMS-Setup.exe" : "RMS-Manager-Update.exe");
             if (File.Exists(path) && File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint)) throw new IOException();
             var temp = Path.Combine(folder, Guid.NewGuid().ToString("N") + ".download");
             try
@@ -66,7 +70,7 @@ public partial class MainWindow : Window
                 File.Move(temp, path, true);
             }
             finally { if (File.Exists(temp)) File.Delete(temp); }
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path, "--manager-only")
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path, recovery ? "--recovery" : "--manager-only")
                 { UseShellExecute = false, WorkingDirectory = folder });
             Close();
         }

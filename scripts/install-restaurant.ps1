@@ -1,7 +1,7 @@
 #Requires -Version 5.1
 [CmdletBinding(SupportsShouldProcess)]
 param([switch]$Apply, [ValidateSet('C','D')][string]$DriveLetter='D',
-    [switch]$Wizard, [switch]$SkipNightly, [switch]$SkipImages)
+    [ValidateSet('Resume','Remove')][string]$Recovery, [switch]$Wizard, [switch]$SkipNightly, [switch]$SkipImages)
 $ErrorActionPreference = 'Stop'
 $sourceRoot = Split-Path -Parent $PSScriptRoot
 . "$PSScriptRoot\windows-kit.ps1"
@@ -190,6 +190,13 @@ function Test-RestaurantServices($Release,[string]$Password) {
         Start-Sleep -Seconds 1
     }
     if ($attempt -gt 15) { throw 'Frontend unavailable.' }
+    if ($Recovery) {
+        # Verify an Admin exists without resetting or sending any password.
+        $owner = 'SELECT 1 FROM public.employees WHERE "Role"=1 LIMIT 1' |
+            docker.exe exec -i rms-db psql -XqAt -v ON_ERROR_STOP=1 -U rms -d restaurant
+        if ($LASTEXITCODE -or $owner -ne '1') { throw 'Missing restaurant Admin.' }
+        return
+    }
     $body = @{username='admin';password=$Password} | ConvertTo-Json -Compress
     $login = Invoke-RestMethod -Uri "$url/api/v1.0/authentication/login" -Method Post -ContentType 'application/json' -Body $body -MaximumRedirection 0 -TimeoutSec 15
     Assert-OwnerLogin $login
@@ -201,11 +208,186 @@ function Assert-OwnerLogin($login) {
     }
 }
 
+function Get-OwnedTasks([string]$Root) {
+    foreach ($task in Get-ScheduledTask -TaskPath '\' | Where-Object { $_.TaskName -in 'RMS-Production-Backup','RMS-Image-Retention' }) {
+        $action = $task.Actions[0]
+        if ($task.Actions.Count -ne 1 -or $action.WorkingDirectory -ine $Root -or
+            $action.Execute -ine "$PSHOME\powershell.exe" -or $task.State -eq 'Running' -or
+            $action.Arguments -notmatch '-EncodedCommand ([A-Za-z0-9+/=]+)$') { throw 'Unexpected task ownership or busy task.' }
+        $body = [Text.Encoding]::Unicode.GetString([Convert]::FromBase64String($Matches[1]))
+        if ($body -notmatch "(?m)^\x24config = '(.+)' \| ConvertFrom-Json") { throw 'Missing task pins.' }
+        $pins = $Matches[1] | ConvertFrom-Json
+        $script = if ($task.TaskName -eq 'RMS-Production-Backup') { 'nightly-backup' } else { 'image-retention' }
+        if ($pins.root -ine $Root -or !$body.Contains(".\scripts\$script.ps1 -Apply")) { throw 'Unexpected task.' }
+        foreach ($file in Get-KitFiles $Root) {
+            if ($pins.hashes.$file -ne (Get-FileHash -LiteralPath "$Root\$file").Hash) { throw 'Unexpected task pins.' }
+        }
+        $task
+    }
+}
+
+function Get-OwnedContainers([string]$Root) {
+    $project = 'restaurantmanagementsystem'
+    foreach ($service in 'client','api','db') {
+        $item = (Invoke-SetupDocker inspect --type container "rms-$service" | Out-String | ConvertFrom-Json)[0]
+        $labels = $item.Config.Labels
+        if ($item.Id -cnotmatch '^[0-9a-f]{64}$' -or $item.Name -cne "/rms-$service" -or
+            $labels.'com.docker.compose.project' -cne $project -or
+            $labels.'com.docker.compose.service' -cne $service -or
+            $labels.'com.docker.compose.project.working_dir' -ine $Root -or
+            !$item.State.Running) { throw "Unexpected or stopped $service." }
+        if ($service -ne 'client') {
+            $key = if ($service -eq 'db') { 'postgres_data' } else { 'restaurant_uploads' }
+            $name = $project + '_' + $key
+            $volume = (Invoke-SetupDocker volume inspect $name | Out-String | ConvertFrom-Json)[0]
+            if ($volume.Labels.'com.docker.compose.project' -cne $project -or
+                $volume.Labels.'com.docker.compose.volume' -cne $key -or
+                $item.Mounts.Name -cnotcontains $name -or $item.State.Health.Status -cne 'healthy') {
+                throw "Unexpected $service storage or health."
+            }
+        }
+        $item.Id
+    }
+}
+
+function Complete-RestaurantTasks([string]$Root,[object[]]$Tasks) {
+    $skipBackup = $SkipNightly -or ($Tasks.TaskName -contains 'RMS-Production-Backup')
+    $skipRetention = $SkipImages -or ($Tasks.TaskName -contains 'RMS-Image-Retention')
+    Register-RestaurantTasks $Root -SkipNightly:$skipBackup -SkipImages:$skipRetention
+}
+
+function Backup-BeforeRemoval([string]$Root,[string]$ClientId) {
+    try {
+        Invoke-SetupDocker stop $ClientId | Out-Null
+        & "$Root\scripts\backup.ps1" -Environment Production
+    } catch {
+        Invoke-SetupDocker start $ClientId | Out-Null
+        throw
+    }
+}
+
+function Assert-RemovalNetwork($Network,[string[]]$Ids) {
+    if ($Network.Labels.'com.docker.compose.project' -cne 'restaurantmanagementsystem' -or
+        $Network.Id -cnotmatch '^[0-9a-f]{64}$' -or !$Network.Containers -or $Ids.Count -ne 3 -or
+        (Compare-Object $Ids @($Network.Containers.PSObject.Properties.Name))) { throw 'Unexpected network members.' }
+}
+
+function Remove-ArchivedBinaries([string]$Root) {
+    # Keep configuration, backups and unrecognized files. Never recursively delete a directory.
+    $files = @(Get-KitFiles $Root)
+    foreach ($name in 'RMS-Manager.exe','RMS-Manager.exe.previous','RMS-Manager-Update.exe',
+        'maintenance.ps1','maintenance.ps1.previous','RMS-Manager.exe.sha256') {
+        $files += "Manager\$name"
+    }
+    foreach ($file in $files) {
+        $path = $Root
+        foreach ($part in $file.Split('\')) {
+            if (!$part -or $part -in '.','..' -or $part -match '[:/]') { throw 'Invalid kit path.' }
+            $path = Join-Path $path $part
+            if ((Test-Path -LiteralPath $path) -and
+                ((Get-Item -LiteralPath $path -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                throw 'Redirected archive path.'
+            }
+        }
+        if ([IO.File]::Exists($path)) { [IO.File]::Delete($path) }
+    }
+}
+
+function Invoke-RestaurantRecovery([string]$Action) {
+    Write-Host 'Checking installation ownership.'
+    if ($destination -notin 'D:\RMS','C:\RMS' -or $env:DOCKER_HOST -or $env:DOCKER_CONTEXT -or
+        (Get-ChildItem Env:COMPOSE_*) -or (Test-Path "$destination-Logs\Production\pending-release.json") -or
+        (Invoke-SetupDocker context inspect --format '{{.Endpoints.docker.Host}}') -cnotmatch '\Anpipe:////\./pipe/(docker_engine|dockerDesktopLinuxEngine)\z') {
+        throw 'Check installation and local Docker context.'
+    }
+    $ids = @(Get-OwnedContainers $destination)
+    $tasks = @(Get-OwnedTasks $destination)
+    $entries = @(Select-String -LiteralPath "$destination\.env" -Pattern '^\s*(export\s+)?RMS_VERSION\s*=')
+    if ($entries.Count -ne 1 -or $entries[0].Line -cnotmatch '^RMS_VERSION=(\d+\.\d+\.\d+)$') { throw 'Unexpected release version.' }
+    $version = $Matches[1]
+    $path = "$destination\scripts\restaurant-release.json"
+    $original = (Get-Content -LiteralPath $path -Raw | ConvertFrom-Json).version
+    if ($original -ne $version) { $path = "$PSScriptRoot\restaurant-release.json" }
+    $release = Read-ProductionReceipt $path $version '0.0.0'
+    Test-RestaurantServices $release ''
+    if ($Action -eq 'Resume') {
+        Write-Host 'Creating initial backup.'
+        try { & "$destination\scripts\nightly-backup.ps1" -Apply }
+        catch {
+            # Installed 1.0.20 scripts predate the bounded readiness retries.
+            if ($original -ne '1.0.20' -or $_.Exception.Message -ne 'Docker engine unavailable.') { throw }
+            Start-Sleep -Seconds 5
+            & "$destination\scripts\nightly-backup.ps1" -Apply
+        }
+        Write-Host 'Checking image retention.'
+        & "$destination\scripts\image-retention.ps1" -Environment Production -WhatIf
+        Write-Host 'Registering selected maintenance tasks.'
+        Complete-RestaurantTasks $destination $tasks
+    } elseif ($Action -eq 'Remove') {
+        if (Get-NetFirewallRule -PolicyStore PersistentStore | Where-Object Name -eq 'RMS-Restaurant-LAN-8080') {
+            throw 'Remove the LAN rule from Manager first.'
+        }
+        $network = (Invoke-SetupDocker network inspect restaurantmanagementsystem_default | Out-String | ConvertFrom-Json)[0]
+        Assert-RemovalNetwork $network $ids
+        $tags = @()
+        $digests = @()
+        $versions = @($version)
+        if ($original -ne $version) { $versions += $original }
+        $localTags = @(Invoke-SetupDocker image ls --format '{{.Repository}}:{{.Tag}}')
+        foreach ($candidate in $versions) {
+          $record = if ($candidate -eq $version) { $release } else { Read-ProductionReceipt "$destination\scripts\restaurant-release.json" $original '0.0.0' }
+          foreach ($service in 'api','client') {
+            $tag = "rms-$service" + ":$candidate"
+            if ($candidate -ne $version -and $localTags -cnotcontains $tag) { continue }
+            if ((Invoke-SetupDocker image inspect --format '{{.Id}}' $tag) -cne
+                (Invoke-SetupDocker image inspect --format '{{.Id}}' $record.references.$service)) { throw 'Unexpected image tags.' }
+            $tags += $tag
+            $digests += $record.references.$service
+          }
+        }
+        if ($localTags | Where-Object { $_ -cmatch '^rms-(api|client):' -and $_ -cnotin $tags }) {
+            throw 'Unrecognized RMS tags. Review image retention first.'
+        }
+        $archive = "$destination-Removed-" + (Get-Date -Format 'yyyyMMdd-HHmmss')
+        New-PrivateDirectory $archive
+        Write-Host 'Creating initial backup.'
+        # Quiesce writers before capturing the final backup. The database stays up.
+        Backup-BeforeRemoval $destination $ids[0]
+        Write-Host 'Removing restaurant resources.'
+        foreach ($task in $tasks) { Unregister-ScheduledTask -InputObject $task -Confirm:$false }
+        Invoke-SetupDocker stop $ids[1] $ids[2] | Out-Null
+        Invoke-SetupDocker rm $ids[0] $ids[1] $ids[2] | Out-Null
+        Invoke-SetupDocker network rm $network.Id | Out-Null
+        foreach ($tag in $tags) { Invoke-SetupDocker image rm --no-prune $tag | Out-Null }
+        # Digest references can also belong to retained Staging or other applications.
+        foreach ($ref in ($digests | Select-Object -Unique)) {
+            try {
+                $local = (Invoke-SetupDocker image inspect $ref | Out-String | ConvertFrom-Json)[0]
+                if (!$local.RepoTags -and !(Invoke-SetupDocker ps -aq --filter "ancestor=$ref")) {
+                    Invoke-SetupDocker image rm --no-prune $ref | Out-Null
+                }
+            } catch { Write-Warning 'Shared or unavailable registry reference retained.' }
+        }
+        [IO.Directory]::Move("$destination-Backups","$archive\Backups")
+        [IO.Directory]::Move("$destination-Logs","$archive\Logs")
+        [IO.Directory]::Move($destination,"$archive\Installation")
+        Invoke-SetupDocker volume rm restaurantmanagementsystem_postgres_data restaurantmanagementsystem_restaurant_uploads | Out-Null
+        Remove-ArchivedBinaries "$archive\Installation"
+    } else { throw 'Unknown action.' }
+    Write-Host 'RMS-RECOVERY-OK'
+}
+
 $mutex = [Threading.Mutex]::new($false,"Global\RMS-deploy-$($config.ProjectName)")
 $held = $false
 try {
     $held = $mutex.WaitOne(0)
     if (!$held) { throw 'Production maintenance in progress.' }
+    if ($Recovery) {
+        if (!$Wizard -or !$Apply -or !$PSCmdlet.ShouldProcess($destination,$Recovery)) { return }
+        if ([Console]::ReadLine() -cne "$Recovery $destination") { throw 'Missing confirmation.' }
+        Invoke-RestaurantRecovery $Recovery
+        return
+    }
     if ($Wizard -and $Apply -and !$WhatIfPreference) { $admin = Read-AdminPassword }
     Assert-NewServer
     Write-Host 'RMS-CHECK:manifest'
@@ -241,6 +423,7 @@ try {
     Test-RestaurantServices $release $admin
     Write-Host 'Creating initial backup.'
     & "$destination\scripts\nightly-backup.ps1" -Apply
+    Write-Host 'Checking image retention.'
     & "$destination\scripts\image-retention.ps1" -Environment Production -WhatIf
     Write-Host 'Registering selected maintenance tasks.'
     . "$destination\scripts\restaurant-tasks.ps1"
