@@ -13,6 +13,8 @@
     <ProjectReference Include="../../src/RestaurantManagementSystem.Manager.Core/RestaurantManagementSystem.Manager.Core.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="../../src/RestaurantManagementSystem.StagingManager/OperationsPolicy.cs" Link="OperationsPolicy.cs"/>
+    <Compile Include="../../src/RestaurantManagementSystem.StagingManager/Records.cs" Link="Records.cs"/>
     <Compile Include="../../src/RestaurantManagementSystem.StagingManager/TaskPolicy.cs" Link="TaskPolicy.cs"/>
   </ItemGroup>
   <Import Project="../../src/RestaurantManagementSystem.StagingManager/TaskTemplates.props"/>

@@ -17,9 +17,11 @@ public partial class MainWindow : Window
         this.root = RootLabel.Text = root;
         tasks = new(root);
         Loaded += RefreshClick;
+        Loaded += CheckCi;
+        clock.Tick += Tick;
         timer.Tick += async (_,_) => await RefreshAsync();
         Closing += (_,e) => e.Cancel = changing;
-        Closed += (_,_) => timer.Stop();
+        Closed += (_,_) => { timer.Stop(); clock.Stop(); };
         timer.Start();
     }
 
@@ -29,7 +31,7 @@ public partial class MainWindow : Window
     {
         if (busy) return;
         busy = true;
-        Controls.IsEnabled = RefreshButton.IsEnabled = false;
+        Actions.IsEnabled = Controls.IsEnabled = RefreshButton.IsEnabled = false;
         Footer.Text = "Checking local schedules and Staging…";
         try
         {
@@ -41,8 +43,9 @@ public partial class MainWindow : Window
             var status = await health;
             Release.Text = status.Release;
             Health.DataContext = status;
-            Controls.IsEnabled = true;
-            Footer.Text = $"Checked {DateTime.Now:T}    ·    Refreshes every 30 seconds    ·    Local times";
+            await LoadRecords();
+            Actions.IsEnabled = Controls.IsEnabled = true;
+            Footer.Text = $"Checked {DateTime.Now:T}    ·    Local refresh every {timer.Interval.TotalSeconds:0}s    ·    Local times";
         }
         catch (Exception) { Footer.Text = "Refresh failed. Check repository access and refresh again."; }
         finally { busy = false; RefreshButton.IsEnabled = true; }
@@ -73,7 +76,7 @@ public partial class MainWindow : Window
             return;
         }
         changing = true;
-        Controls.IsEnabled = RefreshButton.IsEnabled = false;
+        Actions.IsEnabled = Controls.IsEnabled = RefreshButton.IsEnabled = false;
         try
         {
             await Task.Run(() => tasks.Change(targets,enable));

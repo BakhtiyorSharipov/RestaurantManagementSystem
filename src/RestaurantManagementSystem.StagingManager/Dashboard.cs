@@ -11,7 +11,7 @@ internal record Dashboard(string Release, string Docker, string Api, string Data
     private static readonly HttpClient Local = new(new HttpClientHandler { UseProxy=false, AllowAutoRedirect=false })
         { Timeout = TimeSpan.FromSeconds(3) };
 
-    private static string Version(string root)
+    internal static string Version(string root)
     {
         try
         {

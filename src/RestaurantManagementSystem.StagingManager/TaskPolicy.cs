@@ -65,8 +65,12 @@ internal record Schedule(Job Id, string Title, string Name)
             Job.Backup => ["nightly-backup","backup-policy","backup","environment","staging-retention","install-nightly-backup"],
             _ => ["environment","image-policy","image-retention","install-image-retention"]
         };
-        foreach (var script in scripts) _ = hashes.GetProperty(@"scripts\" + script + ".ps1");
-        if (Id != Job.Images) _ = hashes.GetProperty(Id == Job.Backup ? "docker-compose.yml" : "docker-compose.staging.yml");
+        var names = hashes.EnumerateObject().Select(item => item.Name).ToList();
+        var allowed = scripts.Select(script => @"scripts\" + script + ".ps1").ToHashSet();
+        if (Id != Job.Images) allowed.Add(Id == Job.Backup ? "docker-compose.yml" : "docker-compose.staging.yml");
+        if (Id == Job.Backup && names.Contains(@"scripts\install-staging-task.ps1"))
+            allowed.Add(@"scripts\install-staging-task.ps1");
+        if (names.Count != allowed.Count || !allowed.SetEquals(names)) throw new InvalidDataException();
         foreach (var item in hashes.EnumerateObject())
         {
             if (!Regex.IsMatch(item.Name, @"\A(?:scripts\\[a-z-]+\.ps1|docker-compose(?:\.staging)?\.yml)\z") ||

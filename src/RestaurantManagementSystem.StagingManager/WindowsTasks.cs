@@ -10,6 +10,7 @@ internal record Row(Schedule Job, string State, string Details, string Warning, 
     public string Toggle => Enabled ? "Pause" : "Enable";
     public bool Available => Identity != null;
     public bool CanToggle => Available && (Enabled || Warning.Length == 0);
+    public bool CanReview => Available && Warning.Length > 0 && !State.Contains("Running");
     public string Color => Enabled ? "#00765D" : "#915116";
 }
 
@@ -37,7 +38,7 @@ internal sealed class WindowsTasks(string root)
         return service.GetFolder(@"\");
     }
 
-    private (ISchedule Entry, Row Row) Read(Schedule job)
+    private (ISchedule Entry, Row Row, object Definition) Read(Schedule job)
     {
         dynamic task = Folder().GetTask(job.Name);
         dynamic def = task.Definition;
@@ -64,7 +65,47 @@ internal sealed class WindowsTasks(string root)
         var state = enabled ? "Enabled" : "Paused";
         if ((int)task.State == 4 || (int)task.GetInstances(0).Count > 0) state += " · Running";
         if (enabled && next.Year >= 2000) history += $"    Next {next:g}";
-        return (new Entry(job.Id, task, key, warning), new Row(job,state,history,warning,enabled,key));
+        return (new Entry(job.Id, task, key, warning), new Row(job,state,history,warning,enabled,key), def);
+    }
+
+    internal record Approval(Row Original, string Arguments, string[] Changes);
+
+    private (Approval Plan, object Definition) Review(Row row)
+    {
+        OperationsPolicy.CheckRoot(root);
+        var current = Read(row.Job);
+        if (!current.Row.CanReview || current.Row.Identity != row.Identity)
+            throw new InvalidDataException("Task changed or busy. Refresh first.");
+        dynamic def = current.Definition;
+        string args = def.Actions[1].Arguments;
+        var plan = OperationsPolicy.RefreshPlan(row.Job,root,args);
+        if (plan.Files.Length == 0) throw new InvalidDataException("No changes to approve.");
+        return (new Approval(row,plan.Arguments,plan.Files), current.Definition);
+    }
+
+    public Approval Preview(Row row) => Review(row).Plan;
+
+    public void Approve(Approval approved)
+    {
+        var (plan, definition) = Review(approved.Original);
+        if (approved.Arguments != plan.Arguments) throw new InvalidDataException("Files changed during review.");
+        var row = plan.Original;
+        dynamic def = definition;
+        def.Actions[1].Arguments = plan.Arguments;
+        // TASK_UPDATE | TASK_IGNORE_REGISTRATION_TRIGGERS, TASK_LOGON_INTERACTIVE_TOKEN.
+        // Keep the registered definition, principal, triggers, options and enabled flag.
+        Folder().RegisterTaskDefinition(row.Job.Name,def,4 | 32,def.Principal.UserId,null,3,null);
+        var check = Read(row.Job);
+        dynamic saved = check.Definition;
+        if ((string)saved.Actions[1].Arguments != approved.Arguments ||
+            check.Row.Enabled != row.Enabled || check.Row.Warning != "")
+            throw new InvalidDataException("Task verification failed. Inspect the task in Windows.");
+    }
+
+    public DateTime? StagingStart()
+    {
+        try { return (DateTime)Folder().GetTask(Schedule.All.Single(j => j.Id == Job.Staging).Name).LastRunTime; }
+        catch { return null; }
     }
 
     public Row[] Snapshot() => Schedule.All.Select(job =>
