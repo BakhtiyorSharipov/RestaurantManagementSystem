@@ -15,5 +15,7 @@
     <EmbeddedResource Include="$(MSBuildThisFileDirectory)../../scripts/staging-retention.ps1" LogicalName="approved/scripts/staging-retention.ps1"/>
     <EmbeddedResource Include="$(MSBuildThisFileDirectory)../../scripts/image-retention.ps1" LogicalName="approved/scripts/image-retention.ps1"/>
     <EmbeddedResource Include="$(MSBuildThisFileDirectory)../../docker-compose.staging.yml" LogicalName="approved/docker-compose.staging.yml"/>
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)../../scripts/staging-maintenance.ps1" LogicalName="approved/scripts/staging-maintenance.ps1"/>
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)../../scripts/restore.ps1" LogicalName="approved/scripts/restore.ps1"/>
   </ItemGroup>
 </Project>

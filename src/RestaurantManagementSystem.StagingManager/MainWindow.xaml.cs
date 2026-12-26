@@ -44,11 +44,12 @@ public partial class MainWindow : Window
             Release.Text = status.Release;
             Health.DataContext = status;
             await LoadRecords();
+            await LoadSupport();
             Actions.IsEnabled = Controls.IsEnabled = true;
             Footer.Text = $"Checked {DateTime.Now:T}    ·    Local refresh every {timer.Interval.TotalSeconds:0}s    ·    Local times";
         }
         catch (Exception) { Footer.Text = "Refresh failed. Check repository access and refresh again."; }
-        finally { busy = false; RefreshButton.IsEnabled = true; }
+        finally { busy = false; CarePanel.IsEnabled = RefreshButton.IsEnabled = true; }
     }
 
     private async void EnableClick(object sender, RoutedEventArgs e) => await Confirm(rows,true);
