@@ -6,6 +6,20 @@ public partial class App : System.Windows.Application
     {
         base.OnStartup(e);
         RestaurantManagementSystem.Manager.Core.DockerPaths.PrepareProcess();
+        if (SignIn.Installed(Environment.ProcessPath) && typeof(App).Assembly.GetManifestResourceInfo("RMS-Windows.zip") != null)
+        {
+            try
+            {
+                RestaurantManagementSystem.Manager.Core.ManagerFiles.VerifyInstallation(
+                    Environment.ProcessPath!, SetupKit.Resource("maintenance.ps1"));
+            }
+            catch
+            {
+                System.Windows.MessageBox.Show("Manager files could not be verified. Check Windows for threats, then use Resume in a verified RMS-Setup.exe. No maintenance was started.", "Restaurant System Manager");
+                Shutdown(1);
+                return;
+            }
+        }
         if (e.Args is ["--startup"])
         {
             if (!SignIn.Installed(Environment.ProcessPath) || await SignIn.CheckAsync(Environment.ProcessPath!))
@@ -48,13 +62,13 @@ public partial class App : System.Windows.Application
         if (setup)
         {
             var roots = new[] { @"C:\RMS", @"D:\RMS" }.Where(System.IO.Directory.Exists).ToArray();
-            if (roots.Length > 1 || (roots.Length == 0 && e.Args.Contains("--manager-only")))
+            if (roots.Length > 1 || (roots.Length == 0 && (e.Args.Contains("--manager-only") || e.Args.Contains("--recovery"))))
             {
                 System.Windows.MessageBox.Show("Cannot identify one existing installation on C or D. No changes made.", "Restaurant System Manager");
                 Shutdown(1);
                 return;
             }
-            MainWindow = roots.Length == 1 ? new ManagerUpgrade(roots[0]) : new SetupWindow();
+            MainWindow = roots.Length == 1 ? new ManagerUpgrade(roots[0], e.Args.Contains("--manager-only")) : new SetupWindow();
         }
         else MainWindow = new MainWindow();
         MainWindow.Show();

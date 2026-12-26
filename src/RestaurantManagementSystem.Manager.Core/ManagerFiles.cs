@@ -2,6 +2,32 @@ namespace RestaurantManagementSystem.Manager.Core;
 
 public static class ManagerFiles
 {
+    // Local corruption check. Trust in the bytes comes from Setup's release signature verification.
+    public static void RecordInstallation(string path, byte[] verified, byte[] helper)
+    {
+        var digest = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(verified));
+        VerifyFiles(path, digest, helper);
+        var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write))
+            stream.Write(System.Text.Encoding.ASCII.GetBytes(digest));
+        File.Move(temp, path + ".sha256", true);
+    }
+
+    public static void VerifyInstallation(string path, byte[] helper) =>
+        VerifyFiles(path, File.ReadAllText(path + ".sha256"), helper);
+
+    private static void VerifyFiles(string path, string digest, byte[] helper)
+    {
+        var directory = Path.GetDirectoryName(path)!;
+        var script = Path.Combine(directory, "maintenance.ps1");
+        foreach (var item in new[] { directory, path, script })
+            if (File.GetAttributes(item).HasFlag(FileAttributes.ReparsePoint)) throw new InvalidDataException();
+        using var input = File.OpenRead(path);
+        if (Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(input)) != digest ||
+            !File.ReadAllBytes(script).SequenceEqual(helper))
+            throw new InvalidDataException("Manager integrity mismatch.");
+    }
+
     public static string Validate(string root)
     {
         var folder = Path.Combine(root, "Manager");

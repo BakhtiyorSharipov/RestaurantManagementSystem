@@ -5,14 +5,30 @@ namespace RestaurantManagementSystem.Manager.Core;
 
 public sealed class ReleaseClient(HttpClient http, ISignatureVerifier verifier)
 {
-    public async Task<ReleaseCheck> CheckAsync(Version? installed, CancellationToken token = default)
+    public Task<ReleaseCheck> CheckAsync(Version? installed, CancellationToken token = default) =>
+        CheckReleaseAsync(installed, null, token);
+
+    // Historical packages are only used for byte comparisons, never offered for downgrade.
+    public async Task<byte[]> ReadOriginalKitAsync(Version original, CancellationToken token = default)
+    {
+        var receipt = await CheckReleaseAsync(null, original, token);
+        if (receipt.State != ReleaseState.NoInstallation || receipt.Latest != original || receipt.KitDigest == null)
+            throw new InvalidDataException("Could not verify original installation kit.");
+        var bytes = await ReadAsync($"https://github.com/{Repository}/releases/download/v{original}/{Archive}",
+            16 * 1024 * 1024, token);
+        MatchDigest(bytes, receipt.KitDigest);
+        return bytes;
+    }
+
+    private async Task<ReleaseCheck> CheckReleaseAsync(Version? installed, Version? original, CancellationToken token)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
         timeout.CancelAfter(TimeSpan.FromSeconds(35));
         var ct = timeout.Token;
         try
         {
-            var listing = await ReadAsync($"https://api.github.com/repos/{Repository}/releases/latest", 512 * 1024, ct);
+            var selector = original == null ? "latest" : $"tags/v{original}";
+            var listing = await ReadAsync($"https://api.github.com/repos/{Repository}/releases/{selector}", 512 * 1024, ct);
             var (version, digests) = ReadListing(listing);
             if (!digests.ContainsKey(SignatureName)) return new(ReleaseState.Unsigned, version);
 

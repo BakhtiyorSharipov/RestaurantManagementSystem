@@ -10,6 +10,29 @@ namespace RestaurantManagementSystem.Manager.Tests;
 public sealed class ReleaseTests
 {
     [Fact]
+    public void InstallationDetectsChangedExecutableHelperAndMissingRecord()
+    {
+        var folder = Directory.CreateTempSubdirectory();
+        try
+        {
+            var app = Path.Combine(folder.FullName, "RMS-Manager.exe");
+            var script = Path.Combine(folder.FullName, "maintenance.ps1");
+            byte[] bytes = [1,2,3], helper = [4,5];
+            File.WriteAllBytes(app, bytes);
+            File.WriteAllBytes(script, helper);
+            Assert.Throws<FileNotFoundException>(() => ManagerFiles.VerifyInstallation(app, helper));
+            ManagerFiles.RecordInstallation(app, bytes, helper);
+            ManagerFiles.VerifyInstallation(app, helper);
+            File.WriteAllBytes(app, [3,2,1]);
+            Assert.Throws<InvalidDataException>(() => ManagerFiles.VerifyInstallation(app, helper));
+            File.WriteAllBytes(app, bytes);
+            File.WriteAllBytes(script, [5,4]);
+            Assert.Throws<InvalidDataException>(() => ManagerFiles.VerifyInstallation(app, helper));
+        }
+        finally { folder.Delete(true); }
+    }
+
+    [Fact]
     public void ResolveBothDesktopLayoutsWithoutChangingWindows()
     {
         var system = Path.GetFullPath("ProgramFiles");
@@ -210,6 +233,20 @@ public sealed class ReleaseTests
 
     private static string Hash(byte[] bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes));
 
+    [Fact]
+    public async Task RecoveryRequiresMatchingSignedOriginalKit()
+    {
+        using var feed = new Feed();
+        using var http = new HttpClient(feed);
+        var client = new ReleaseClient(http, feed);
+        var version = new Version(1, 0, 10);
+        Assert.Equal(feed.Files[Archive], await client.ReadOriginalKitAsync(version));
+        Assert.EndsWith("/tags/v1.0.10", feed.Requests.First());
+        await Assert.ThrowsAsync<InvalidDataException>(() => client.ReadOriginalKitAsync(new Version(1, 0, 11)));
+        feed.RejectSignature = true;
+        await Assert.ThrowsAsync<InvalidDataException>(() => client.ReadOriginalKitAsync(version));
+    }
+
     private sealed class Feed : HttpMessageHandler, ISignatureVerifier
     {
         public readonly Dictionary<string, byte[]> Files = new();
@@ -245,7 +282,7 @@ public sealed class ReleaseTests
             var url = request.RequestUri!.AbsoluteUri;
             Requests.Add(url);
             if (Offline) throw new HttpRequestException();
-            byte[] data = url == $"https://api.github.com/repos/{Repository}/releases/latest"
+            byte[] data = url.StartsWith($"https://api.github.com/repos/{Repository}/releases/", StringComparison.Ordinal)
                 ? JsonSerializer.SerializeToUtf8Bytes(new
                 {
                     draft = false,

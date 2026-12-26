@@ -249,6 +249,7 @@
                 </DockPanel>
                 <Border Name="ManagerPanel" Style="{StaticResource Card}" Visibility="Collapsed" Margin="0,0,0,14">
                     <DockPanel>
+                        <Button DockPanel.Dock="Right" Name="RepairButton" Content="Repair or remove…" Click="UpdateManager" IsEnabled="{Binding Idle}" Margin="8,0,0,0"/>
                         <Button DockPanel.Dock="Right" Name="ManagerButton" Content="Update Manager…" Click="UpdateManager" IsEnabled="{Binding Idle}"/>
                         <StackPanel>
                             <TextBlock Name="ManagerBuild" FontSize="16" FontWeight="SemiBold"/>

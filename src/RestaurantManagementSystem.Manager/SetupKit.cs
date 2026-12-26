@@ -55,7 +55,7 @@ internal sealed class SetupKit : IDisposable
         catch { Dispose(); throw; }
     }
 
-    public async Task RunAsync(string root, string? password, bool nightly, bool images, IProgress<string> progress)
+    public async Task RunAsync(string root, string? password, bool nightly, bool images, IProgress<string> progress, bool? remove = null)
     {
         if (root is not (@"C:\RMS" or @"D:\RMS")) throw new InvalidDataException();
         var script = Path.Combine(_workspace.FullName, "scripts", "install-restaurant.ps1");
@@ -64,9 +64,11 @@ internal sealed class SetupKit : IDisposable
             UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = _workspace.FullName,
             RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
             ArgumentList = { "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script,
-                "-Wizard", "-DriveLetter", root[..1], password == null ? "-WhatIf" : "-Apply" }
+                "-Wizard", "-DriveLetter", root[..1], password == null && remove == null ? "-WhatIf" : "-Apply" }
         };
         info.Environment.Remove("PSModulePath");
+        var action = remove == true ? "Remove" : "Resume";
+        if (remove != null) { info.ArgumentList.Add("-Recovery"); info.ArgumentList.Add(action); }
         if (!nightly) info.ArgumentList.Add("-SkipNightly");
         if (!images) info.ArgumentList.Add("-SkipImages");
         var stage = "Checking Docker, local resources and registry access";
@@ -74,11 +76,13 @@ internal sealed class SetupKit : IDisposable
         using var process = Process.Start(info) ?? throw new SetupProblem("Windows PowerShell 5.1 is required.");
         var errors = process.StandardError.ReadToEndAsync();
         if (password != null) await process.StandardInput.WriteLineAsync(password);
+        if (remove != null) await process.StandardInput.WriteLineAsync($"{action} {root}");
         process.StandardInput.Close();
         bool verified = false;
         while (await process.StandardOutput.ReadLineAsync() is { } line)
         {
-            if (password == null && line.StartsWith("Fresh Production ", StringComparison.Ordinal)) verified = true;
+            if (remove != null && line == "RMS-RECOVERY-OK") verified = true;
+            if (remove == null && password == null && line.StartsWith("Fresh Production ", StringComparison.Ordinal)) verified = true;
             if (password != null && line.StartsWith("Installation verified.", StringComparison.Ordinal)) verified = true;
             string? next = line switch
             {
@@ -99,6 +103,9 @@ internal sealed class SetupKit : IDisposable
                 "Creating restaurant owner." => "Creating the Admin account",
                 "Starting API and frontend." => "Starting the API and frontend",
                 "Verifying restaurant owner and services." => "Verifying the Admin role and service health",
+                "Checking installation ownership." => "Checking local Docker ownership, task paths and running versions",
+                "Removing restaurant resources." => "Removing RMS resources after backup. If interrupted, inspect the archive before retrying",
+                "Checking image retention." => "Checking Docker image retention",
                 "Creating initial backup." => "Creating and validating the initial backup",
                 "Registering selected maintenance tasks." => "Configuring maintenance",
                 _ => null
@@ -111,6 +118,9 @@ internal sealed class SetupKit : IDisposable
         // Report only fixed guidance. PowerShell exception details can contain private configuration.
         var problem = error switch
         {
+            _ when error.Contains("Docker probe timed out") => "Docker did not respond after three attempts. Wait for Engine running and use Resume.",
+            _ when error.Contains("Docker engine unavailable") => "Docker readiness failed after three attempts. Check the local context and backup log.",
+            _ when error.Contains("LAN rule") => "Remove the RMS firewall rule under Connect devices before deleting.",
             _ when error.Contains("Existing") => "Existing RMS files, resources or tasks detected. Setup will not replace them.",
             _ when error.Contains("8080") => "Port 8080 is already in use.",
             _ when error.Contains("Compose variable") => "Remove conflicting Compose environment overrides.",
@@ -125,13 +135,31 @@ internal sealed class SetupKit : IDisposable
         throw new SetupProblem($"{stage} failed. {problem}");
     }
 
-    public void InstallManager(string path)
+    public void InstallManager(string path, byte[] verified)
     {
         var dir = Path.GetDirectoryName(path)!;
         Directory.CreateDirectory(dir);
-        File.Copy(Environment.ProcessPath!, path, overwrite: false);
-        using var helper = new FileStream(Path.Combine(dir, "maintenance.ps1"), FileMode.CreateNew);
-        helper.Write(Resource("maintenance.ps1"));
+        using (var app = new FileStream(path, FileMode.CreateNew)) app.Write(verified);
+        var helper = Resource("maintenance.ps1");
+        using (var script = new FileStream(Path.Combine(dir, "maintenance.ps1"), FileMode.CreateNew)) script.Write(helper);
+        ManagerFiles.RecordInstallation(path, verified, helper);
+    }
+
+    internal static void RemoveShortcuts(string manager)
+    {
+        var desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+        if (string.IsNullOrWhiteSpace(desktop)) return;
+        var link = Path.Combine(desktop, "Restaurant System Manager.lnk");
+        var url = Path.Combine(desktop, "Restaurant Management System.url");
+        if (File.Exists(link) && !File.GetAttributes(link).HasFlag(FileAttributes.ReparsePoint))
+        {
+            dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell", true)!)!;
+            dynamic shortcut = shell.CreateShortcut(link);
+            if (string.Equals((string)shortcut.TargetPath, manager, StringComparison.OrdinalIgnoreCase)
+                && string.IsNullOrEmpty((string)shortcut.Arguments)) File.Delete(link);
+        }
+        if (File.Exists(url) && !File.GetAttributes(url).HasFlag(FileAttributes.ReparsePoint)
+            && File.ReadAllText(url).Trim() == "[InternetShortcut]\r\nURL=http://localhost:8080/") File.Delete(url);
     }
 
     public bool CreateShortcuts(string manager)
@@ -142,12 +170,15 @@ internal sealed class SetupKit : IDisposable
             if (string.IsNullOrWhiteSpace(desktop)) return false;
             var app = Path.Combine(desktop, "Restaurant Management System.url");
             var link = Path.Combine(desktop, "Restaurant System Manager.lnk");
-            if (File.Exists(app) || File.Exists(link)) return false;
-            dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell", true)!)!;
-            dynamic shortcut = shell.CreateShortcut(link);
-            shortcut.TargetPath = manager;
-            shortcut.WorkingDirectory = Path.GetDirectoryName(manager);
-            shortcut.Save();
+            if (!File.Exists(link))
+            {
+                dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell", true)!)!;
+                dynamic shortcut = shell.CreateShortcut(link);
+                shortcut.TargetPath = manager;
+                shortcut.WorkingDirectory = Path.GetDirectoryName(manager);
+                shortcut.Save();
+            }
+            if (File.Exists(app)) return false;
             using var writer = new StreamWriter(new FileStream(app, FileMode.CreateNew));
             writer.WriteLine("[InternetShortcut]\r\nURL=http://localhost:8080/");
             return true;
