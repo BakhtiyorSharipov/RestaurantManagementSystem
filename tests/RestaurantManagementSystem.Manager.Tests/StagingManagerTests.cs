@@ -84,10 +84,23 @@ public class StagingManagerTests
             "backup-policy","staging-retention","install-nightly-backup","image-retention","install-image-retention"};
         var hashes = files.Select(f => @"scripts\"+f+".ps1").Append("docker-compose.yml")
             .Append("docker-compose.staging.yml").ToDictionary(f=>f,_=>new string('A',64));
-        var raw = JsonSerializer.Serialize(new {root,hashes,environment="Both",retention=true});
+
         static string Encode(string code) => Schedule.Prefix + Convert.ToBase64String(Encoding.Unicode.GetBytes(code));
         foreach (var job in Schedule.All)
         {
+            var selected = job.Id switch
+            {
+                Job.Staging => new[]{"update-staging","environment","deploy","backup","image-policy"},
+                Job.Backup => new[]{"nightly-backup","backup-policy","backup","environment","staging-retention","install-nightly-backup"},
+                _ => new[]{"environment","image-policy","image-retention","install-image-retention"}
+            };
+            var pins = selected.Select(f=>@"scripts\"+f+".ps1").ToDictionary(f=>f,f=>hashes[f]);
+            if (job.Id != Job.Images)
+            {
+                var compose = job.Id == Job.Backup ? "docker-compose.yml" : "docker-compose.staging.yml";
+                pins.Add(compose,hashes[compose]);
+            }
+            var raw = JsonSerializer.Serialize(new {root,hashes=pins,environment="Both",retention=true});
             var code = job.Template().Replace("__SETTINGS__",raw).Replace("__CONFIG__",raw)
                 .Replace("__AT__","02:00").Replace("__SCOPE__","Both");
             Assert.Contains("Review required",job.Check(root,Encode(code)));

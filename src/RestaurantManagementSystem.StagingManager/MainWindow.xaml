@@ -37,6 +37,32 @@
      <Border Style="{StaticResource Card}"><StackPanel><TextBlock Foreground="#536683" Text="Database"/><TextBlock Style="{StaticResource Value}" Text="{Binding Database}"/></StackPanel></Border>
      <Border Style="{StaticResource Card}"><StackPanel><TextBlock Foreground="#536683" Text="Web · 8081"/><TextBlock Style="{StaticResource Value}" Text="{Binding Client}"/></StackPanel></Border>
     </UniformGrid>
+    <Border Style="{StaticResource Card}" Margin="4,12,4,6">
+     <StackPanel>
+      <DockPanel>
+       <Button DockPanel.Dock="Right" x:Name="CiButton" Content="Check GitHub" Click="CheckCi"/>
+       <TextBlock Text="Staging releases" FontSize="21" FontWeight="SemiBold" VerticalAlignment="Center"/>
+      </DockPanel>
+      <TextBlock x:Name="CiText" Margin="0,8" Text="Checking master…" TextWrapping="Wrap"/>
+      <WrapPanel x:Name="Actions" IsEnabled="False">
+       <Button x:Name="Deploy" Margin="0,0,6,0" Content="Deploy now" Click="DeployClick" Background="#4057B8" Foreground="White"/>
+       <Button x:Name="Rollback" Content="Roll back" Click="RollbackClick"/>
+       <Button x:Name="RunLink" Content="View CI" Click="OpenCi" IsEnabled="False"/>
+      </WrapPanel>
+      <TextBlock x:Name="Eligibility" Margin="0,8,0,0" TextWrapping="Wrap" Foreground="#785119"/>
+      <TextBlock x:Name="Activity" TextWrapping="Wrap" Foreground="#234785" FontWeight="SemiBold" Margin="0,6,0,0"/>
+      <ProgressBar x:Name="Working" Height="4" Visibility="Collapsed" Margin="0,6"/>
+      <TextBox x:Name="Live" MaxHeight="140" Visibility="Collapsed" IsReadOnly="True" TextWrapping="Wrap" Background="#F3F5FA" Padding="8" BorderThickness="0" VerticalScrollBarVisibility="Auto"/>
+      <Expander Header="Deployment history and diagnostics" Margin="0,10,0,0">
+       <StackPanel>
+        <TextBlock Text="Recent receipts" FontWeight="SemiBold" Margin="0,8"/>
+        <TextBox x:Name="History" MaxHeight="150" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"/>
+        <TextBlock Text="Recent Staging events · D:\RMS-Logs\Staging" FontWeight="SemiBold" Margin="0,8"/>
+        <TextBox x:Name="Events" MaxHeight="180" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"/>
+       </StackPanel>
+      </Expander>
+     </StackPanel>
+    </Border>
     <StackPanel x:Name="Controls" IsEnabled="False">
      <DockPanel Margin="5,24,5,10">
       <Button DockPanel.Dock="Right" x:Name="Enable" Content="Enable all" Click="EnableClick" Background="#4057B8" Foreground="White"/>
@@ -48,6 +74,11 @@
       <ItemsControl.ItemTemplate><DataTemplate>
        <Border Style="{StaticResource Card}">
         <DockPanel>
+         <Button DockPanel.Dock="Right" Content="Review hashes" VerticalAlignment="Center" Click="ReviewClick">
+          <Button.Style><Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+           <Style.Triggers><DataTrigger Binding="{Binding CanReview}" Value="False"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers>
+          </Style></Button.Style>
+         </Button>
          <Button DockPanel.Dock="Right" MinWidth="102" Content="{Binding Toggle}" IsEnabled="{Binding CanToggle}" Click="ToggleClick" VerticalAlignment="Center"/>
          <StackPanel>
           <WrapPanel><TextBlock Text="{Binding Job.Title}" FontWeight="SemiBold" FontSize="17" Margin="0,0,14,0"/>
