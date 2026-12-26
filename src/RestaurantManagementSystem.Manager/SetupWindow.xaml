@@ -50,6 +50,7 @@
         <Border DockPanel.Dock="Bottom" Background="White" Padding="30,16">
             <DockPanel>
                 <Button DockPanel.Dock="Right" Name="Next" Click="Advance" Background="#00765E" Foreground="White" MinWidth="130" Margin="0" Content="Check this PC"/>
+                <Button DockPanel.Dock="Right" Name="ResumeButton" Content="Resume" Click="Resume" Visibility="Collapsed"/>
                 <Button DockPanel.Dock="Right" Name="Back" Content="Back" Click="GoBack" Visibility="Collapsed"/>
                 <TextBlock Name="Stage" Margin="0" Foreground="#536479" VerticalAlignment="Center" Text="1 of 4     •     This computer"/>
             </DockPanel>

@@ -1,5 +1,17 @@
 # Bound Docker readiness checks so a stalled engine cannot hold the deployment mutex indefinitely.
 function Invoke-NightlyProbe([string]$Arguments, [string]$Problem) {
+    # Only retry read-only Docker readiness calls, never database writes or migrations.
+    foreach ($delay in 0,3,8) {
+        if ($delay) { Start-Sleep -Seconds $delay }
+        try { return Invoke-NightlyAttempt $Arguments $Problem }
+        catch {
+            if ($delay -eq 8) { throw }
+            Write-Host 'Retrying Docker readiness check.'
+        }
+    }
+}
+
+function Invoke-NightlyAttempt([string]$Arguments, [string]$Problem) {
     $info = [Diagnostics.ProcessStartInfo]::new('docker.exe',$Arguments)
     $info.UseShellExecute = $false
     $info.CreateNoWindow = $true
@@ -11,13 +23,16 @@ function Invoke-NightlyProbe([string]$Arguments, [string]$Problem) {
         [void]$process.Start()
         $output = $process.StandardOutput.ReadToEndAsync()
         $errors = $process.StandardError.ReadToEndAsync()
-        if (!$process.WaitForExit(15000)) {
+        if (!$process.WaitForExit(30000)) {
             if (!$process.HasExited) { $process.Kill() }
-            throw 'Timeout'
+            throw 'ProbeTimeout'
         }
         if ($process.ExitCode -ne 0) { throw 'Unavailable' }
         return $output.GetAwaiter().GetResult().Trim()
-    } catch { throw $Problem }
+    } catch {
+        if ($_.Exception.Message -eq 'ProbeTimeout') { throw "$Problem Docker probe timed out after 30 seconds." }
+        throw $Problem
+    }
     finally { $process.Dispose() }
 }
 

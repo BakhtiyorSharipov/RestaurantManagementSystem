@@ -93,6 +93,64 @@ try {
             !$code.Contains('image-retention.ps1 -Environment Production -Apply -Scheduled'))) { throw 'Image hook missing' }
         if ($code -match '__KIT__|__JOB__|\.env|update-staging' -or !$code.Contains((Get-FileHash $receipt).Hash)) { throw 'Invalid task pins.' }
     }
+    # A second Resume must preserve both existing task definitions.
+    $prior = $jobs['RMS-Production-Backup']
+    $jobs.Remove('RMS-Image-Retention')
+    Complete-RestaurantTasks $fixture @(@{TaskName='RMS-Production-Backup'})
+    if ($jobs.Count -ne 2 -or $jobs['RMS-Production-Backup'] -ne $prior) { throw 'Task replayed.' }
+    $second = $jobs['RMS-Image-Retention']
+    Complete-RestaurantTasks $fixture @(@{TaskName='RMS-Production-Backup'},@{TaskName='RMS-Image-Retention'})
+    if ($jobs['RMS-Image-Retention'] -ne $second) { throw 'Retention task replayed.' }
+    $network = '{"Labels":{"com.docker.compose.project":"restaurantmanagementsystem"},"Containers":{"a":{},"b":{},"c":{}}}' | ConvertFrom-Json
+    $network | Add-Member Id ('a'*64)
+    Assert-RemovalNetwork $network @('a','b','c')
+    $network.Containers | Add-Member foreign 'another project'
+    Assert-Blocked { Assert-RemovalNetwork $network @('a','b','c') } '*network members*'
+    # Observe real Docker JSON shapes without calling a daemon.
+    $project = 'restaurantmanagementsystem'
+    $working = 'D:\RMS'
+    function Invoke-SetupDocker {
+        if ($args[0] -eq 'inspect') {
+            $name = $args[3]
+            $svc = $name.Substring(4)
+            $key = if ($svc -eq 'db') { 'postgres_data' } else { 'restaurant_uploads' }
+            $obj = @{
+                Id=('a'*64); Name="/$name"
+                Config=@{Labels=@{'com.docker.compose.project'=$project;'com.docker.compose.service'=$svc;'com.docker.compose.project.working_dir'=$working}}
+                State=@{Running=$true;Health=@{Status='healthy'}}
+                Mounts=@(@{Name=($project+'_'+$key)})
+            }
+        } elseif ($args[0] -eq 'volume') {
+            $obj = @{Labels=@{'com.docker.compose.project'=$project;'com.docker.compose.volume'=$args[2].Substring($project.Length+1)}}
+        } else { throw 'No mutations allowed' }
+        ConvertTo-Json -InputObject @($obj) -Depth 7
+    }
+    if (@(Get-OwnedContainers 'D:\RMS').Count -ne 3) { throw 'Unexpected ownership check' }
+    $working='D:\Other'
+    Assert-Blocked { Get-OwnedContainers 'D:\RMS' } '*Unexpected or stopped*'
+    $steps = [Collections.Generic.List[string]]::new()
+    function Invoke-SetupDocker { $steps.Add(($args -join ' ')) }
+    Set-Content -LiteralPath "$fixture\scripts\backup.ps1" -Value "throw 'Fixture backup failure'"
+    Assert-Blocked { Backup-BeforeRemoval $fixture 'fixture-id' } '*Fixture backup failure*'
+    if (($steps -join ',') -ne 'stop fixture-id,start fixture-id') { throw 'Backup failure did not recover client.' }
+    . "$root\scripts\backup-policy.ps1"
+    function Start-Sleep {}
+    function Invoke-NightlyAttempt {
+        $script:probes++
+        if ($script:probes -lt $threshold) { throw 'Busy' }
+        return 'ready'
+    }
+    $probes=0; $threshold=3
+    if ((Invoke-NightlyProbe 'info' 'test') -ne 'ready' -or $probes -ne 3) { throw 'Probe retry failed.' }
+    $probes=0; $threshold=4
+    Assert-Blocked { Invoke-NightlyProbe 'info' 'test' } 'Busy'
+    if ($probes -ne 3) { throw 'Unexpected retry count.' }
+    $personal = Join-Path $fixture 'unrelated.txt'
+    [IO.File]::WriteAllText($personal,'keep')
+    try {
+        Remove-ArchivedBinaries $fixture
+        if (!(Test-Path $personal) -or (Test-Path "$fixture\scripts\deploy.ps1")) { throw 'Removal scope failed.' }
+    } finally { [IO.File]::Delete($personal) }
     Write-Host 'Windows installation safeguards, package, service order and task tests passed.'
 } finally {
     foreach ($file in $files) {

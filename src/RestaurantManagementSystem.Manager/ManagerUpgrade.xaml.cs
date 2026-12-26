@@ -14,10 +14,11 @@ public partial class ManagerUpgrade : Window
     private string Target => Path.Combine(_root, "Manager", "RMS-Manager.exe");
     private bool _done;
 
-    public ManagerUpgrade(string root)
+    public ManagerUpgrade(string root, bool managerOnly = false)
     {
         InitializeComponent();
         _root = root;
+        if (managerOnly) Options.Visibility = Visibility.Collapsed;
         Loaded += (_, _) => Review();
         Closing += (_, e) => e.Cancel = Progress.IsIndeterminate;
     }
@@ -27,10 +28,23 @@ public partial class ManagerUpgrade : Window
         Details.Text = $"{_root}    •    Manager package {VersionNumber}";
         try
         {
+            if (!File.Exists(Target) || !File.Exists(Path.Combine(_root, "Manager", "maintenance.ps1")))
+            {
+                Status.Text = "Manager installation is incomplete. Use Resume once Docker and the restaurant are running.";
+                return;
+            }
             ManagerFiles.Validate(_root);
             var app = ReleasePolicy.InstalledVersion(_root);
             if (app > VersionNumber) throw new InvalidDataException();
             Details.Text += $"    •    Restaurant {app}";
+            if (LocalVersion() == VersionNumber && (!Same(Target, File.ReadAllBytes(Environment.ProcessPath!)) ||
+                !Same(Path.Combine(_root,"Manager","maintenance.ps1"), SetupKit.Resource("maintenance.ps1"))))
+            {
+                Status.Text = "Manager integrity check failed. Check Windows for threats before using Resume to repair.";
+                return;
+            }
+            if (LocalVersion() == VersionNumber)
+                ManagerFiles.VerifyInstallation(Target, SetupKit.Resource("maintenance.ps1"));
             if (LocalVersion() >= VersionNumber)
             {
                 Status.Text = "Manager is already at this version or newer. Open Manager to check restaurant updates.";
@@ -80,7 +94,9 @@ public partial class ManagerUpgrade : Window
                     throw new SetupProblem("Close the running RMS Manager, then retry.");
                 if (ReleasePolicy.InstalledVersion(_root) > VersionNumber || LocalVersion() >= VersionNumber)
                     throw new InvalidDataException();
-                ManagerFiles.Replace(_root, bytes, SetupKit.Resource("maintenance.ps1"));
+                var helper = SetupKit.Resource("maintenance.ps1");
+                ManagerFiles.Replace(_root, bytes, helper);
+                ManagerFiles.RecordInstallation(Target, bytes, helper);
             }
             finally { mutex.ReleaseMutex(); }
             _done = true;
