@@ -6,13 +6,13 @@ namespace RestaurantManagementSystem.Operations.Core;
 public enum Deployment { Production, Staging }
 public enum Service { Database, Api, Frontend }
 public enum Health { Stopped, Starting, Healthy, Unhealthy, Unknown, Unreachable, Paused, Restarting }
-public enum Failure { Engine, Platform, Container, Identity, Volume, InvalidResponse, Timeout, Busy, Interrupted, Cli }
+public enum Failure { Engine, Platform, Container, Identity, Volume, InvalidResponse, Timeout, Busy, Interrupted, Cli, Start, Exited, Health, Pending, Version }
 public sealed class OperationFailure(Failure reason) : Exception(reason.ToString())
 {
     public Failure Reason { get; } = reason;
 }
 
-public sealed record Container(string Id, Health Health);
+public sealed record Container(string Id, Health Health, string? WorkingDirectory = null);
 
 public sealed class Restaurant
 {
@@ -91,7 +91,8 @@ public sealed class Restaurant
                     "unhealthy" => Health.Unhealthy,
                     _ => Health.Unknown
                 };
-            return new(id, health);
+            return new(id, health, labels.TryGetProperty("com.docker.compose.project.working_dir", out var working)
+                ? working.GetString() : null);
         }
         catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException)
         {

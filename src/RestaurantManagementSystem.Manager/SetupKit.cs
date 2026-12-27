@@ -25,7 +25,7 @@ internal sealed class SetupKit : IDisposable
         using var kit = new ZipArchive(new MemoryStream(Resource(ReleasePolicy.Archive), writable: false));
         var files = kit.Entries.Select(e => e.FullName.Replace('\\', '/')).ToHashSet(StringComparer.Ordinal);
         if (!files.Contains("scripts/install-restaurant.ps1") || !files.Contains("scripts/restaurant-release.json") ||
-            !files.Contains("docker-compose.yml") || Resource("maintenance.ps1").Length == 0)
+            !files.Contains("docker-compose.yml") || typeof(SetupKit).Assembly.GetManifestResourceInfo("maintenance.ps1") != null)
             throw new InvalidDataException();
         using var manifest = kit.Entries.Single(e => e.FullName.Replace('\\', '/') == "scripts/restaurant-release.json").Open();
         using var doc = System.Text.Json.JsonDocument.Parse(manifest);
@@ -152,9 +152,7 @@ internal sealed class SetupKit : IDisposable
         var dir = Path.GetDirectoryName(path)!;
         Directory.CreateDirectory(dir);
         using (var app = new FileStream(path, FileMode.CreateNew)) app.Write(verified);
-        var helper = Resource("maintenance.ps1");
-        using (var script = new FileStream(Path.Combine(dir, "maintenance.ps1"), FileMode.CreateNew)) script.Write(helper);
-        ManagerFiles.RecordInstallation(path, verified, helper);
+        ManagerFiles.RecordInstallation(path, verified);
     }
 
     internal static void RemoveShortcuts(string manager)

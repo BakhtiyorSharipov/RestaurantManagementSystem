@@ -1,6 +1,6 @@
 # Shared operations core (Phase 8.1)
 
-The .NET 10 library in `src/RestaurantManagementSystem.Operations.Core` is referenced only by Manager tests during Phase 8.1. Existing installers, Managers, release packages and scheduled tasks retain their current behavior. No migration or scheduler registration is required.
+The .NET 10 library in `src/RestaurantManagementSystem.Operations.Core` now also serves the Phase 8.2 Windows Manager. Existing scheduled task definitions are unchanged.
 
 ## Integration contract
 
@@ -15,4 +15,9 @@ The .NET 10 library in `src/RestaurantManagementSystem.Operations.Core` is refer
 
 Run `dotnet test RestaurantManagementSystem.sln -c Release`. OperationsCoreTests uses synthetic Docker responses, a unique test mutex and a temporary file. No live Docker daemon, restaurant data, scheduler or network connection is required for these tests.
 
-Phase 8.2 will connect the Manager to the library. Keep the existing verification and packaging requirements until the replacement is complete and upgrade tests cover existing installations.
+The Manager uses ServiceControl under MaintenanceGate for confirmed recovery and restart.
+It checks the Compose working directory and pins container IDs before changes.
+Only restart and start are supported. Manager uses the existing backup and deployment
+scripts through KitMaintenance until those workflows migrate. The deployer owns
+the rollback mutex and confirmation. Scheduled jobs retain their existing launchers.
+See [Manager repair](manager.md#recover-an-installed-restaurant) for upgrades.

@@ -8,8 +8,14 @@ deployment scripts from unauthorized changes.
 ## Recover an installed restaurant
 
 See [Resume, repair and removal](windows-install.md#resume-repair-or-remove-from-v1021).
-Installed Manager checks its executable against a local SHA-256 record and its
-maintenance helper against the embedded copy before starting, including sign-in.
+Installed Manager checks its executable against a local SHA-256 record
+before starting, including sign-in. The native dashboard needs no maintenance.ps1.
+Use **Repair Manager** in the latest verified standalone Setup if the old
+helper disappeared or Manager is missing. Close Manager first. Repair checks
+the signed release online and the local installation, then replaces Manager
+and its checksum without starting Docker or registering tasks. For incomplete
+restaurant setup use Resume separately. Investigate unexpected file changes
+before repair and keep antivirus protection enabled.
 This detects accidental changes. A replaced executable could bypass local checks.
 Verify Setup independently and investigate unexpected changes on a trusted PC.
 
@@ -20,7 +26,7 @@ only the last UI failure code and time in session storage under rms:last-ui-erro
 ## Update Manager on an installed restaurant PC
 
 Manager and restaurant software have separate versions. A Manager update
-replaces only RMS-Manager.exe and maintenance.ps1 inside the installed
+replaces only RMS-Manager.exe and RMS-Manager.exe.sha256 inside the installed
 Manager folder. It preserves the executable path, desktop shortcut, startup
 registration, pinned scripts, scheduled tasks, database, uploads and .env.
 Manager does not update the installer scripts in an existing restaurant kit.
@@ -63,10 +69,9 @@ replacement. If a previous Manager is still exiting, close it and retry.
 Checkouts and CI previews do not self-update. If downloads fail, use the
 verified standalone package above. A matching or newer Manager is preserved.
 
-Keep the two .previous files together. If the new Manager cannot start,
-close Manager and the updater, preserve both current files and have the
-operator restore the matched RMS-Manager.exe.previous and maintenance.ps1.previous
-under their original names. Never touch Docker volumes for a Manager issue.
+Keep the .previous executable for review. If the new Manager cannot start,
+close Manager and the updater and use Repair Manager from verified Setup.
+Legacy helpers are left untouched and unused. Never touch Docker volumes for a Manager issue.
 An interrupted replacement may require manual review. The restaurant
 application rollback is separate and does not restore Manager files.
 
@@ -93,7 +98,7 @@ No environment file contents are uploaded. Closing cancels a pending check.
 
 ## Overview and maintenance
 
-Keep maintenance.ps1 beside the executable. Use the same Windows account
+Use the same Windows account
 as the restaurant installation. Opening Overview and choosing Refresh read
 local state without applying updates. If the installation is missing, check
 the path shown under System health. The application targets Production only.
@@ -226,9 +231,9 @@ review changes to its workflow before merging.
 
 ## Tests
 
-Run tests/manager-maintenance.ps1 in Windows PowerShell for the disposable
-maintenance scenarios. These use fake Docker and Task Scheduler responses.
-The Windows CI job also verifies the packaged helper matches the source.
+Native maintenance tests use simulated Docker responses, task templates
+and temporary backup and installation folders. Windows CI verifies that the
+preview includes Operations Core and omits the legacy helper.
 
 Run dotnet test tests/RestaurantManagementSystem.Manager.Tests. Unit tests use
 a fake network and controlled signature responses plus rejection of a malformed

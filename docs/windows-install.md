@@ -68,6 +68,14 @@ Windows PC with Docker running under the installing account.
    below using your chosen drive. If setup fails, preserve all files and
    volumes for diagnosis. Never rerun fresh setup over an installation.
 
+## Repair Manager independently
+
+Close Manager and open the latest verified RMS-Setup.exe. Choose **Repair Manager**
+to replace a missing or damaged Manager, including installations missing the
+old maintenance.ps1. Internet access is required for signature verification.
+Docker can stay offline. The existing restaurant version, Windows tasks, data
+and sign-in preference are preserved. Resume is for interrupted setup.
+
 ## Sign-in startup and recovery
 
 On the owner page, select **Start Docker and check services** if desired.

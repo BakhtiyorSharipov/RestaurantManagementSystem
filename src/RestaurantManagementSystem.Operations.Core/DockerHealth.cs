@@ -12,7 +12,7 @@ public interface IProbes
 }
 
 // The host supplies the resolved Docker Desktop CLI path. Never use shell or PATH lookup.
-public sealed class DesktopProbes : IProbes
+public sealed partial class DesktopProbes : IServiceControl
 {
     private readonly string cli;
     private static readonly HttpClient Http = new(new HttpClientHandler { AllowAutoRedirect = false, UseProxy = false })
@@ -37,7 +37,10 @@ public sealed class DesktopProbes : IProbes
         return response.StatusCode == HttpStatusCode.OK;
     }
 
-    private async Task<string> ReadAsync(Failure failure, CancellationToken token, params string[] args)
+    private Task<string> ReadAsync(Failure failure, CancellationToken token, params string[] args) =>
+        ExecuteAsync(failure, token, false, args);
+
+    private async Task<string> ExecuteAsync(Failure failure, CancellationToken token, bool logs, params string[] args)
     {
         token.ThrowIfCancellationRequested();
         var start = new ProcessStartInfo(cli)
@@ -49,17 +52,17 @@ public sealed class DesktopProbes : IProbes
         start.ArgumentList.Add("--host=npipe:////./pipe/dockerDesktopLinuxEngine");
         foreach (var arg in args) start.ArgumentList.Add(arg);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
-        timeout.CancelAfter(TimeSpan.FromSeconds(15));
+        timeout.CancelAfter(TimeSpan.FromSeconds(failure == Failure.Start ? 60 : 15));
         using var process = new Process { StartInfo = start };
         try
         {
             if (!process.Start()) throw new OperationFailure(Failure.Cli);
             // Inspect output can contain credentials. Neither stream belongs in logs or exceptions.
             var output = process.StandardOutput.ReadToEndAsync(timeout.Token);
-            var errors = process.StandardError.BaseStream.CopyToAsync(Stream.Null, timeout.Token);
+            var errors = process.StandardError.ReadToEndAsync(timeout.Token);
             await Task.WhenAll(output, errors, process.WaitForExitAsync(timeout.Token));
             if (process.ExitCode != 0) throw new OperationFailure(failure);
-            return (await output).Trim();
+            return logs ? await output + "\n" + await errors : (await output).Trim();
         }
         catch (OperationCanceledException)
         {
