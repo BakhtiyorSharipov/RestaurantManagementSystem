@@ -147,10 +147,20 @@ try {
     if ($probes -ne 3) { throw 'Unexpected retry count.' }
     $personal = Join-Path $fixture 'unrelated.txt'
     [IO.File]::WriteAllText($personal,'keep')
+    $agentFiles = 'RMS-Agent.exe','RMS-Agent.exe.previous','RMS-Agent.exe.sha256'
+    $manager = [IO.Directory]::CreateDirectory("$fixture\Manager").FullName
     try {
+        foreach ($file in $agentFiles) { [IO.File]::WriteAllText("$manager\$file",'fixture') }
         Remove-ArchivedBinaries $fixture
+        foreach ($file in $agentFiles) {
+            if (Test-Path -LiteralPath "$manager\$file") { throw "Agent file left behind: $file" }
+        }
         if (!(Test-Path $personal) -or (Test-Path "$fixture\scripts\deploy.ps1")) { throw 'Removal scope failed.' }
-    } finally { [IO.File]::Delete($personal) }
+    } finally {
+        foreach ($file in $agentFiles) { [IO.File]::Delete("$manager\$file") }
+        [IO.Directory]::Delete($manager,$false)
+        [IO.File]::Delete($personal)
+    }
     Write-Host 'Windows installation safeguards, package, service order and task tests passed.'
 } finally {
     foreach ($file in $files) {

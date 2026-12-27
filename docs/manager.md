@@ -12,8 +12,9 @@ Installed Manager checks its executable against a local SHA-256 record
 before starting, including sign-in. The native dashboard needs no maintenance.ps1.
 Use **Repair Manager** in the latest verified standalone Setup if the old
 helper disappeared or Manager is missing. Close Manager first. Repair checks
-the signed release online and the local installation, then replaces Manager
-and its checksum without starting Docker or registering tasks. For incomplete
+the signed release online and the local installation, then replaces Manager, Agent
+and their checksums. A running Agent pauses and resumes after replacement.
+The repair does not register tasks. For incomplete
 restaurant setup use Resume separately. Investigate unexpected file changes
 before repair and keep antivirus protection enabled.
 This detects accidental changes. A replaced executable could bypass local checks.
@@ -26,7 +27,7 @@ only the last UI failure code and time in session storage under rms:last-ui-erro
 ## Update Manager on an installed restaurant PC
 
 Manager and restaurant software have separate versions. A Manager update
-replaces only RMS-Manager.exe and RMS-Manager.exe.sha256 inside the installed
+replaces RMS-Manager.exe, RMS-Agent.exe and both SHA-256 records inside the installed
 Manager folder. It preserves the executable path, desktop shortcut, startup
 registration, pinned scripts, scheduled tasks, database, uploads and .env.
 Manager does not update the installer scripts in an existing restaurant kit.
@@ -50,12 +51,12 @@ Manager does not update the installer scripts in an existing restaurant kit.
    **Open Manager**. Under Software updates confirm Manager 1.0.20 while
    the restaurant still displays 1.0.19. Check that the same login, test
    data and backup history are present. Do not use a second fresh install.
-5. Check **Enable at sign-in** is active (the button then says Disable at
-   sign-in). Test after restarting and signing into the same account.
+5. Review **Startup and recovery**. Earlier sign-in entries continue in
+   check-only mode. Disable and re-enable to opt into Agent recovery. Test after restarting and signing into the same account.
    To isolate Manager's Docker launch on a test PC, record Docker's own
    startup preference and disable it temporarily with the owner's permission.
    Restore that preference after testing. Check the local page, phone access
-   and saved data. Use Recover services for deliberately stopped containers.
+   and saved data. Disable the Agent before intentionally stopping services.
 6. Separately use **Check for updates** and **Update now** when ready for
    the restaurant upgrade. Confirm the pre-release backup and previous
    image pair after the service health checks. Recheck data and phone access.
@@ -74,6 +75,17 @@ close Manager and the updater and use Repair Manager from verified Setup.
 Legacy helpers are left untouched and unused. Never touch Docker volumes for a Manager issue.
 An interrupted replacement may require manual review. The restaurant
 application rollback is separate and does not restore Manager files.
+
+## Background Agent
+
+RMS-Agent.exe is embedded in the signed Setup package and installed beside
+Manager. It needs no separate download. The Agent never performs updates,
+deletions, backups or task registration. Its only automatic service changes
+are launching Docker Desktop and starting stopped, verified Production containers.
+It uses the deployment lock for these actions. Sign-in registration is per user.
+See [startup and acceptance testing](windows-install.md#sign-in-startup-and-recovery).
+The newest 20 sanitized Agent events appear in Logs. The local log rolls over
+at 1 MiB. Check the Agent status by refreshing Overview.
 
 ## Run
 

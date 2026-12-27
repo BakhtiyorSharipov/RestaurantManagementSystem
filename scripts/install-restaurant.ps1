@@ -353,6 +353,7 @@ function Remove-ArchivedBinaries([string]$Root) {
     # Keep configuration, backups and unrecognized files. Never recursively delete a directory.
     $files = @(Get-KitFiles $Root)
     foreach ($name in 'RMS-Manager.exe','RMS-Manager.exe.previous','RMS-Manager-Update.exe',
+        'RMS-Agent.exe','RMS-Agent.exe.previous','RMS-Agent.exe.sha256',
         'maintenance.ps1','maintenance.ps1.previous','RMS-Manager.exe.sha256') {
         $files += "Manager\$name"
     }

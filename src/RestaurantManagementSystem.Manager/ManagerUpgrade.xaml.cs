@@ -67,6 +67,9 @@ public partial class ManagerUpgrade : Window
     private void VerifyLocal()
     {
         ManagerFiles.VerifyInstallation(Target);
+        var agent = RestaurantManagementSystem.Operations.Core.AgentRegistration.PathFor(Target);
+        ManagerFiles.VerifyInstallation(agent);
+        if (!Same(agent, SetupKit.AgentBytes())) throw new InvalidDataException();
         if (!Same(Target, File.ReadAllBytes(Environment.ProcessPath!))) throw new InvalidDataException();
     }
 
@@ -101,6 +104,7 @@ public partial class ManagerUpgrade : Window
             SetupKit.VerifyPackage(release);
             var bytes = await File.ReadAllBytesAsync(Environment.ProcessPath!);
             await client.VerifyManagerAsync(release, bytes, CancellationToken.None);
+            using var pause = await AgentSession.PauseAsync(Target);
             using var mutex = new Mutex(false, @"Global\RMS-deploy-restaurantmanagementsystem");
             if (!mutex.WaitOne(0)) throw new SetupProblem("Restaurant maintenance is active. Wait for it to finish and retry.");
             try
@@ -113,7 +117,7 @@ public partial class ManagerUpgrade : Window
                 if (ReleasePolicy.InstalledVersion(_root) > VersionNumber ||
                     (File.Exists(Target) && (LocalVersion() > VersionNumber || (!repair && LocalVersion() == VersionNumber))))
                     throw new InvalidDataException();
-                ManagerFiles.Replace(_root, bytes);
+                ManagerFiles.InstallPair(_root, bytes, SetupKit.AgentBytes());
             }
             finally { mutex.ReleaseMutex(); }
             _done = true;

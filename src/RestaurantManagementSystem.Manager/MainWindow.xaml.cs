@@ -1,3 +1,4 @@
+using RestaurantManagementSystem.Operations.Core;
 using System.IO;
 using System.Net.Http;
 using System.Windows;
@@ -95,12 +96,22 @@ public partial class MainWindow : Window
         if (!SignIn.Installed(Environment.ProcessPath) || Environment.GetCommandLineArgs().Contains("--checkout")) return;
         try
         {
-            var on = SignIn.Registered(Environment.ProcessPath!);
-            SignInButton.Content = on ? "Disable at sign-in" : "Enable at sign-in";
+            var mode = AgentRegistration.Read(Environment.ProcessPath!);
+            var on = mode is StartupMode.Agent or StartupMode.Legacy;
+            SignInButton.Content = on ? "Disable at sign-in" : "Enable Agent at sign-in";
             SignInButton.Tag = !on;
-            SignInButton.IsEnabled = true;
-            StartupInfo.Text = (on ? "Registered for this account. Check Windows Startup apps after reboot. " :
-                "Automatic Docker startup and health checks are off for this account. ") + SignIn.SleepStatus();
+            SignInButton.IsEnabled = mode != StartupMode.Conflict;
+            var root = Directory.GetParent(AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar))!.FullName;
+            var text = mode switch
+            {
+                StartupMode.Agent => AgentSession.Running() ? "Agent running." : "Agent enabled. Sign in again to start monitoring.",
+                StartupMode.Legacy => "Legacy sign-in checks enabled. Disable and re-enable to opt into Agent recovery.",
+                StartupMode.Conflict => "Another startup command owns this entry. Check Windows startup settings.",
+                _ => "Automatic startup and monitoring are off for this account."
+            };
+            StartupInfo.Text = text + " " + SignIn.SleepStatus();
+            if (mode == StartupMode.Agent && AgentJournal.Recent(root).FirstOrDefault() is { } last)
+                StartupInfo.Text += Environment.NewLine + last;
         }
         catch { StartupInfo.Text = "Could not read Windows startup settings."; }
     }
@@ -108,8 +119,8 @@ public partial class MainWindow : Window
     private void ToggleStartup(object sender, RoutedEventArgs e)
     {
         if (SignInButton.Tag is not bool enable || !SignInButton.IsEnabled) return;
-        var prompt = enable ? "Start Docker Desktop and check Production services after you sign in?" :
-            "Remove the Manager sign-in check for this Windows account? Docker's own settings will stay unchanged.";
+        var prompt = enable ? "At sign-in, start Docker Desktop and recover stopped restaurant services. Continue monitoring and restart stopped services automatically while signed in? Disable before intentional stops." :
+            "Stop automatic monitoring and remove startup for this Windows account? Docker's own settings will stay unchanged.";
         if (MessageBox.Show(this, prompt, "Windows startup", MessageBoxButton.YesNo,
             MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
         var ok = SignIn.Configure(Environment.ProcessPath!, enable);
@@ -134,6 +145,7 @@ public partial class MainWindow : Window
         if (question != null && MessageBox.Show(this, $"{question}\n\n{vm.Root}", "Restaurant System Manager",
             MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
         await vm.MaintainAsync(action);
+        if (action == Operation.Status) RefreshStartup();
     }
 
     private async void UpdateNow(object sender, RoutedEventArgs e) =>

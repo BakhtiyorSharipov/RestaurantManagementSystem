@@ -8,6 +8,7 @@
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="$(AgentExe)" LogicalName="RMS-Agent.exe" Condition="'$(AgentExe)' != ''"/>
     <EmbeddedResource Include="$(SetupKit)" LogicalName="RMS-Windows.zip" Condition="'$(SetupKit)' != ''"/>
     <PackageReference Include="QRCoder" Version="1.7.0" />
     <EmbeddedResource Include="../../scripts/backup-policy.ps1" LogicalName="backup-policy.ps1"/>

@@ -82,7 +82,7 @@ public partial class ManagerUpgrade
         }
         var message = remove
             ? $"Delete the live database and uploads at {_root} after a validated backup? RMS services, network, application tags and tasks will be removed. Keep Docker, WSL and the private recovery archive."
-            : $"Verify {_root}, back up, restore Manager and add selected missing tasks? Existing accounts, services and data will stay in place.";
+            : $"Verify {_root}, back up, restore Manager and add selected missing tasks? If selected, Agent will monitor Docker and recover stopped services after sign-in. Existing accounts and data stay in place.";
         if (MessageBox.Show(this, message, remove ? "Delete RMS" : "Resume and repair",
             MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
 
@@ -107,12 +107,14 @@ public partial class ManagerUpgrade
             if (Environment.ProcessPath!.StartsWith(_root + @"\", StringComparison.OrdinalIgnoreCase))
                 throw new SetupProblem("Open the signed Setup from Downloads outside the restaurant folder.");
             var progress = new Progress<string>(s => { if (Progress.IsIndeterminate) Status.Text = s; });
+            using var pause = await AgentSession.PauseAsync(Target);
             await kit.RunAsync(_root, null, BackupTask.IsChecked == true, ImageTask.IsChecked == true, progress, remove);
             if (remove)
             {
-                if (SignIn.Registered(Target)) SignIn.Configure(Target, false);
+                var cleared = !SignIn.Registered(Target) || SignIn.Configure(Target, false);
                 SetupKit.RemoveShortcuts(Target);
-                Status.Text = $"RMS removed. Keep the protected {_root}-Removed-* archive private. Close Setup before starting a new installation.";
+                Status.Text = $"RMS removed. Keep the protected {_root}-Removed-* archive private. Close Setup before starting a new installation." +
+                    (cleared ? "" : " Check the remaining RMS entry in Windows Startup apps.");
                 Next.IsEnabled = RepairButton.IsEnabled = false;
                 Options.Visibility = Visibility.Collapsed;
                 return;
@@ -124,7 +126,7 @@ public partial class ManagerUpgrade
                 if (Process.GetProcessesByName("RMS-Manager").Length != 0 ||
                     File.Exists(_root + @"-Logs\Production\pending-release.json"))
                     throw new SetupProblem("Close Manager and check pending releases before resuming.");
-                ManagerFiles.Replace(_root, bytes);
+                ManagerFiles.InstallPair(_root, bytes, SetupKit.AgentBytes());
                 kit.CreateShortcuts(Target);
                 var startup = Startup.IsChecked != true || SignIn.Configure(Target, true);
                 _done = true;

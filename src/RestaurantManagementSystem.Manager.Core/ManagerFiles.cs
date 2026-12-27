@@ -105,7 +105,43 @@ public static class ManagerFiles
         var folder = Validate(root, repair: true);
         Directory.CreateDirectory(folder);
         Regular(folder);
+        ReplaceOne(Path.Combine(folder, "RMS-Manager.exe"), executable);
+    }
+
+    public static void InstallPair(string root, byte[] manager, byte[] agent, bool fresh = false)
+    {
+        var folder = Validate(root, repair: true);
+        Directory.CreateDirectory(folder);
+        Regular(folder);
         var exe = Path.Combine(folder, "RMS-Manager.exe");
+        var worker = Path.Combine(folder, "RMS-Agent.exe");
+        foreach (var file in new[] { worker, worker + ".sha256", worker + ".previous" })
+            Regular(file, true);
+        if (fresh && new[] { exe, worker, exe + ".sha256", worker + ".sha256" }.Any(Path.Exists))
+            throw new InvalidDataException("Existing installation.");
+        if (agent.Length == 0 || manager.Length == 0) throw new InvalidDataException();
+        var existed = File.Exists(worker);
+        var marker = worker + ".sha256";
+        var saved = marker + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        var hadMarker = File.Exists(marker);
+        if (hadMarker) File.Copy(marker, saved);
+        try { ReplaceOne(worker, agent); }
+        catch { Discard(saved); throw; }
+        try { ReplaceOne(exe, manager); }
+        catch
+        {
+            if (existed) File.Replace(worker + ".previous", worker, null);
+            else File.Delete(worker);
+            if (hadMarker) File.Move(saved, marker, true);
+            else File.Delete(marker);
+            throw;
+        }
+        Discard(saved);
+    }
+
+    private static void ReplaceOne(string exe, byte[] executable)
+    {
+        var folder = Path.GetDirectoryName(exe)!;
         var next = Path.Combine(folder, Guid.NewGuid().ToString("N") + ".new");
         var exists = File.Exists(exe);
         try
@@ -122,6 +158,7 @@ public static class ManagerFiles
             catch
             {
                 if (exists) File.Replace(exe + ".previous", exe, null);
+                else File.Delete(exe);
                 throw;
             }
         }
