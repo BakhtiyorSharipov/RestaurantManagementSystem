@@ -9,7 +9,7 @@ public static class BackupLauncher
     public const string Prefix = "-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -EncodedCommand ";
 
     // Parse task text as data only. Match both installer and developer launchers in full.
-    public static void Validate(string root, string arguments)
+    public static void Validate(string root, string arguments, bool images = false)
     {
         if (!arguments.StartsWith(Prefix, StringComparison.Ordinal)) throw new InvalidDataException();
         var code = Encoding.Unicode.GetString(Convert.FromBase64String(arguments[Prefix.Length..])).ReplaceLineEndings("\n");
@@ -26,6 +26,7 @@ public static class BackupLauncher
         using var source = typeof(BackupLauncher).Assembly.GetManifestResourceStream(checkout ? "checkout.template" : "restaurant.template")!;
         using var reader = new StreamReader(source);
         var template = reader.ReadToEnd().ReplaceLineEndings("\n").Split("$launcher = @'\n")[1].Split("\n'@")[0];
+        if (checkout && images) throw new InvalidDataException();
         if (checkout)
         {
             _ = retention.GetBoolean();
@@ -36,7 +37,8 @@ public static class BackupLauncher
         else
         {
             if (root.Equals(@"C:\RMS", StringComparison.OrdinalIgnoreCase)) template = template.Replace(@"D:\RMS", @"C:\RMS");
-            template = template.Replace("__JOB__", "backup").Replace("__KIT__", raw);
+            if (images) template = "# RMS-Retention-v2 Production\n" + template;
+            template = template.Replace("__JOB__", images ? "images" : "backup").Replace("__KIT__", raw);
         }
         if (template != code) throw new InvalidDataException();
     }

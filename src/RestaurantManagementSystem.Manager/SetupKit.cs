@@ -56,7 +56,7 @@ internal sealed class SetupKit : IDisposable
         catch { Dispose(); throw; }
     }
 
-    public async Task RunAsync(string root, string? password, bool nightly, bool images, IProgress<string> progress, bool? remove = null, string? restore = null, string? receipt = null, bool applyRestore = false)
+    public async Task RunAsync(string root, string? password, bool nightly, bool images, IProgress<string> progress, bool? remove = null, string? restore = null, string? receipt = null, bool applyRestore = false, string? schedulePin = null)
     {
         if (root is not (@"C:\RMS" or @"D:\RMS")) throw new InvalidDataException();
         var script = Path.Combine(_workspace.FullName, "scripts", "install-restaurant.ps1");
@@ -77,6 +77,12 @@ internal sealed class SetupKit : IDisposable
             info.ArgumentList.Add("-ReceiptHash");
             info.ArgumentList.Add(receipt ?? throw new InvalidDataException());
         }
+        info.ArgumentList.Add("-NativeTasks");
+        if (schedulePin != null)
+        {
+            info.ArgumentList.Add("-SchedulePin");
+            info.ArgumentList.Add(schedulePin);
+        }
         if (!nightly) info.ArgumentList.Add("-SkipNightly");
         if (!images) info.ArgumentList.Add("-SkipImages");
         var stage = "Checking Docker, local resources and registry access";
@@ -95,6 +101,8 @@ internal sealed class SetupKit : IDisposable
             if ((password != null || applyRestore) && line.StartsWith("Installation verified.", StringComparison.Ordinal)) verified = true;
             string? next = line switch
             {
+                "RMS-CHECK:retry-1" => "Docker download interrupted. Retrying in 5 seconds (2 of 3)",
+                "RMS-CHECK:retry-2" => "Docker download interrupted. Retrying in 10 seconds (3 of 3)",
                 "RMS-CHECK:source" => "Checking Production receipt and backup integrity",
                 "RMS-CHECK:restore" => "Restoring uploads, database and checking schema compatibility",
                 "RMS-CHECK:local" => "Checking Windows, drives, existing installation and port 8080",
@@ -121,7 +129,11 @@ internal sealed class SetupKit : IDisposable
                 "Registering selected maintenance tasks." => "Configuring maintenance",
                 _ => null
             };
-            if (next != null) { stage = next; progress.Report(stage + "…"); }
+            if (next != null)
+            {
+                if (!line.StartsWith("RMS-CHECK:retry-", StringComparison.Ordinal)) stage = next;
+                progress.Report(next + "…");
+            }
         }
         await process.WaitForExitAsync();
         var error = await errors;

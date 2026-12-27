@@ -98,6 +98,13 @@ public class NativeMaintenanceTests
             .Replace(checkout ? "__CONFIG__" : "__KIT__", config.ToJsonString());
         string Encode(string text) => BackupLauncher.Prefix + Convert.ToBase64String(Encoding.Unicode.GetBytes(text));
         BackupLauncher.Validate(root, Encode(code));
+        if (!checkout)
+        {
+            var images = "# RMS-Retention-v2 Production\n" + code.Replace("if ('backup' -eq", "if ('images' -eq");
+            BackupLauncher.Validate(root, Encode(images), images: true);
+            Assert.Throws<InvalidDataException>(() => BackupLauncher.Validate(root, Encode(code), images: true));
+            Assert.Throws<InvalidDataException>(() => BackupLauncher.Validate(root, Encode(images)));
+        }
         Assert.Throws<InvalidDataException>(() => BackupLauncher.Validate("different", Encode(code)));
         Assert.Throws<InvalidDataException>(() => BackupLauncher.Validate(root, Encode(code + "\nexit")));
     }

@@ -176,6 +176,8 @@ jobs:
           # EF requires a nonempty value at build time. Compose overrides it at runtime.
           settings["ConnectionStrings"] = {"DefaultConnection": "Host=localhost;Database=build_only"}
           path.write_text(json.dumps(settings, indent=2), encoding="utf-8")
+      - name: Test Docker download retries without a daemon
+        run: bash tests/docker-download.sh
       - name: Build both images before publishing either
         env:
           PREVIOUS_MASTER: ${{ github.event.before }}
@@ -201,7 +203,8 @@ jobs:
                 echo "::notice::No prior image available for $tag. Building from scratch."
               fi
             fi
-            docker build --pull --build-arg BUILDKIT_INLINE_CACHE=1 "${cache[@]}" "${labels[@]}" -t "$tag" "$@"
+            source scripts/docker-download.sh
+            docker_download build --pull --build-arg BUILDKIT_INLINE_CACHE=1 "${cache[@]}" "${labels[@]}" -t "$tag" "$@"
             test "$(docker image inspect "$tag" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')" = "$GITHUB_SHA"
           }
           build_image "$api" -f src/RestaurantManagementSystem.API/Dockerfile .
@@ -224,7 +227,8 @@ jobs:
           owner_password="$(openssl rand -hex 16)"
           docker tag "$API_IMAGE" rms-api:$RMS_VERSION
           docker tag "$CLIENT_IMAGE" rms-client:$RMS_VERSION
-          docker pull postgres:16-alpine
+          source scripts/docker-download.sh
+          docker_download pull postgres:16-alpine
           docker compose up -d --no-build --pull never --wait --wait-timeout 120 db
           docker compose run --rm --no-deps -T --pull never --entrypoint /app/efbundle api
           printf '%s\n' "$owner_password" | docker compose run --rm --no-deps -T --pull never api --seed-owner
