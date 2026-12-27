@@ -1,3 +1,4 @@
+using RestaurantManagementSystem.Operations.Core;
 using Microsoft.Win32;
 using System.Diagnostics;
 using System.IO;
@@ -8,26 +9,37 @@ namespace RestaurantManagementSystem.Manager;
 
 internal static class SignIn
 {
-    private const string Key = @"Software\Microsoft\Windows\CurrentVersion\Run";
-    private const string Name = "RMS-RestaurantStartup";
     internal static bool Installed(string? path) =>
         string.Equals(path, @"C:\RMS\Manager\RMS-Manager.exe", StringComparison.OrdinalIgnoreCase) ||
         string.Equals(path, @"D:\RMS\Manager\RMS-Manager.exe", StringComparison.OrdinalIgnoreCase);
 
-    private static string Command(string path) => $"\"{path}\" --startup";
     internal static bool Registered(string path) =>
-        Registry.GetValue(@"HKEY_CURRENT_USER\" + Key, Name, null) as string == Command(path);
+        AgentRegistration.Read(path) is StartupMode.Agent or StartupMode.Legacy;
 
     internal static bool Configure(string path, bool enable)
     {
         try
         {
-            if (!Installed(path) || !File.Exists(path)) return false;
-            using var key = Registry.CurrentUser.CreateSubKey(Key);
-            if (key.GetValue(Name) is { } existing && !Command(path).Equals(existing)) return false;
-            if (enable) key.SetValue(Name, Command(path));
-            else key.DeleteValue(Name, false);
-            return Registered(path) == enable;
+            if (!Installed(path)) return false;
+            using var key = Registry.CurrentUser.CreateSubKey(AgentRegistration.Key);
+            var mode = AgentRegistration.Classify(path, key.GetValue(AgentRegistration.Name));
+            if (mode == StartupMode.Conflict) return false;
+            if (enable)
+            {
+                ManagerFiles.VerifyInstallation(path);
+                var agent = AgentRegistration.PathFor(path);
+                ManagerFiles.VerifyInstallation(agent);
+                using var file = File.OpenRead(agent);
+                if (!System.Security.Cryptography.SHA256.HashData(file).SequenceEqual(
+                    System.Security.Cryptography.SHA256.HashData(SetupKit.AgentBytes()))) return false;
+                key.SetValue(AgentRegistration.Name, AgentRegistration.Command(path));
+            }
+            else
+            {
+                key.DeleteValue(AgentRegistration.Name, false);
+                if (mode == StartupMode.Agent) AgentSession.Stop();
+            }
+            return AgentRegistration.Read(path) == (enable ? StartupMode.Agent : StartupMode.Off);
         }
         catch { return false; }
     }
@@ -95,7 +107,7 @@ internal static class SignIn
     {
         try
         {
-            if (!Registered(path)) return true;
+            if (AgentRegistration.Read(path) != StartupMode.Legacy) return true;
             var root = Directory.GetParent(Path.GetDirectoryName(path)!)!.FullName;
             var version = ReleasePolicy.InstalledVersion(root);
             if (version == null) return false;

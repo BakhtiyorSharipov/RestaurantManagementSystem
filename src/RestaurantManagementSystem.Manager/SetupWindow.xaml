@@ -89,7 +89,7 @@
                             <PasswordBox Name="Confirm" AutomationProperties.Name="Repeat password"/>
                             </StackPanel>
                             <TextBlock Text="Automatic maintenance" FontWeight="SemiBold"/>
-                            <CheckBox Name="AutoStart" Content="Start Docker and check services when this Windows account signs in"/>
+                            <CheckBox Name="AutoStart" Content="Start Agent at sign-in to monitor Docker and recover stopped services"/>
                             <TextBlock Name="PowerNote" TextWrapping="Wrap"/>
                             <CheckBox Name="Nightly" IsChecked="True" Content="02:00   Nightly backups with missed-backup checks every 15 minutes"/>
                             <CheckBox Name="Images" IsChecked="True" Content="03:00   Keep the current and previous application images"/>

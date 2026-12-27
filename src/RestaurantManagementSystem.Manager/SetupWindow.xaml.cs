@@ -127,7 +127,7 @@ public partial class SetupWindow : Window
                 (_restore == null ? "New PostgreSQL database and uploads\nOwner    admin   (Admin)\n" :
                     $"Restore database, uploads and accounts from\n{_restore}\nApply compatible migrations. No existing installation will be replaced.\n") +
                 "Initial backup    Required\n" +
-                (AutoStart.IsChecked == true ? "Windows sign-in    Start Docker and check services\n" : "Windows sign-in    No change\n") +
+                (AutoStart.IsChecked == true ? "Windows sign-in    Monitor Docker and recover stopped services\n" : "Windows sign-in    No change\n") +
                 (Nightly.IsChecked == true ? "Nightly backups    02:00    •    Keep 5 nightly and 3 pre-release\n" : "Nightly backups    Off\n") +
                 (Images.IsChecked == true ? "Image retention    03:00\n" : "Image retention    Off\n") +
                 "Install Manager and create desktop shortcuts";
@@ -186,7 +186,7 @@ public partial class SetupWindow : Window
             Confirm.Clear();
             kit.InstallManager(ManagerPath, bytes!);
             StartupNote.Text = AutoStart.IsChecked != true ? "Start Docker manually or use Manager to enable sign-in checks." :
-                SignIn.Configure(ManagerPath, true) ? "Startup registered. Sign in with this Windows account after a reboot." :
+                SignIn.Configure(ManagerPath, true) ? "Agent registered. Sign in after restarting to start monitoring and automatic recovery." :
                 "Startup registration failed. Open Manager to retry. Start Docker manually in the meantime.";
             Page(4);
             Report(kit.CreateShortcuts(ManagerPath) ? "Both desktop shortcuts are ready." :

@@ -71,35 +71,47 @@ Windows PC with Docker running under the installing account.
 ## Repair Manager independently
 
 Close Manager and open the latest verified RMS-Setup.exe. Choose **Repair Manager**
-to replace a missing or damaged Manager, including installations missing the
+to replace Manager and its companion Agent, including installations missing the
 old maintenance.ps1. Internet access is required for signature verification.
 Docker can stay offline. The existing restaurant version, Windows tasks, data
 and sign-in preference are preserved. Resume is for interrupted setup.
 
 ## Sign-in startup and recovery
 
-On the owner page, select **Start Docker and check services** if desired.
-Review the plugged-in sleep warning. Setup leaves power and lid settings
-unchanged. After a successful installation the option registers the installed
-Manager with --startup under the current user's Windows Run key. It does
-not enable automatic Windows login or run before sign-in. Use the installed
-Manager's **Startup and recovery** card to enable or disable this later.
-Windows Startup apps policy can block a registered entry. Docker Desktop's
-own startup preference is independent. The ZIP fallback uses Docker's setting.
+On the owner page, opt into **Start Agent at sign-in** to enable automatic
+recovery. The installed RMS-Agent.exe runs under the installing account after
+Windows sign-in, independently of the Manager window. It uses the existing
+RMS-RestaurantStartup entry. Windows Startup apps policy can block this entry.
+Setup leaves Windows login, sleep, lid, Docker Desktop preferences and scheduled
+tasks outside the scope of the Agent. Keep the laptop awake while serving orders.
 
-Test on a spare PC with test data after closing. Restart Windows, sign in with
-the installing account and leave the PC awake. Allow about three minutes for
-Docker Desktop and the containers to start. The Manager checks PostgreSQL,
-the API and http://localhost:8080 and closes silently on success. Verify login
-and an existing test order. If prompted, finish Docker Desktop setup, refresh
-the dashboard and review any pending release before proceeding.
+**Disable at sign-in before deliberately stopping Docker or RMS.** This stops
+the Agent for this account and removes its startup command. Enable it again in
+Manager and sign in again to restart monitoring. Earlier Manager installations
+retain their existing check-only startup command after upgrade. Disable and
+re-enable it once to opt into monitoring. An unrelated command in the same
+registry value blocks changes.
 
-Docker's unless-stopped policy respects deliberate stops. **Recover services**
-requires confirmation. It can open Docker Desktop, then starts only stopped
-containers in database, API and frontend order. It never recreates missing
-containers or resets volumes. For a failed health check, inspect logs before
-using Restart apps. For missing resources or a pending release, preserve
-the installation and backups for review. Do not reinstall over the data.
+### Restart acceptance test
+
+1. On a spare PC with test data, record a test order, close Manager, reboot
+   and sign in with the installing Windows account. Leave Docker and Manager closed.
+2. Allow up to three minutes for the Docker engine, then service health checks.
+   The Agent launches Docker Desktop when needed and starts only verified stopped
+   containers in database, API, frontend order. No container is recreated.
+3. Open http://localhost:8080 and check the test order. Check phone access.
+   Open Manager, refresh Overview and inspect Agent events in Logs.
+4. In a disposable installation, stop the client container. Two consecutive
+   failed one-minute checks should trigger recovery. Verify the existing
+   container ID and order again. Disable monitoring before maintenance.
+5. Check that disabling sign-in stops monitoring. Docker's own startup and
+   restart policies remain independent. Use **Recover services** for manual recovery.
+
+On an unresolved failure, inspect the alert and the local Production agent.log.
+The Agent keeps checking without repeatedly starting services until health returns.
+Pending releases and active maintenance defer recovery. Missing containers,
+wrong volumes, paused services and other installation identities require review.
+Preserve data and backups. Use verified Setup for missing Agent files.
 
 ## Connect the cashier, kitchen and hall
 

@@ -169,6 +169,7 @@ public sealed class ProductionRecords(string storage)
     public IEnumerable<string> Events()
     {
         DirectoryCheck(Logs);
+        foreach (var line in RestaurantManagementSystem.Operations.Core.AgentJournal.Recent(storage)) yield return line;
         foreach (var file in new DirectoryInfo(Logs).GetFiles().OrderByDescending(x => x.LastWriteTime))
         {
             var match = Regex.Match(file.Name, @"^(release|rollback)-(\d+\.\d+\.\d+)\.json$");

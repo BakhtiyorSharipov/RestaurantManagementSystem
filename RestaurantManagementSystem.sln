@@ -20,6 +20,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RestaurantManagementSystem.
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RestaurantManagementSystem.Operations.Core", "src\RestaurantManagementSystem.Operations.Core\RestaurantManagementSystem.Operations.Core.csproj", "{83AA4F99-AD88-441C-8480-8AC3DAEA3891}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RestaurantManagementSystem.Agent", "src\RestaurantManagementSystem.Agent\RestaurantManagementSystem.Agent.csproj", "{F61C4F36-B098-4A30-815D-A89F8A6CB128}"
+EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RestaurantManagementSystem.Manager", "src\RestaurantManagementSystem.Manager\RestaurantManagementSystem.Manager.csproj", "{102C8369-F929-45F2-9985-B29A1A6E495B}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RestaurantManagementSystem.Manager.Tests", "tests\RestaurantManagementSystem.Manager.Tests\RestaurantManagementSystem.Manager.Tests.csproj", "{89392290-EAE6-4123-93EB-DE6451F55829}"
@@ -38,6 +40,7 @@ Global
 		{7CE5CBBD-2BF6-4B8D-A57E-1E43F95CCE7A} = {B493EA9C-1D73-4AE5-9783-507DBA08CB38}
 		{BC1D04CD-624A-426B-B270-F59634F16020} = {CC2824F2-BCD3-4984-A9A2-1AD995BD2DA5}
 		{83AA4F99-AD88-441C-8480-8AC3DAEA3891} = {CC2824F2-BCD3-4984-A9A2-1AD995BD2DA5}
+		{F61C4F36-B098-4A30-815D-A89F8A6CB128} = {CC2824F2-BCD3-4984-A9A2-1AD995BD2DA5}
 		{102C8369-F929-45F2-9985-B29A1A6E495B} = {CC2824F2-BCD3-4984-A9A2-1AD995BD2DA5}
 		{89392290-EAE6-4123-93EB-DE6451F55829} = {B493EA9C-1D73-4AE5-9783-507DBA08CB38}
 	EndGlobalSection
@@ -74,9 +77,13 @@ Global
 		{83AA4F99-AD88-441C-8480-8AC3DAEA3891}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{BC1D04CD-624A-426B-B270-F59634F16020}.Release|Any CPU.Build.0 = Release|Any CPU
 		{83AA4F99-AD88-441C-8480-8AC3DAEA3891}.Release|Any CPU.Build.0 = Release|Any CPU
+		{F61C4F36-B098-4A30-815D-A89F8A6CB128}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
 		{102C8369-F929-45F2-9985-B29A1A6E495B}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{F61C4F36-B098-4A30-815D-A89F8A6CB128}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{102C8369-F929-45F2-9985-B29A1A6E495B}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{F61C4F36-B098-4A30-815D-A89F8A6CB128}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{102C8369-F929-45F2-9985-B29A1A6E495B}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{F61C4F36-B098-4A30-815D-A89F8A6CB128}.Release|Any CPU.Build.0 = Release|Any CPU
 		{102C8369-F929-45F2-9985-B29A1A6E495B}.Release|Any CPU.Build.0 = Release|Any CPU
 		{89392290-EAE6-4123-93EB-DE6451F55829}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
 		{89392290-EAE6-4123-93EB-DE6451F55829}.Debug|Any CPU.Build.0 = Debug|Any CPU

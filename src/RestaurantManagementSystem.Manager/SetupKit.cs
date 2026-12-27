@@ -23,6 +23,7 @@ internal sealed class SetupKit : IDisposable
     internal static void CheckPackage()
     {
         using var kit = new ZipArchive(new MemoryStream(Resource(ReleasePolicy.Archive), writable: false));
+        _ = AgentBytes();
         var files = kit.Entries.Select(e => e.FullName.Replace('\\', '/')).ToHashSet(StringComparer.Ordinal);
         if (!files.Contains("scripts/install-restaurant.ps1") || !files.Contains("scripts/restaurant-release.json") ||
             !files.Contains("docker-compose.yml") || typeof(SetupKit).Assembly.GetManifestResourceInfo("maintenance.ps1") != null)
@@ -149,10 +150,15 @@ internal sealed class SetupKit : IDisposable
 
     public void InstallManager(string path, byte[] verified)
     {
-        var dir = Path.GetDirectoryName(path)!;
-        Directory.CreateDirectory(dir);
-        using (var app = new FileStream(path, FileMode.CreateNew)) app.Write(verified);
-        ManagerFiles.RecordInstallation(path, verified);
+        var root = Directory.GetParent(Path.GetDirectoryName(path)!)!.FullName;
+        ManagerFiles.InstallPair(root, verified, AgentBytes(), fresh: true);
+    }
+
+    internal static byte[] AgentBytes()
+    {
+        var bytes = Resource("RMS-Agent.exe");
+        if (bytes.Length < 2 || bytes[0] != 'M' || bytes[1] != 'Z') throw new InvalidDataException();
+        return bytes;
     }
 
     internal static void RemoveShortcuts(string manager)

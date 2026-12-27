@@ -11,7 +11,7 @@
     <TextBlock Text="Existing restaurant detected" FontSize="24" FontWeight="SemiBold"/>
     <TextBlock Name="Details" Margin="0,10" FontSize="16" TextWrapping="Wrap"/>
     <Border Background="White" Padding="16" CornerRadius="8">
-      <TextBlock TextWrapping="Wrap" FontSize="15" LineHeight="23" Text="Close the old Manager first. Repair Manager verifies the signed download and replaces only Manager and its checksum. Docker can be offline. Restaurant services, accounts, data, backups and schedules stay in place. Use Software updates in Manager to update the restaurant separately."/>
+      <TextBlock TextWrapping="Wrap" FontSize="15" LineHeight="23" Text="Close the old Manager first. Repair Manager verifies the signed download and replaces Manager, the background Agent and their checksums. Docker can be offline. Restaurant services, accounts, data, backups and schedules stay in place. Use Software updates in Manager to update the restaurant separately."/>
     </Border>
     <Button Name="RepairButton" Content="Repair Manager" Background="#00765E" Foreground="White" Padding="20,9" HorizontalAlignment="Left" Margin="0,12,0,0" Click="Repair"/>
     <StackPanel Name="Options">
@@ -22,7 +22,7 @@
           <WrapPanel Margin="0,6">
             <CheckBox Name="BackupTask" Content="Nightly backup" Margin="0,0,18,0"/>
             <CheckBox Name="ImageTask" Content="Image retention" Margin="0,0,18,0"/>
-            <CheckBox Name="Startup" Content="Start at sign-in"/>
+            <CheckBox Name="Startup" Content="Monitor and recover at sign-in"/>
           </WrapPanel>
           <Button Content="Resume" HorizontalAlignment="Left" Background="#00765E" Foreground="White" Padding="20,8" Click="Resume"/>
         </StackPanel>
