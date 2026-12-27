@@ -44,12 +44,18 @@ public sealed class ServiceControl(Restaurant site, string root, IServiceControl
         return item;
     }
 
-    public async Task RestoreAsync(bool restartApps, Action checkRelease, CancellationToken token)
+    public async Task RestoreAsync(bool restartApps, Action checkRelease, CancellationToken token, IReadOnlyList<Container>? reviewed = null)
     {
         if (await docker.PlatformAsync(token) != "linux/amd64") throw new OperationFailure(Failure.Platform);
         var services = new[] { Service.Database, Service.Api, Service.Frontend };
         var ids = new Dictionary<Service,string>();
-        foreach (var service in services) ids.Add(service, (await ReadAsync(service, token)).Id);
+        foreach (var service in services)
+        {
+            var item = await ReadAsync(service, token);
+            if (reviewed != null && (reviewed.Count != services.Length || reviewed[ids.Count] != item))
+                throw new OperationFailure(Failure.Identity);
+            ids.Add(service, item.Id);
+        }
 
         async Task<Health> Check(Service service, CancellationToken ct)
         {
@@ -74,6 +80,8 @@ public sealed class ServiceControl(Restaurant site, string root, IServiceControl
                 var health = await Check(service, ct);
                 if (restartApps && service == Service.Database && health != Health.Healthy)
                     throw new OperationFailure(Failure.Health);
+                if (reviewed != null && !started && (health == Health.Stopped) != (reviewed[(int)service].Health == Health.Stopped))
+                    throw new OperationFailure(Failure.Identity);
                 var restart = restartApps && service != Service.Database && !started;
                 if (restart || health == Health.Stopped)
                 {

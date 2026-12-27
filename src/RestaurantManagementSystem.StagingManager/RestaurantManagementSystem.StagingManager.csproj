@@ -10,6 +10,7 @@
     <RootNamespace>Rms.Staging</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../RestaurantManagementSystem.Operations.Core/RestaurantManagementSystem.Operations.Core.csproj"/>
     <Compile Include="../RestaurantManagementSystem.Manager.Core/DockerPaths.cs" Link="DockerPaths.cs"/>
   </ItemGroup>
   <Import Project="TaskTemplates.props"/>

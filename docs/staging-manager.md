@@ -41,7 +41,9 @@ Use the matching CI artifact with the main developer checkout on master. Refresh
 - **Review expired backups** lists only eligible updater-managed Staging backups. The existing retention script protects the two latest eligible releases and manual backups. Confirmed deletion is permanent.
 - **Start Docker Desktop** can resume other projects according to their restart policies. Wait until the engine is ready and refresh. **Recover services** starts existing stopped Staging containers in database, API and frontend order. **Restart apps** restarts only Staging API and frontend. Both check service identity, configuration, mounts and readiness. Missing or mismatched containers require inspection. No containers are recreated automatically.
 
-Maintenance subprocesses use Windows PowerShell 5.1 system modules even when launched from PowerShell 7. The module path is scoped to each child process. If maintenance stops, read the panel message and check the selected backup or affected service before retrying. Refresh the inventory after an interrupted cleanup because individual Docker changes can succeed before a later step fails.
+The dashboard, storage inventory, Recover services and Restart apps use native C# checks against the local Docker Desktop Linux engine. The storage panel reports system, checkout and backup drive headroom. Below 10 GiB free the deployment guard blocks updates. Below 15 GiB the panel warns of low headroom. Review and apply check the configured version, container identities and service states under the Staging deployment mutex. Refresh and review again if they change.
+
+Backup, sandbox, cleanup and deployment subprocesses still use Windows PowerShell 5.1 system modules even when launched from PowerShell 7. The module path is scoped to each child process. If maintenance stops, read the panel message and check the selected backup or affected service before retrying. Refresh the inventory after an interrupted cleanup because individual Docker changes can succeed before a later step fails.
 
 ## Controls and troubleshooting
 

@@ -15,6 +15,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="../../src/RestaurantManagementSystem.StagingManager/OperationsPolicy.cs" Link="OperationsPolicy.cs"/>
+    <Compile Include="../../src/RestaurantManagementSystem.StagingManager/NativeCare.cs" Link="NativeCare.cs"/>
     <Compile Include="../../src/RestaurantManagementSystem.StagingManager/MaintenancePolicy.cs" Link="MaintenancePolicy.cs"/>
     <Compile Include="../../src/RestaurantManagementSystem.StagingManager/Records.cs" Link="Records.cs"/>
     <Compile Include="../../src/RestaurantManagementSystem.StagingManager/TaskPolicy.cs" Link="TaskPolicy.cs"/>
