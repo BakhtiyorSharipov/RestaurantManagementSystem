@@ -1,3 +1,4 @@
+using RestaurantManagementSystem.Operations.Core;
 using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
@@ -185,6 +186,8 @@ public partial class SetupWindow : Window
             Password.Clear();
             Confirm.Clear();
             kit.InstallManager(ManagerPath, bytes!);
+            var pin = RestaurantSchedule.PackagePin(SetupKit.VerifyPackage(release), Root);
+            ProductionTasks.Configure(Root, pin, Nightly.IsChecked == true, Images.IsChecked == true, false);
             StartupNote.Text = AutoStart.IsChecked != true ? "Start Docker manually or use Manager to enable sign-in checks." :
                 SignIn.Configure(ManagerPath, true) ? "Agent registered. Sign in after restarting to start monitoring and automatic recovery." :
                 "Startup registration failed. Open Manager to retry. Start Docker manually in the meantime.";

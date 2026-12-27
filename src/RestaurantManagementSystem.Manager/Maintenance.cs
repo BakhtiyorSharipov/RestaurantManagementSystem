@@ -5,7 +5,7 @@ using RestaurantManagementSystem.Manager.Core;
 
 namespace RestaurantManagementSystem.Manager;
 
-internal enum Operation { Status, Logs, Backup, Enable, Disable, Recover, Restart, Rollback }
+internal enum Operation { Status, Logs, Backup, Enable, Disable, EnableImages, DisableImages, Recover, Restart, Rollback }
 
 public sealed record Dashboard
 {
@@ -13,6 +13,7 @@ public sealed record Dashboard
     public string Api { get; init; } = "—";
     public string Db { get; init; } = "—";
     public string Client { get; init; } = "—";
+    public bool? RetentionEnabled { get; init; }
     public string Retention { get; init; } = "Refresh to check image retention";
     public string Schedule { get; init; } = "Unavailable";
     public string Next { get; init; } = "Refresh to check the Windows task";
@@ -86,9 +87,9 @@ internal sealed class Maintenance
             await MaintenanceGate.RunAsync(site, async _ =>
             {
                 CheckWrite();
-                if (action is Operation.Enable or Operation.Disable)
+                if (action is Operation.Enable or Operation.Disable or Operation.EnableImages or Operation.DisableImages)
                 {
-                    tasks.Toggle(action == Operation.Enable);
+                    tasks.Toggle(action is Operation.Enable or Operation.Disable, action is Operation.Enable or Operation.EnableImages);
                     return;
                 }
                 var control = new ServiceControl(site, root, docker ?? throw new OperationFailure(Failure.Cli));

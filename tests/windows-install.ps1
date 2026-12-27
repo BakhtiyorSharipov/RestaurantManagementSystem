@@ -16,6 +16,12 @@ function Assert-Blocked([scriptblock]$Action,[string]$Expected) {
     try { & $Action } catch { if ($_.Exception.Message -notlike $Expected) { throw }; return }
     throw "Expected $Expected"
 }
+foreach ($message in 'connection reset by peer','unexpected EOF','503 Service Unavailable','TLS handshake timeout') {
+    if (!(Test-DownloadRetry $message)) { throw 'Missing download retry.' }
+}
+foreach ($message in 'access denied','unauthorized: connection reset','manifest unknown','x509','digest mismatch','syntax error') {
+    if (Test-DownloadRetry $message) { throw 'Unexpected download retry.' }
+}
 $owner = @{accessToken='fixture';employee=@{username='admin';role='Admin'}}
 Assert-OwnerLogin $owner
 $owner.employee.role = 'SystemAdmin'
@@ -92,6 +98,26 @@ try {
         if ($job.Hour -eq 3 -and (!$code.StartsWith('# RMS-Retention-v2 Production') -or
             !$code.Contains('image-retention.ps1 -Environment Production -Apply -Scheduled'))) { throw 'Image hook missing' }
         if ($code -match '__KIT__|__JOB__|\.env|update-staging' -or !$code.Contains((Get-FileHash $receipt).Hash)) { throw 'Invalid task pins.' }
+    }
+    # Recovery accepts only the selected job and exact pin. No scheduler commands reach Windows.
+    & {
+        $NativeTasks = $true
+        $SchedulePin = 'A' * 64
+        $mockAction = @{Execute="$fixture\Manager\RMS-Agent.exe"; WorkingDirectory=$fixture; Arguments="--nightly $SchedulePin"}
+        function Get-ScheduledTask { @{TaskName='RMS-Production-Backup';Actions=@($mockAction);State=$state} }
+        $state = 'Disabled'
+        if (@(Get-OwnedTasks $fixture).Count -ne 1) { throw 'Disabled task lost.' }
+        $state = 'Queued'
+        Assert-Blocked { Get-OwnedTasks $fixture } '*busy task*'
+        $state = 'Ready'
+        $mockAction.Arguments = "--retention $SchedulePin"
+        Assert-Blocked { Get-OwnedTasks $fixture } '*Unexpected Agent*'
+        $mockAction.Arguments = "--nightly $SchedulePin extra"
+        Assert-Blocked { Get-OwnedTasks $fixture } '*Unexpected Agent*'
+        $mockAction.Execute = "$PSHOME\powershell.exe"
+        $mockAction.Arguments = $jobs['RMS-Image-Retention'].Actions.Arguments
+        function Get-ScheduledTask { @{TaskName='RMS-Image-Retention';Actions=@($mockAction);State='Ready'} }
+        if (@(Get-OwnedTasks $fixture).Count -ne 1) { throw 'Legacy retention task lost.' }
     }
     # A second Resume must preserve both existing task definitions.
     $prior = $jobs['RMS-Production-Backup']

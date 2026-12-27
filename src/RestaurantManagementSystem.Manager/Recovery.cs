@@ -1,3 +1,4 @@
+using RestaurantManagementSystem.Operations.Core;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
@@ -11,7 +12,7 @@ namespace RestaurantManagementSystem.Manager;
 
 public partial class ManagerUpgrade
 {
-    private async Task CheckFiles(ReleaseClient client, byte[] kit)
+    private async Task<string> CheckFiles(ReleaseClient client, byte[] kit)
     {
         var installed = ReleasePolicy.InstalledVersion(_root);
         if (installed == null || installed > VersionNumber)
@@ -55,6 +56,7 @@ public partial class ManagerUpgrade
             if (!Same(path, expected))
                 throw new SetupProblem($"Installed kit mismatch in {entry.Name}. Stop and review the original files.");
         }
+        return RestaurantSchedule.PackagePin(kit, _root);
     }
 
     private static void Regular(string path)
@@ -100,7 +102,7 @@ public partial class ManagerUpgrade
                 throw new SetupProblem("Use the latest signed RMS-Setup.exe from GitHub Releases.");
             var bytes = await File.ReadAllBytesAsync(Environment.ProcessPath!);
             await client.VerifyManagerAsync(release, bytes, CancellationToken.None);
-            await CheckFiles(client, SetupKit.VerifyPackage(release));
+            var pin = await CheckFiles(client, SetupKit.VerifyPackage(release));
             using var kit = new SetupKit(release);
             if (!remove && File.Exists(Target) && LocalVersion() > VersionNumber)
                 throw new SetupProblem("A newer Manager is installed. Download the latest Setup.");
@@ -108,7 +110,8 @@ public partial class ManagerUpgrade
                 throw new SetupProblem("Open the signed Setup from Downloads outside the restaurant folder.");
             var progress = new Progress<string>(s => { if (Progress.IsIndeterminate) Status.Text = s; });
             using var pause = await AgentSession.PauseAsync(Target);
-            await kit.RunAsync(_root, null, BackupTask.IsChecked == true, ImageTask.IsChecked == true, progress, remove);
+            ProductionTasks.Configure(_root, pin, false, false, true);
+            await kit.RunAsync(_root, null, BackupTask.IsChecked == true, ImageTask.IsChecked == true, progress, remove, schedulePin: pin);
             if (remove)
             {
                 var cleared = !SignIn.Registered(Target) || SignIn.Configure(Target, false);
@@ -127,6 +130,7 @@ public partial class ManagerUpgrade
                     File.Exists(_root + @"-Logs\Production\pending-release.json"))
                     throw new SetupProblem("Close Manager and check pending releases before resuming.");
                 ManagerFiles.InstallPair(_root, bytes, SetupKit.AgentBytes());
+                ProductionTasks.Configure(_root, pin, BackupTask.IsChecked == true, ImageTask.IsChecked == true, true);
                 kit.CreateShortcuts(Target);
                 var startup = Startup.IsChecked != true || SignIn.Configure(Target, true);
                 _done = true;

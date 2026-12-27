@@ -1,7 +1,7 @@
 #Requires -Version 5.1
 [CmdletBinding(SupportsShouldProcess)]
 param([switch]$Apply, [string]$RestoreFolder, [string]$ReceiptHash, [ValidateSet('C','D')][string]$DriveLetter='D',
-    [ValidateSet('Resume','Remove')][string]$Recovery, [switch]$Wizard, [switch]$SkipNightly, [switch]$SkipImages)
+    [ValidateSet('Resume','Remove')][string]$Recovery, [switch]$Wizard, [switch]$NativeTasks, [ValidatePattern('\A[A-F0-9]{64}\z')][string]$SchedulePin, [switch]$SkipNightly, [switch]$SkipImages)
 $ErrorActionPreference = 'Stop'
 $sourceRoot = Split-Path -Parent $PSScriptRoot
 . "$PSScriptRoot\windows-kit.ps1"
@@ -11,6 +11,11 @@ $sourceRoot = Split-Path -Parent $PSScriptRoot
 $config = Get-RmsEnvironment Production
 $disk = $DriveLetter.ToUpperInvariant() + ':\'
 $destination = $disk + 'RMS'
+
+function Test-DownloadRetry([string]$Message) {
+    if ($Message -match 'unauthorized|forbidden|denied|manifest unknown|not found|digest mismatch|x509|toomanyrequests|rate limit') { return $false }
+    return $Message -match 'connection reset|unexpected EOF|i/o timeout|TLS handshake timeout|temporary failure in name resolution|context deadline exceeded|\b(500|502|503|504)\b'
+}
 
 function Invoke-SetupDocker {
     # Windows PowerShell treats redirected Compose progress as errors under Stop.
@@ -27,25 +32,34 @@ function Invoke-SetupDocker {
         if ($_ -match '"|[\r\n]') { throw 'Unexpected Docker argument.' }
         '"' + $_ + '"'
     }) -join ' '
-    $process = [Diagnostics.Process]::Start($info)
-    try {
-        if ($args[-1] -ceq '--seed-owner') {
-            $process.StandardInput.WriteLine($OwnerPassword)
-        }
-        $process.StandardInput.Close()
-        $stdout = $process.StandardOutput.ReadToEndAsync()
-        $stderr = $process.StandardError.ReadToEndAsync()
-        $timeout = if ($args[0] -eq 'pull') { 1800000 } else { 300000 }
-        if (!$process.WaitForExit($timeout)) {
-            $process.Kill()
-            throw "Docker $($args[0]) timed out. Inspect Docker for unfinished work."
-        }
-        if ($process.ExitCode) {
-            throw "Docker $($args[0]) $($args[1]) failed (exit $($process.ExitCode)). Check Docker Desktop, image access and local logs."
-        }
-        $output = $stdout.GetAwaiter().GetResult().Trim()
-        if ($output) { return $output -split '\r?\n' }
-    } finally { $process.Dispose() }
+    $download = $args[0] -eq 'pull' -or (($args -join ' ') -like 'buildx imagetools inspect *')
+    for ($attempt = 1; $attempt -le 3; $attempt++) {
+        $process = [Diagnostics.Process]::Start($info)
+        try {
+            if ($args[-1] -ceq '--seed-owner') {
+                $process.StandardInput.WriteLine($OwnerPassword)
+            }
+            $process.StandardInput.Close()
+            $stdout = $process.StandardOutput.ReadToEndAsync()
+            $stderr = $process.StandardError.ReadToEndAsync()
+            $timeout = if ($args[0] -eq 'pull') { 1800000 } else { 300000 }
+            if (!$process.WaitForExit($timeout)) {
+                $process.Kill()
+                throw "Docker $($args[0]) timed out. Inspect Docker for unfinished work."
+            }
+            if ($process.ExitCode) {
+                if ($download -and $attempt -lt 3 -and (Test-DownloadRetry $stderr.GetAwaiter().GetResult())) {
+                    Write-Host "RMS-CHECK:retry-$attempt"
+                    Start-Sleep -Seconds (5 * $attempt)
+                    continue
+                }
+                throw "Docker $($args[0]) $($args[1]) failed (exit $($process.ExitCode)). Check Docker Desktop, image access and local logs."
+            }
+            $output = $stdout.GetAwaiter().GetResult().Trim()
+            if ($output) { return $output -split '\r?\n' }
+            return
+        } finally { $process.Dispose() }
+    }
 }
 
 function Assert-NewServer {
@@ -289,13 +303,20 @@ function Get-OwnedTasks([string]$Root) {
     foreach ($task in Get-ScheduledTask -TaskPath '\' | Where-Object { $_.TaskName -in 'RMS-Production-Backup','RMS-Image-Retention' }) {
         $action = $task.Actions[0]
         if ($task.Actions.Count -ne 1 -or $action.WorkingDirectory -ine $Root -or
-            $action.Execute -ine "$PSHOME\powershell.exe" -or $task.State -eq 'Running' -or
+            $task.State -in 'Running','Queued') { throw 'Unexpected task ownership or busy task.' }
+        if ($NativeTasks -and $SchedulePin -and $action.Execute -ieq "$Root\Manager\RMS-Agent.exe") {
+            $command = if ($task.TaskName -eq 'RMS-Production-Backup') { '--nightly' } else { '--retention' }
+            if ($action.Arguments -cne "$command $SchedulePin") { throw 'Unexpected Agent action.' }
+            $task
+            continue
+        }
+        if ($action.Execute -ine "$PSHOME\powershell.exe" -or
             $action.Arguments -notmatch '-EncodedCommand ([A-Za-z0-9+/=]+)$') { throw 'Unexpected task ownership or busy task.' }
         $body = [Text.Encoding]::Unicode.GetString([Convert]::FromBase64String($Matches[1]))
         if ($body -notmatch "(?m)^\x24config = '(.+)' \| ConvertFrom-Json") { throw 'Missing task pins.' }
         $pins = $Matches[1] | ConvertFrom-Json
-        $script = if ($task.TaskName -eq 'RMS-Production-Backup') { 'nightly-backup' } else { 'image-retention' }
-        if ($pins.root -ine $Root -or !$body.Contains(".\scripts\$script.ps1 -Apply")) { throw 'Unexpected task.' }
+        $script = if ($task.TaskName -eq 'RMS-Production-Backup') { 'nightly-backup.ps1' } else { 'image-retention.ps1 -Environment Production' }
+        if ($pins.root -ine $Root -or !$body.Contains(".\scripts\$script -Apply")) { throw 'Unexpected task.' }
         foreach ($file in Get-KitFiles $Root) {
             if ($pins.hashes.$file -ne (Get-FileHash -LiteralPath "$Root\$file").Hash) { throw 'Unexpected task pins.' }
         }
@@ -400,7 +421,7 @@ function Invoke-RestaurantRecovery([string]$Action) {
         Write-Host 'Checking image retention.'
         & "$destination\scripts\image-retention.ps1" -Environment Production -WhatIf
         Write-Host 'Registering selected maintenance tasks.'
-        Complete-RestaurantTasks $destination $tasks
+        if (!$NativeTasks) { Complete-RestaurantTasks $destination $tasks }
     } elseif ($Action -eq 'Remove') {
         if (Get-NetFirewallRule -PolicyStore PersistentStore | Where-Object Name -eq 'RMS-Restaurant-LAN-8080') {
             throw 'Remove the LAN rule from Manager first.'
@@ -511,7 +532,7 @@ try {
     & "$destination\scripts\image-retention.ps1" -Environment Production -WhatIf
     Write-Host 'Registering selected maintenance tasks.'
     . "$destination\scripts\restaurant-tasks.ps1"
-    Register-RestaurantTasks $destination -SkipNightly:$SkipNightly -SkipImages:$SkipImages
+    if (!$NativeTasks) { Register-RestaurantTasks $destination -SkipNightly:$SkipNightly -SkipImages:$SkipImages }
     Write-Host "Installation verified. Sign in at http://localhost:8080 as admin. Production $version."
 } finally {
     $admin = $lines = $null

@@ -19,6 +19,8 @@ public sealed partial class ReleasesViewModel
     public bool Ready => Idle && _observed != null && _observed == _installed && !Panel.Pending;
     public bool CanBackup => Ready && Panel.Db == "Healthy";
     public bool CanRollback => CanBackup && Panel.Previous.Length > 0;
+    public bool CanEnableImages => Ready && Panel.RetentionEnabled == false;
+    public bool CanDisableImages => Ready && Panel.RetentionEnabled == true;
     public bool CanEnable => Ready && Panel.Schedule == "Disabled";
     public bool CanDisable => Ready && Panel.Schedule == "Enabled";
 
@@ -54,6 +56,8 @@ public sealed partial class ReleasesViewModel
             Operation.Recover => Ready,
             Operation.Restart => Ready,
             Operation.Rollback => CanRollback,
+            Operation.EnableImages => CanEnableImages,
+            Operation.DisableImages => CanDisableImages,
             Operation.Enable => CanEnable,
             Operation.Disable => CanDisable,
             _ => false
@@ -69,7 +73,7 @@ public sealed partial class ReleasesViewModel
             Operation.Rollback => "Checking rollback eligibility. Confirm in the Windows dialog to proceed.",
             Operation.Logs => "Reading recent events…",
             Operation.Status => "Checking services, backups and schedule…",
-            _ => "Updating the nightly task…"
+            _ => "Updating the scheduled task…"
         };
         Refresh();
         try
@@ -101,6 +105,8 @@ public sealed partial class ReleasesViewModel
                         "Backup" => "Manual backup validated",
                         "Recover" => "Database, API and frontend verified",
                         "Restart" => "Applications restarted and healthy",
+                        "EnableImages" => "Image retention enabled",
+                        "DisableImages" => "Image retention disabled",
                         "Enable" => "Nightly backups enabled",
                         "Disable" => "Nightly backups disabled",
                         "Cancelled" => "Rollback cancelled",

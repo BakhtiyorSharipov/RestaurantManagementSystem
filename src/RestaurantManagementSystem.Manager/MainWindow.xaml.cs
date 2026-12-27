@@ -135,6 +135,8 @@ public partial class MainWindow : Window
         if (vm.Busy) return;
         var question = action switch
         {
+            Operation.EnableImages => "Enable scheduled cleanup of old Production images with the existing schedule?",
+            Operation.DisableImages => "Pause scheduled image cleanup until you enable it again?",
             Operation.Disable => "Disable nightly Production backups? New automatic backups will stop until you enable them again.",
             Operation.Enable => "Enable the existing nightly Production backup task with its current schedule and retention settings?",
             Operation.Recover => "Start Docker Desktop if needed and start stopped Production services, including the database? Docker may also resume other containers under its restart policies.",

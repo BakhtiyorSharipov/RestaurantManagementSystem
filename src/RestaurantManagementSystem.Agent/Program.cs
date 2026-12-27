@@ -26,8 +26,10 @@ internal sealed class Program(string root, string manager, DesktopProbes docker)
         var path = Environment.ProcessPath!;
         var directory = Path.GetDirectoryName(path)!;
         var manager = Path.Combine(directory, "RMS-Manager.exe");
-        if (args is not ["--startup"] || !new[] { @"C:\RMS\Manager\RMS-Agent.exe", @"D:\RMS\Manager\RMS-Agent.exe" }
+        if (!new[] { @"C:\RMS\Manager\RMS-Agent.exe", @"D:\RMS\Manager\RMS-Agent.exe" }
                 .Contains(path, StringComparer.OrdinalIgnoreCase)) return 2;
+
+        if (args is not ["--startup"]) return await ScheduledAsync(path, args);
 
         using var instance = new Mutex(false, AgentRegistration.Instance, out var created);
         if (!created) return 0;
@@ -58,6 +60,40 @@ internal sealed class Program(string root, string manager, DesktopProbes docker)
             return 1;
         }
         finally { signal.Unregister(null); }
+    }
+
+    // Task Scheduler runs these independently of the optional interactive supervisor.
+    private static async Task<int> ScheduledAsync(string path, string[] args)
+    {
+        try
+        {
+            var schedule = RestaurantSchedule.Parse(args);
+            var directory = Path.GetDirectoryName(path)!;
+            var root = Directory.GetParent(directory)!.FullName;
+            var marker = path + ".sha256";
+            if (new FileInfo(marker).Length != 64 ||
+                File.GetAttributes(directory).HasFlag(FileAttributes.ReparsePoint) ||
+                File.GetAttributes(marker).HasFlag(FileAttributes.ReparsePoint) ||
+                await Installation.CheckAsync(path, File.ReadAllText(marker), default) != Integrity.Verified)
+                return 2;
+            AgentRegistration.ReadRelease(root);
+            if (schedule.Arguments(RestaurantSchedule.InstalledPin(root)) != string.Join(" ", args)) return 2;
+            var info = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"))
+            {
+                UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = root,
+                ArgumentList = { "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File" }
+            };
+            var command = schedule.ScriptArguments;
+            info.ArgumentList.Add(Path.Combine(root, command[0]));
+            foreach (var argument in command.Skip(1)) info.ArgumentList.Add(argument);
+            info.Environment.Remove("PSModulePath");
+            var cli = DockerPaths.Current().Cli ?? throw new FileNotFoundException();
+            info.Environment["PATH"] = Path.GetDirectoryName(cli) + ";" + info.Environment["PATH"];
+            using var child = Process.Start(info) ?? throw new InvalidOperationException();
+            await child.WaitForExitAsync();
+            return child.ExitCode;
+        }
+        catch { return 1; }
     }
 
     public IProbes Probes => docker;

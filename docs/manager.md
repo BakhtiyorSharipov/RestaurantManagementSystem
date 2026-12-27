@@ -79,8 +79,8 @@ application rollback is separate and does not restore Manager files.
 ## Background Agent
 
 RMS-Agent.exe is embedded in the signed Setup package and installed beside
-Manager. It needs no separate download. The Agent never performs updates,
-deletions, backups or task registration. Its only automatic service changes
+Manager. It needs no separate download. The sign-in monitor is separate from the scheduled backup and image jobs.
+Its only automatic service changes
 are launching Docker Desktop and starting stopped, verified Production containers.
 It uses the deployment lock for these actions. Sign-in registration is per user.
 See [startup and acceptance testing](windows-install.md#sign-in-startup-and-recovery).
@@ -126,8 +126,10 @@ the path shown under System health. The application targets Production only.
   Manual / untracked means the directory has no automatic retention receipt.
   Incomplete entries need investigation. Test recovery in isolation before
   relying on a backup. The dashboard cannot restore or delete data.
-- **Enable / Disable** changes only the existing RMS-Production-Backup task
-  for this installation. It preserves the schedule, retries and retention.
+- **Enable / Disable** changes only the existing task in that row. Nightly
+  backups and Docker image retention have separate controls. Each preserves
+  its triggers and retry settings. Manage shared developer image jobs in
+  Staging Manager. Use verified Setup and **Resume** to add missing tasks.
   Unavailable means the task could not be identified. Check Task Scheduler.
   If a run fails, open Logs, confirm the scheduled account is signed in and
   Docker and the database are ready, then make a manual backup and check

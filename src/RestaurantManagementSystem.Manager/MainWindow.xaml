@@ -162,10 +162,16 @@
                         <TextBlock Foreground="#824000" Text="{Binding Panel.BackupWarning}"/>
                     </Border>
                     <Border Style="{StaticResource Card}" Margin="4,12,4,4">
-                        <StackPanel>
-                            <TextBlock Text="Docker image retention" FontWeight="SemiBold" FontSize="16"/>
-                            <TextBlock Text="{Binding Panel.Retention}" TextWrapping="Wrap" Margin="0,5,0,0"/>
-                        </StackPanel>
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <Button Content="Enable" Tag="EnableImages" Click="Maintain" IsEnabled="{Binding CanEnableImages}"/>
+                                <Button Content="Disable" Tag="DisableImages" Click="Maintain" IsEnabled="{Binding CanDisableImages}"/>
+                            </StackPanel>
+                            <StackPanel>
+                                <TextBlock Text="Docker image retention" FontWeight="SemiBold" FontSize="16"/>
+                                <TextBlock Text="{Binding Panel.Retention}" TextWrapping="Wrap" Margin="0,5,0,0"/>
+                            </StackPanel>
+                        </DockPanel>
                     </Border>
                     <Border Style="{StaticResource Card}" Margin="4,12,4,4">
                         <DockPanel>

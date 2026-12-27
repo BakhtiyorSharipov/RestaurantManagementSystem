@@ -76,14 +76,29 @@ old maintenance.ps1. Internet access is required for signature verification.
 Docker can stay offline. The existing restaurant version, Windows tasks, data
 and sign-in preference are preserved. Resume is for interrupted setup.
 
+## Scheduled maintenance and network interruptions
+
+Windows Setup creates selected tasks after installing Manager and Agent.
+**Resume** adds missing selections and preserves existing schedules, including
+disabled tasks. Manager-only upgrades leave legacy tasks in place. For the
+first test, verify the task actions in Task Scheduler and check the backup
+receipt and image status after their scheduled runs. The installing Windows
+account must be signed in. Keep Docker Desktop running.
+
+Setup retries temporary registry failures when reading image metadata or
+pulling images. It waits 5 seconds and then 10 seconds, with three attempts
+total. Check the connection and registry permissions if it stops. Never delete
+an existing database to retry a download.
+
 ## Sign-in startup and recovery
 
 On the owner page, opt into **Start Agent at sign-in** to enable automatic
 recovery. The installed RMS-Agent.exe runs under the installing account after
 Windows sign-in, independently of the Manager window. It uses the existing
 RMS-RestaurantStartup entry. Windows Startup apps policy can block this entry.
-Setup leaves Windows login, sleep, lid, Docker Desktop preferences and scheduled
-tasks outside the scope of the Agent. Keep the laptop awake while serving orders.
+Setup leaves Windows login, sleep, lid and Docker Desktop preferences unchanged.
+New Windows tasks launch separate Agent processes. Disabling sign-in monitoring
+leaves those tasks enabled. Keep the laptop awake while serving orders.
 
 **Disable at sign-in before deliberately stopping Docker or RMS.** This stops
 the Agent for this account and removes its startup command. Enable it again in
