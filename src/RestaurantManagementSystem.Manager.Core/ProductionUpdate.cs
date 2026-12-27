@@ -1,4 +1,4 @@
-using System.Diagnostics;
+using RestaurantManagementSystem.Operations.Core;
 using System.Security.Cryptography;
 
 namespace RestaurantManagementSystem.Manager.Core;
@@ -21,7 +21,7 @@ public sealed class ProductionUpdate(ReleaseClient client)
             return UpdateOutcome.Changed;
 
         var path = Path.Combine(Path.GetTempPath(), $"rms-{Guid.NewGuid():N}.json");
-        // Deny replacement and writes throughout the PowerShell handoff.
+        // Deny replacement and writes throughout the native deployment.
         var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
         try
         {
@@ -39,47 +39,23 @@ public sealed class ProductionUpdate(ReleaseClient client)
     }
 }
 
-public sealed class WindowsDeployer(IProgress<string> progress)
+public sealed class WindowsDeployer(IProgress<string> progress, Func<Version, Version, bool> approve)
 {
     public async Task<UpdateOutcome> RunAsync(string root, Version from, Version to, string path, string digest)
     {
-        var script = Path.Combine(root, "scripts", "deploy.ps1");
-        var start = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,
-            @"WindowsPowerShell\v1.0\powershell.exe"))
+        var bytes = await File.ReadAllBytesAsync(path);
+        ReleasePolicy.MatchDigest(bytes, digest);
+        var plan = ReleasePlan.Parse(bytes);
+        if (plan.Version != to.ToString() || to <= from || ReleasePolicy.InstalledVersion(root) != from)
+            return UpdateOutcome.Changed;
+        if (!approve(from, to)) return UpdateOutcome.Cancelled;
+        var result = UpdateOutcome.Failed;
+        await MaintenanceGate.RunAsync(new Restaurant(Deployment.Production, from.ToString()), _ =>
         {
-            WorkingDirectory = root, UseShellExecute = false, CreateNoWindow = true,
-            RedirectStandardOutput = true, RedirectStandardError = true,
-            ArgumentList = { "-NoProfile", "-NonInteractive", "-STA", "-ExecutionPolicy", "Bypass",
-                "-File", script, "-Environment", "Production", "-Version", to.ToString(),
-                "-ProductionReceipt", path, "-ManagerFrom", from.ToString(), "-ManagerDigest", digest }
-        };
-        // A PowerShell 7 parent can hide the Windows PowerShell 5.1 built-in modules.
-        start.Environment.Remove("PSModulePath");
-        progress.Report("Checking disk space, running services, database and published images…");
-        using var process = Process.Start(start) ?? throw new IOException();
-        // Never display raw Docker or PowerShell output, which may contain local credentials.
-        var errors = process.StandardError.BaseStream.CopyToAsync(Stream.Null);
-        var outcome = UpdateOutcome.Failed;
-        while (await process.StandardOutput.ReadLineAsync() is { } line)
-        {
-            switch (line)
-            {
-                case "RMS:cancelled": outcome = UpdateOutcome.Cancelled; break;
-                case "RMS:rolled-back": outcome = UpdateOutcome.RolledBack; break;
-                case "RMS:approval": progress.Report("Confirm the Production update in the Windows dialog."); break;
-                case var s when s.StartsWith("Pulling verified "): progress.Report("Downloading signed release images…"); break;
-                case var s when s.StartsWith("[1/5]"): progress.Report("1/5  Creating and validating a backup…"); break;
-                case var s when s.StartsWith("[2/5]"): progress.Report("2/5  Verifying local images…"); break;
-                case var s when s.StartsWith("[3/5]"): progress.Report("3/5  Applying database migrations…"); break;
-                case var s when s.StartsWith("[4/5]"): progress.Report("4/5  Switching services and checking health…"); break;
-                case var s when s.StartsWith("[5/5]"): progress.Report("5/5  Saving the verified version…"); break;
-                default:
-                    if (line == $"Production deployment verified: {to}") outcome = UpdateOutcome.Installed;
-                    break;
-            }
-        }
-        await process.WaitForExitAsync();
-        await errors;
-        return process.ExitCode == 0 || outcome == UpdateOutcome.RolledBack ? outcome : UpdateOutcome.Failed;
+            var ops = KitMaintenance.Operations(root, progress.Report);
+            result = ops.Deploy(from.ToString(), to.ToString(), plan) ? UpdateOutcome.Installed : UpdateOutcome.RolledBack;
+            return Task.CompletedTask;
+        });
+        return result;
     }
 }

@@ -142,7 +142,8 @@ public partial class MainWindow : Window
             Operation.Recover => "Start Docker Desktop if needed and start stopped Production services, including the database? Docker may also resume other containers under its restart policies.",
             Operation.Restart => "Restart the Production API and frontend? Stop taking orders first. The database will keep running.",
             Operation.Backup => $"Create a manual Production backup in {vm.BackupPath}? Manual backups are kept until you remove them.",
-            _ => null // Rollback confirmation is inside the deployer after preflight.
+            Operation.Rollback => $"Roll back Production at {vm.Root} to {vm.Panel.Previous}? Stop taking orders first. A backup will be created. Only the application versions change.",
+            _ => null
         };
         if (question != null && MessageBox.Show(this, $"{question}\n\n{vm.Root}", "Restaurant System Manager",
             MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;

@@ -173,9 +173,9 @@ public partial class SetupWindow : Window
                 bytes = await File.ReadAllBytesAsync(Environment.ProcessPath!);
                 await new ReleaseClient(_http, new ProductionSignature()).VerifyManagerAsync(release, bytes, CancellationToken.None);
             }
-            using var kit = new SetupKit(release);
+            var kit = new SetupKit(release);
             await kit.RunAsync(Root, install && _restore == null ? Password.Password : null,
-                Nightly.IsChecked == true, Images.IsChecked == true, progress, restore: _restore,
+                progress, restore: _restore,
                 receipt: _receipt, applyRestore: install && _restore != null);
             if (!install)
             {

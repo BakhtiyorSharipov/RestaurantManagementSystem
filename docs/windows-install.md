@@ -25,7 +25,7 @@ Windows PC with Docker running under the installing account.
 
 - **Resume** handles failures after services, migrations and the Admin account
   exist. It checks the signed original kit, running images, database and uploads,
-  verifies the web endpoint and repeats the backup and retention preview.
+  verifies the web endpoint and creates a validated manual backup.
   Tick any missing schedules and sign-in option you want to add. Existing tasks
   stay unchanged. It restores Manager and missing shortcuts without reseeding
   the owner or reapplying migrations. Check Overview, backup history, sign-in
@@ -33,7 +33,7 @@ Windows PC with Docker running under the installing account.
   preserve the installation and inspect the failing step.
 - Supported initial kits start at 1.0.20. The running app must match the original
   or latest signed version. Manager upgrades keep existing pinned kit scripts.
-  Fresh kits attempt Docker readiness three times with 30-second timeouts.
+  Scheduled native backups retry Docker readiness up to three times.
 - **Delete RMS** is for retiring a working installation. First make a separate
   verified backup away from the PC. Remove the RMS LAN rule under Connect
   devices if present. Expand the removal section, type **DELETE RMS DATA** and

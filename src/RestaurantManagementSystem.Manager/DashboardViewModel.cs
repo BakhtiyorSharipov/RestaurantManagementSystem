@@ -70,7 +70,7 @@ public sealed partial class ReleasesViewModel
             Operation.Backup => "Creating and validating the Production backup…",
             Operation.Recover => "Waiting for Docker, then checking the database, API and frontend…",
             Operation.Restart => "Restarting applications and checking health…",
-            Operation.Rollback => "Checking rollback eligibility. Confirm in the Windows dialog to proceed.",
+            Operation.Rollback => "Checking rollback evidence and creating a backup…",
             Operation.Logs => "Reading recent events…",
             Operation.Status => "Checking services, backups and schedule…",
             _ => "Updating the scheduled task…"
@@ -127,7 +127,7 @@ public sealed partial class ReleasesViewModel
                 OperationCanceledException => "The health check timed out. Refresh Overview and check the Docker engine.",
                 InvalidOperationException => "Recovery blocked. Check for a pending Production update.",
                 _ => "Recovery failed. Refresh Overview and check stopped containers, image versions and maintenance locks."
-            } : $"{action} could not be verified. Check Docker, scripts and Production records before retrying.";
+            } : $"{action} could not be verified. Check Docker, installation files and Production records before retrying.";
             if (action == Operation.Logs) LogText = "Logs unavailable.";
         }
         finally { _busy = Maintaining = Mutating = false; Refresh(); }

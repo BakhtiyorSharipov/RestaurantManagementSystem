@@ -1,0 +1,192 @@
+using System.Formats.Tar;
+using System.Globalization;
+using System.IO.Compression;
+using System.Runtime.Versioning;
+using System.Text.RegularExpressions;
+
+namespace RestaurantManagementSystem.Operations.Core;
+
+public sealed partial class Lifecycle
+{
+    private string VolumeHelper(bool restore) =>
+        Id(Run("create", "--pull=never", "--network", "none", "--mount",
+            $"type=volume,source={Uploads},target=/files" + (restore ? "" : ",readonly"),
+            "alpine:3.21", "sleep", "3600"));
+
+    private void CheckTransfer(string id, string path, string expected) =>
+        Require(Run("exec", id, "sha256sum", path).Split(' ')[0].ToUpperInvariant() == expected);
+
+    public BackupSnapshot Backup(string version, string kind)
+    {
+        report("Creating and validating a database and uploads backup…");
+        Space(storage);
+        BackupStore.Folder(storage + "-Backups");
+        Directory.CreateDirectory(Backups);
+        BackupStore.Folder(Backups);
+        var db = Inspect(version, Service.Database);
+        Inspect(version, Service.Api);
+        string folder;
+        for (var attempt = 0; ; attempt++)
+        {
+            folder = Path.Combine(Backups, DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss-fff", CultureInfo.InvariantCulture));
+            if (!Path.Exists(folder)) break;
+            if (attempt >= 10) throw new IOException();
+            Thread.Sleep(5);
+        }
+        Directory.CreateDirectory(folder);
+        var dump = Path.Combine(folder, "database.dump");
+        var file = $"/tmp/rms-{Guid.NewGuid():N}.dump";
+        try
+        {
+            Run("exec", db, "sh", "-c", "exec pg_dump -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\" -Fc -f \"$1\"", "sh", file);
+            Run("exec", db, "pg_restore", "--list", file);
+            Run("cp", $"{db}:{file}", dump);
+            CheckTransfer(db, file, BackupStore.Digest(dump));
+        }
+        finally { Run("exec", db, "rm", "-f", file); }
+
+        var helper = VolumeHelper(false);
+        try
+        {
+            Run("start", helper);
+            Run("exec", helper, "tar", "-czf", "/tmp/uploads.tgz", "-C", "/files", ".");
+            Run("exec", helper, "gzip", "-t", "/tmp/uploads.tgz");
+            var archive = Path.Combine(folder, "uploads.tar.gz");
+            Run("cp", $"{helper}:/tmp/uploads.tgz", archive);
+            CheckTransfer(helper, "/tmp/uploads.tgz", BackupStore.Digest(archive));
+            CheckArchive(archive);
+        }
+        finally { Run("rm", "-f", helper); }
+        var metadata = Compose(version, "images");
+        CheckMetadata(metadata);
+        BackupStore.Write(Path.Combine(folder, "images.txt"), metadata);
+        return BackupStore.Publish(folder, kind);
+    }
+
+    internal static void CheckMetadata(string text)
+    {
+        var names = Lines(text).Select(line => Regex.Split(line.Trim(), @"\s+")[0]).ToArray();
+        foreach (var name in new[] { "rms-db", "rms-api", "rms-client" }) Require(names.Contains(name));
+    }
+
+    internal static Dictionary<string, string> CheckArchive(string path)
+    {
+        var files = new Dictionary<string, string>();
+        var names = new HashSet<string>();
+        using var source = File.OpenRead(path);
+        using var gzip = new GZipStream(source, CompressionMode.Decompress);
+        using var tar = new TarReader(gzip);
+        while (tar.GetNextEntry() is { } entry)
+        {
+            Require(entry.EntryType is TarEntryType.Directory or TarEntryType.RegularFile or TarEntryType.V7RegularFile &&
+                Regex.IsMatch(entry.Name, @"\A\./[A-Za-z0-9_./-]*\z") && !entry.Name.Contains("//") &&
+                !entry.Name[2..].Split('/').Any(part => part is ".." or ".") && names.Add(entry.Name.TrimEnd('/')));
+            if (entry.EntryType != TarEntryType.Directory)
+            {
+                Require(!entry.Name.EndsWith('/'));
+                files.Add(entry.Name, Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(entry.DataStream ?? Stream.Null)));
+            }
+        }
+        Require(names.Count > 0);
+        gzip.CopyTo(Stream.Null);
+        return files;
+    }
+
+    internal static BackupSnapshot Source(string folder, string digest)
+    {
+        Require(Path.IsPathFullyQualified(folder) && Path.GetFullPath(folder) == folder && !folder.StartsWith(@"\\"));
+        var copy = BackupStore.Verify(folder);
+        Require(copy.Hash == digest);
+        CheckMetadata(File.ReadAllText(Path.Combine(folder, "images.txt")));
+        CheckArchive(Path.Combine(folder, "uploads.tar.gz"));
+        return copy;
+    }
+
+    private void Restore(ReleasePlan plan, BackupSnapshot copy, string db)
+    {
+        report("Restoring the verified backup on the empty server…");
+        Compose(plan.Version, "run", "--rm", "--no-deps", "-T", "--pull", "never", "--entrypoint", "/bin/true", "api");
+        OwnedVolume(Uploads, "restaurant_uploads");
+        var helper = VolumeHelper(true);
+        try
+        {
+            Run("start", helper);
+            Require(Run("exec", helper, "ls", "-A", "/files") == "");
+            var path = Path.Combine(copy.Folder, "uploads.tar.gz");
+            using var locked = File.OpenRead(path);
+            Require(BackupStore.Digest(path) == copy.Files["uploads.tar.gz"]);
+            var expected = CheckArchive(path);
+            Run("cp", path, helper + ":/tmp/uploads.tgz");
+            CheckTransfer(helper, "/tmp/uploads.tgz", copy.Files["uploads.tar.gz"]);
+            Run("exec", helper, "gzip", "-t", "/tmp/uploads.tgz");
+            Run("exec", helper, "tar", "-xzf", "/tmp/uploads.tgz", "-C", "/files");
+            foreach (var file in expected) CheckTransfer(helper, "/files/" + file.Key, file.Value);
+        }
+        finally { Run("rm", "-f", helper); }
+        var tmp = $"/tmp/rms-{Guid.NewGuid():N}.dump";
+        try
+        {
+            Run("cp", Path.Combine(copy.Folder, "database.dump"), db + ":" + tmp);
+            CheckTransfer(db, tmp, copy.Files["database.dump"]);
+            Run("exec", db, "pg_restore", "--exit-on-error", "--single-transaction", "--no-owner", "--no-privileges", "-U", "rms", "-d", "restaurant", tmp);
+        }
+        finally { Run("exec", db, "rm", "-f", tmp); }
+        plan.CheckPrefix(History(db));
+        var tables = Lines(Sql(db, "SELECT tablename FROM pg_tables WHERE schemaname='public'"));
+        foreach (var table in "categories employees expense_categories expenses order_items order_item_options order_number_counters orders payments product_options products restaurant_settings".Split(' '))
+            Require(tables.Contains(table));
+    }
+
+    [SupportedOSPlatform("windows")]
+    public void Nightly() => NightlyCore(DateTime.Now, item => ExternalCopies.Windows(storage).Execute("Nightly", source: item));
+
+    internal void NightlyCore(DateTime now, Action<BackupSnapshot> external)
+    {
+        var today = now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var log = Path.Combine(Logs, $"backup-{today}.log");
+        var marker = Path.Combine(Logs, "nightly-complete.txt");
+        var site = AgentRegistration.ReadRelease(root);
+        BackupStore.Folder(Logs);
+        if (now.Hour < 2) return;
+        if (File.Exists(marker))
+        {
+            BackupStore.Regular(marker);
+            var hint = new FileInfo(marker).Length < 128 ? File.ReadAllText(marker) : "";
+            if (Regex.IsMatch(hint, @"\A" + today + @"_\d\d-\d\d-\d\d-\d{3} retention\z") &&
+                new[] { "database.dump", "uploads.tar.gz", "images.txt", "rms-backup.json" }
+                    .All(name => File.Exists(Path.Combine(Backups, hint[..23], name)))) return;
+        }
+        if (File.Exists(log)) BackupStore.Regular(log);
+        var failure = "Local checks failed";
+        try
+        {
+            var item = BackupStore.List(Backups).FirstOrDefault(x => x.Kind == "Nightly" && x.Id.StartsWith(today + "_", StringComparison.Ordinal));
+            if (item == null)
+            {
+                failure = "Docker engine unavailable";
+                for (int attempt = 0; ; attempt++)
+                {
+                    try { Engine(); break; }
+                    catch (Exception error) when (attempt < 2 && error is IOException or TimeoutException)
+                    {
+                        Thread.Sleep(attempt == 0 ? 3000 : 8000);
+                    }
+                }
+                failure = "Backup failed";
+                item = Backup(site.Version, "Nightly");
+            }
+            Require(item.Id.StartsWith(today + "_", StringComparison.Ordinal));
+            failure = "USB backup incomplete";
+            external(item);
+            failure = "Backup validation failed";
+            BackupStore.Rotate(Backups);
+            BackupStore.Write(marker, item.Id + " retention", true);
+            File.AppendAllText(log, $"Nightly backup recorded: {item.Id}\n");
+        }
+        catch
+        {
+            File.AppendAllText(log, $"Nightly maintenance failed: {failure}\n");
+            throw;
+        }
+    }
+}

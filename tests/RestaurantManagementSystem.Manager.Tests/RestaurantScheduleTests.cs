@@ -43,13 +43,13 @@ public class RestaurantScheduleTests
         {
             Assert.Equal("P1D", (string)trigger.Repetition.Duration);
             Assert.Equal("PT15M", (string)trigger.Repetition.Interval);
-            Assert.Equal(@"scripts\nightly-backup.ps1 -Apply -WithRetention -ScheduledAt 02:00", string.Join(' ',job.ScriptArguments));
+            Assert.Throws<InvalidOperationException>(() => job.RetentionArguments);
         }
         else
         {
             Assert.Equal(3, (int)definition.Settings.RestartCount);
             Assert.Equal("PT15M", (string)definition.Settings.RestartInterval);
-            Assert.Equal(@"scripts\image-retention.ps1 -Environment Production -Apply -Scheduled", string.Join(' ',job.ScriptArguments));
+            Assert.Equal(@"scripts\image-retention.ps1 -Environment Production -Apply -Scheduled", string.Join(' ',job.RetentionArguments));
         }
     }
 

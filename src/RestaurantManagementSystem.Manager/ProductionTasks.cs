@@ -81,6 +81,41 @@ internal sealed class ProductionTasks(string root, ProductionRecords records)
         }
     }
 
+    internal static bool SupportsNightlyCopies(string directory)
+    {
+        var job = new RestaurantSchedule(ScheduledJob.Backup);
+        dynamic task = Connect().GetFolder(@"\").GetTask(job.Name);
+        Validate(task,directory,job,null);
+        if ((string)task.Definition.Actions[1].Path == Path.Combine(directory,"Manager",AgentRegistration.FileName))
+            return true;
+        var legacy = Path.Combine(directory,"scripts","nightly-backup.ps1");
+        ProductionRecords.Regular(legacy);
+        return File.ReadAllText(legacy).Contains("Invoke-ExternalBackup -Mode Nightly");
+    }
+
+    internal static void AssertEmpty()
+    {
+        foreach (dynamic task in Connect().GetFolder(@"\").GetTasks(1))
+            if (((string)task.Name).StartsWith("RMS-",StringComparison.OrdinalIgnoreCase))
+                throw new SetupProblem("An RMS task already exists. Review Task Scheduler.");
+    }
+
+    internal static void RemoveOwned(string directory, string pin)
+    {
+        Configure(directory,pin,false,false,true);
+        dynamic folder = Connect().GetFolder(@"\");
+        foreach (var kind in Enum.GetValues<ScheduledJob>())
+        {
+            var job = new RestaurantSchedule(kind);
+            dynamic task;
+            try { task = folder.GetTask(job.Name); }
+            catch (Exception e) when (e.HResult == unchecked((int)0x80070002)) { continue; }
+            Validate(task,directory,job,pin);
+            if (Running(task)) throw new SetupProblem("A scheduled job is active.");
+            folder.DeleteTask(job.Name,0);
+        }
+    }
+
     private static bool Running(dynamic task) => (int)task.State is 2 or 4 || (int)task.GetInstances(0).Count > 0;
 
     public void Toggle(bool backup, bool enabled)

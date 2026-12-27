@@ -78,11 +78,10 @@ internal sealed class Maintenance
             if (action == Operation.Logs) return await LogsAsync();
             if (action == Operation.Rollback)
             {
-                // deploy.ps1 owns the deployment lock and interactive confirmation.
                 CheckWrite();
                 if (previous.Length == 0 || previous != await PreviousAsync(default)) throw new InvalidDataException();
-                var applied = await new KitMaintenance(root, records).RollbackAsync(version, previous);
-                return new() { Result = applied ? "Rollback" : "Cancelled" };
+                await new KitMaintenance(root, records).RollbackAsync(version, previous);
+                return new() { Result = "Rollback" };
             }
             await MaintenanceGate.RunAsync(site, async _ =>
             {
@@ -98,7 +97,7 @@ internal sealed class Maintenance
                     await control.ReadAsync(Service.Database, default);
                     await control.ReadAsync(Service.Api, default);
                     CheckWrite();
-                    await new KitMaintenance(root, records).BackupAsync();
+                    new KitMaintenance(root, records).Backup(version);
                 }
                 else if (action is Operation.Restart or Operation.Recover)
                 {

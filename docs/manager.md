@@ -145,11 +145,9 @@ the path shown under System health. The application targets Production only.
   existing Production API and frontend by container ID and verify health.
   The database remains running.
 - **Roll back** uses the version recorded in the release receipt. The button
-  starts preflight. The deployer verifies the running release, image IDs,
-  schema history, disk space and configuration before a separate Windows
-  confirmation. Choose No to cancel. Approval creates a backup and switches
-  applications only. Verify the screens before reopening. Older kits require
-  a reviewed deploy.ps1 supporting ManagerRollbackFrom for this action.
+  asks for confirmation. After approval, Manager checks the running release,
+  image IDs, schema history, disk space and configuration, creates a backup
+  and switches only the applications. Verify the screens before reopening.
 
 If an action cannot be confirmed, refresh and investigate before retrying.
 During maintenance keep the PC powered on. A pending release blocks further
@@ -186,17 +184,16 @@ repository will require a dedicated distribution strategy.
 
 ## Update an existing site
 
-Use a current checkout or a restaurant kit containing the Manager-compatible
-scripts/deploy.ps1 (ManagerDigest and ManagerFrom parameters). The original
-v1.0.11 kit predates these parameters. An older deployer will reject the update.
+Use the native Manager on an existing restaurant installation or checkout.
+The signed release manifest controls image selection and expected schema.
 The Manager updates API and client images only. It does not replace itself,
 the kit scripts, Compose configuration or credentials.
 
 1. Close the restaurant and finish orders. Start Docker Desktop, ensure internet
    access and check the configured version and folder. Choose **Check for updates**.
 2. **Update now** is enabled only for a newer verified release. Clicking it
-   rechecks the signed manifest, then runs the local deployer's disk, Docker,
-   migration history and registry checks. No deployment starts until you confirm.
+   rechecks the signed manifest and asks for approval. After confirmation
+   Manager checks disk space, Docker, migration history and image identity.
 3. Review the Windows confirmation dialog. Choose **No** to cancel or **Yes**
    to proceed. Keep the PC powered on. The Manager blocks closing during this
    operation. Image downloads can take several minutes.
