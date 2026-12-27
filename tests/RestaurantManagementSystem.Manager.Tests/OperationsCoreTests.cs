@@ -8,7 +8,7 @@ public sealed class OperationsCoreTests
     private static readonly Restaurant Prod = new(Deployment.Production, "1.0.26");
     private static readonly Restaurant Stage = new(Deployment.Staging, "1.0.26");
 
-    private static string Fixture(Service service, bool staging = false)
+    internal static string Fixture(Service service, bool staging = false)
     {
         var key = service switch { Service.Database => "db", Service.Api => "api", _ => "client" };
         var project = staging ? "rms-staging" : "restaurantmanagementsystem";

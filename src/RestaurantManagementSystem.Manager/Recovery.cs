@@ -88,7 +88,7 @@ public partial class ManagerUpgrade
 
         IsEnabled = false;
         Progress.IsIndeterminate = true;
-        Status.Text = "Verifying signed Setup, installed files and local servicesвЂ¦";
+        Status.Text = "Verifying signed Setup, installed files and local services…";
         try
         {
             if (Process.GetProcessesByName("RMS-Manager").Length != 0)
@@ -102,8 +102,6 @@ public partial class ManagerUpgrade
             await client.VerifyManagerAsync(release, bytes, CancellationToken.None);
             await CheckFiles(client, SetupKit.VerifyPackage(release));
             using var kit = new SetupKit(release);
-            var helper = SetupKit.Resource("maintenance.ps1");
-            var script = Path.Combine(_root, "Manager", "maintenance.ps1");
             if (!remove && File.Exists(Target) && LocalVersion() > VersionNumber)
                 throw new SetupProblem("A newer Manager is installed. Download the latest Setup.");
             if (Environment.ProcessPath!.StartsWith(_root + @"\", StringComparison.OrdinalIgnoreCase))
@@ -115,7 +113,7 @@ public partial class ManagerUpgrade
                 if (SignIn.Registered(Target)) SignIn.Configure(Target, false);
                 SetupKit.RemoveShortcuts(Target);
                 Status.Text = $"RMS removed. Keep the protected {_root}-Removed-* archive private. Close Setup before starting a new installation.";
-                Next.IsEnabled = false;
+                Next.IsEnabled = RepairButton.IsEnabled = false;
                 Options.Visibility = Visibility.Collapsed;
                 return;
             }
@@ -126,16 +124,7 @@ public partial class ManagerUpgrade
                 if (Process.GetProcessesByName("RMS-Manager").Length != 0 ||
                     File.Exists(_root + @"-Logs\Production\pending-release.json"))
                     throw new SetupProblem("Close Manager and check pending releases before resuming.");
-                Directory.CreateDirectory(Path.GetDirectoryName(Target)!);
-                Regular(Path.GetDirectoryName(Target)!);
-                // Each missing file can be reconstructed independently after a power interruption.
-                foreach (var (file, data) in new[] { (script, helper), (Target, bytes) })
-                {
-                    if (!File.Exists(file)) { using var output = new FileStream(file, FileMode.CreateNew); output.Write(data); }
-                }
-                if (!Same(script, helper) || !Same(Target, bytes)) ManagerFiles.Replace(_root, bytes, helper);
-                if (!Same(script, helper) || !Same(Target, bytes)) throw new InvalidDataException();
-                ManagerFiles.RecordInstallation(Target, bytes, helper);
+                ManagerFiles.Replace(_root, bytes);
                 kit.CreateShortcuts(Target);
                 var startup = Startup.IsChecked != true || SignIn.Configure(Target, true);
                 _done = true;

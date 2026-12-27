@@ -49,7 +49,7 @@ public partial class MainWindow : Window
                 return;
             }
             var question = recovery
-                ? "Download verified Setup and close Manager? You can then choose Resume or review removal. No data will be changed until you confirm."
+                ? "Download verified Setup and close Manager? You can then repair Manager, resume setup or review removal. No data will be changed until you confirm."
                 : $"Download Manager {release.Latest} and close this window? Review the update in the signed updater before it replaces any files.";
             if (MessageBox.Show(this, question, recovery ? "Repair or remove" : "Update Manager", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
             {
@@ -128,7 +128,7 @@ public partial class MainWindow : Window
             Operation.Enable => "Enable the existing nightly Production backup task with its current schedule and retention settings?",
             Operation.Recover => "Start Docker Desktop if needed and start stopped Production services, including the database? Docker may also resume other containers under its restart policies.",
             Operation.Restart => "Restart the Production API and frontend? Stop taking orders first. The database will keep running.",
-            Operation.Backup => "Create a manual Production backup on drive D? Manual backups are kept until you remove them.",
+            Operation.Backup => $"Create a manual Production backup in {vm.BackupPath}? Manual backups are kept until you remove them.",
             _ => null // Rollback confirmation is inside the deployer after preflight.
         };
         if (question != null && MessageBox.Show(this, $"{question}\n\n{vm.Root}", "Restaurant System Manager",

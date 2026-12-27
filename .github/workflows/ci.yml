@@ -89,9 +89,6 @@ jobs:
       - name: Verify manual rollback safeguards
         shell: powershell
         run: .\tests\manual-rollback.ps1
-      - name: Test Manager maintenance with disposable services and tasks
-        shell: powershell
-        run: .\tests\manager-maintenance.ps1
       - name: Test Staging Manager maintenance with simulated resources
         shell: powershell
         run: .\tests\staging-maintenance.ps1
@@ -111,7 +108,7 @@ jobs:
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: '10.0.x'
-      - name: Test Manager update handoff with disposable Windows scripts
+      - name: Test native maintenance, repair and Manager update handoff
         run: dotnet test tests/RestaurantManagementSystem.Manager.Tests -c Release
       - name: Publish the Windows Manager preview
         run: dotnet publish src/RestaurantManagementSystem.Manager -c Release -r win-x64 --self-contained true -o manager-preview
@@ -127,11 +124,12 @@ jobs:
           if ((Get-Item "$dir/RMS-Setup.exe").VersionInfo.FileVersion -ne "$version.0") { throw 'Incorrect Manager executable version.' }
           $process = Start-Process "$dir/RMS-Setup.exe" -ArgumentList '--check-package' -PassThru -Wait -WindowStyle Hidden
           if ($process.ExitCode -ne 0) { throw 'The setup package failed its offline check.' }
-      - name: Verify the dashboard helper is included
+      - name: Verify native Manager packaging
         shell: powershell
         run: |
-          if ((Get-FileHash .\manager-preview\maintenance.ps1).Hash -ne (Get-FileHash .\src\RestaurantManagementSystem.Manager\maintenance.ps1).Hash) {
-            throw 'Unexpected Manager maintenance script.'
+          if ((Test-Path .\manager-preview\maintenance.ps1) -or
+              !(Test-Path .\manager-preview\RestaurantManagementSystem.Operations.Core.dll)) {
+            throw 'Unexpected Manager package layout.'
           }
       - name: Publish developer Staging Manager
         run: dotnet publish src/RestaurantManagementSystem.StagingManager -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o staging-manager

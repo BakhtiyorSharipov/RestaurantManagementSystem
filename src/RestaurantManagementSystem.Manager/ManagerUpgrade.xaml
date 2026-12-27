@@ -11,12 +11,13 @@
     <TextBlock Text="Existing restaurant detected" FontSize="24" FontWeight="SemiBold"/>
     <TextBlock Name="Details" Margin="0,10" FontSize="16" TextWrapping="Wrap"/>
     <Border Background="White" Padding="16" CornerRadius="8">
-      <TextBlock TextWrapping="Wrap" FontSize="15" LineHeight="23" Text="Close the old Manager first. This replaces only the Manager executable and its maintenance helper. Restaurant services, accounts, data, backups and schedules stay in place. Use Software updates in Manager to update the restaurant separately."/>
+      <TextBlock TextWrapping="Wrap" FontSize="15" LineHeight="23" Text="Close the old Manager first. Repair Manager verifies the signed download and replaces only Manager and its checksum. Docker can be offline. Restaurant services, accounts, data, backups and schedules stay in place. Use Software updates in Manager to update the restaurant separately."/>
     </Border>
+    <Button Name="RepairButton" Content="Repair Manager" Background="#00765E" Foreground="White" Padding="20,9" HorizontalAlignment="Left" Margin="0,12,0,0" Click="Repair"/>
     <StackPanel Name="Options">
       <Border Background="White" Padding="16" Margin="0,10,0,0" CornerRadius="8">
         <StackPanel>
-          <TextBlock FontWeight="SemiBold" FontSize="16" Text="Resume setup or repair Manager"/>
+          <TextBlock FontWeight="SemiBold" FontSize="16" Text="Resume interrupted setup"/>
           <TextBlock Margin="0,5" TextWrapping="Wrap" Text="For an existing, running restaurant. Verify files, complete the backup and restore Manager. Select missing features to add. Existing schedules stay unchanged."/>
           <WrapPanel Margin="0,6">
             <CheckBox Name="BackupTask" Content="Nightly backup" Margin="0,0,18,0"/>

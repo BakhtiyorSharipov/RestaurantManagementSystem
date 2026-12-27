@@ -54,7 +54,7 @@ internal static class SignIn
     }
 
     internal static Task<Dashboard> WaitForDocker(string root, Version version, bool checkServices) =>
-        PollAsync(() => Maintenance.RunAsync(root, Operation.Status, version, ""), checkServices,
+        PollAsync(() => Maintenance.ProbeAsync(root, version), checkServices,
             LaunchDocker, () => Task.Delay(5000));
 
     private static void LaunchDocker()

@@ -28,33 +28,32 @@ public partial class ManagerUpgrade : Window
         Details.Text = $"{_root}    •    Manager package {VersionNumber}";
         try
         {
-            if (!File.Exists(Target) || !File.Exists(Path.Combine(_root, "Manager", "maintenance.ps1")))
-            {
-                Status.Text = "Manager installation is incomplete. Use Resume once Docker and the restaurant are running.";
-                return;
-            }
-            ManagerFiles.Validate(_root);
+            ManagerFiles.Validate(_root, repair: true);
             var app = ReleasePolicy.InstalledVersion(_root);
             if (app > VersionNumber) throw new InvalidDataException();
             Details.Text += $"    •    Restaurant {app}";
-            if (LocalVersion() == VersionNumber && (!Same(Target, File.ReadAllBytes(Environment.ProcessPath!)) ||
-                !Same(Path.Combine(_root,"Manager","maintenance.ps1"), SetupKit.Resource("maintenance.ps1"))))
+            if (!File.Exists(Target))
             {
-                Status.Text = "Manager integrity check failed. Check Windows for threats before using Resume to repair.";
+                Status.Text = "Manager is missing. Use Repair Manager to restore it without changing restaurant services.";
+                return;
+            }
+            if (LocalVersion() > VersionNumber)
+            {
+                Status.Text = "A newer Manager is installed. Download the latest signed Setup.";
+                RepairButton.IsEnabled = false;
                 return;
             }
             if (LocalVersion() == VersionNumber)
-                ManagerFiles.VerifyInstallation(Target, SetupKit.Resource("maintenance.ps1"));
-            if (LocalVersion() >= VersionNumber)
             {
-                Status.Text = "Manager is already at this version or newer. Open Manager to check restaurant updates.";
+                VerifyLocal();
+                Status.Text = "Manager is up to date.";
                 Next.Content = "Open Manager";
                 _done = true;
             }
             else Status.Text = "The latest release, installation kit and executable signatures will be checked before replacement.";
             Next.IsEnabled = true;
         }
-        catch { Status.Text = "Check the installed Manager, folder permissions and any pending deployment. Fresh installation is blocked to protect your data."; }
+        catch { Status.Text = "Manager could not be verified. Check for threats and pending deployments, then use Repair Manager."; }
     }
 
     private Version LocalVersion()
@@ -65,15 +64,31 @@ public partial class ManagerUpgrade : Window
 
     private void Dismiss(object sender, RoutedEventArgs e) => Close();
 
-    private async void Advance(object sender, RoutedEventArgs e)
+    private void VerifyLocal()
     {
-        if (_done)
+        ManagerFiles.VerifyInstallation(Target);
+        if (!Same(Target, File.ReadAllBytes(Environment.ProcessPath!))) throw new InvalidDataException();
+    }
+
+    private void Repair(object sender, RoutedEventArgs e) => Run(true);
+    private void Advance(object sender, RoutedEventArgs e) => Run(false);
+
+    private async void Run(bool repair)
+    {
+        if (Progress.IsIndeterminate) return;
+        if (_done && !repair)
         {
-            try { Process.Start(new ProcessStartInfo(Target) { WorkingDirectory = _root, UseShellExecute = false }); Close(); }
-            catch { Status.Text = "Open Manager using the desktop shortcut."; }
+            try
+            {
+                VerifyLocal();
+                Process.Start(new ProcessStartInfo(Target) { WorkingDirectory = _root, UseShellExecute = false });
+                Close();
+            }
+            catch { Status.Text = "Check the installed files and use Repair Manager."; }
             return;
         }
-        Next.IsEnabled = Cancel.IsEnabled = false;
+        var enabled = Next.IsEnabled;
+        RepairButton.IsEnabled = Options.IsEnabled = Next.IsEnabled = Cancel.IsEnabled = false;
         Progress.IsIndeterminate = true;
         Status.Text = "Checking signed release and Manager package…";
         try
@@ -92,11 +107,13 @@ public partial class ManagerUpgrade : Window
             {
                 if (Process.GetProcessesByName("RMS-Manager").Length != 0)
                     throw new SetupProblem("Close the running RMS Manager, then retry.");
-                if (ReleasePolicy.InstalledVersion(_root) > VersionNumber || LocalVersion() >= VersionNumber)
+                if (System.IO.Path.Exists(System.IO.Path.Combine(_root + "-Logs", "Production", "pending-release.json")))
+                    throw new SetupProblem("A Production release is pending. Review the release records before repairing Manager.");
+                ManagerFiles.Validate(_root, repair);
+                if (ReleasePolicy.InstalledVersion(_root) > VersionNumber ||
+                    (File.Exists(Target) && (LocalVersion() > VersionNumber || (!repair && LocalVersion() == VersionNumber))))
                     throw new InvalidDataException();
-                var helper = SetupKit.Resource("maintenance.ps1");
-                ManagerFiles.Replace(_root, bytes, helper);
-                ManagerFiles.RecordInstallation(Target, bytes, helper);
+                ManagerFiles.Replace(_root, bytes);
             }
             finally { mutex.ReleaseMutex(); }
             _done = true;
@@ -106,8 +123,13 @@ public partial class ManagerUpgrade : Window
         catch (SetupProblem problem) { Status.Text = problem.Message; }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            Status.Text = "Update could not be verified. Close Manager, check the signed download and folder permissions, then retry. Keep the installation and any .previous files.";
+            Status.Text = "Manager replacement could not be verified. Close Manager, check the signed download and folder permissions, then retry. Keep the installation and any .previous files.";
         }
-        finally { Progress.IsIndeterminate = false; Next.IsEnabled = Cancel.IsEnabled = true; }
+        finally
+        {
+            Progress.IsIndeterminate = false;
+            RepairButton.IsEnabled = Options.IsEnabled = Cancel.IsEnabled = true;
+            Next.IsEnabled = _done || enabled;
+        }
     }
 }

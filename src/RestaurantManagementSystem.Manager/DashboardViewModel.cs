@@ -114,9 +114,8 @@ public sealed partial class ReleasesViewModel
         {
             InvalidateDashboard();
             ReadVersion();
-            Activity = action == Operation.Recover ? e switch
+            Activity = e is RecoveryProblem failure ? failure.Message : action == Operation.Recover ? e switch
             {
-                RecoveryProblem problem => problem.Message,
                 System.IO.FileNotFoundException => "Docker Desktop or a Manager file was not found. Start Docker from the Windows Start menu and refresh.",
                 TimeoutException => "Docker did not become ready within three minutes. Check Docker Desktop and refresh.",
                 OperationCanceledException => "The health check timed out. Refresh Overview and check the Docker engine.",

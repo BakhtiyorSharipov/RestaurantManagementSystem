@@ -11,11 +11,18 @@ public partial class App : System.Windows.Application
             try
             {
                 RestaurantManagementSystem.Manager.Core.ManagerFiles.VerifyInstallation(
-                    Environment.ProcessPath!, SetupKit.Resource("maintenance.ps1"));
+                    Environment.ProcessPath!);
             }
-            catch
+            catch (Exception error)
             {
-                System.Windows.MessageBox.Show("Manager files could not be verified. Check Windows for threats, then use Resume in a verified RMS-Setup.exe. No maintenance was started.", "Restaurant System Manager");
+                var issue = error switch
+                {
+                    System.IO.FileNotFoundException => "The Manager checksum file is missing.",
+                    UnauthorizedAccessException => "Windows denied access to Manager files.",
+                    System.IO.InvalidDataException => "Manager failed its file integrity check.",
+                    _ => "Manager files could not be read."
+                };
+                System.Windows.MessageBox.Show(issue + " Check Windows for threats, then use Repair Manager in a verified RMS-Setup.exe. No maintenance was started.", "Restaurant System Manager");
                 Shutdown(1);
                 return;
             }

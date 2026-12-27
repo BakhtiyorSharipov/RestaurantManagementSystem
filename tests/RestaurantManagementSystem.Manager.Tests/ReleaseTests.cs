@@ -10,24 +10,27 @@ namespace RestaurantManagementSystem.Manager.Tests;
 public sealed class ReleaseTests
 {
     [Fact]
-    public void InstallationDetectsChangedExecutableHelperAndMissingRecord()
+    public void InstallationDetectsChangedExecutableAndMissingRecordWithoutHelper()
     {
         var folder = Directory.CreateTempSubdirectory();
         try
         {
             var app = Path.Combine(folder.FullName, "RMS-Manager.exe");
             var script = Path.Combine(folder.FullName, "maintenance.ps1");
-            byte[] bytes = [1,2,3], helper = [4,5];
+            byte[] bytes = [1,2,3];
             File.WriteAllBytes(app, bytes);
-            File.WriteAllBytes(script, helper);
-            Assert.Throws<FileNotFoundException>(() => ManagerFiles.VerifyInstallation(app, helper));
-            ManagerFiles.RecordInstallation(app, bytes, helper);
-            ManagerFiles.VerifyInstallation(app, helper);
+
+            Assert.Throws<FileNotFoundException>(() => ManagerFiles.VerifyInstallation(app));
+            ManagerFiles.RecordInstallation(app, bytes);
+            ManagerFiles.VerifyInstallation(app);
             File.WriteAllBytes(app, [3,2,1]);
-            Assert.Throws<InvalidDataException>(() => ManagerFiles.VerifyInstallation(app, helper));
+            Assert.Throws<InvalidDataException>(() => ManagerFiles.VerifyInstallation(app));
             File.WriteAllBytes(app, bytes);
+            ManagerFiles.VerifyInstallation(app);
             File.WriteAllBytes(script, [5,4]);
-            Assert.Throws<InvalidDataException>(() => ManagerFiles.VerifyInstallation(app, helper));
+            ManagerFiles.VerifyInstallation(app);
+            File.WriteAllText(app + ".sha256", new string('0', 64));
+            Assert.Throws<InvalidDataException>(() => ManagerFiles.VerifyInstallation(app));
         }
         finally { folder.Delete(true); }
     }
@@ -85,21 +88,34 @@ public sealed class ReleaseTests
             var logs = Directory.CreateDirectory(Path.Combine(root + "-Logs", "Production"));
             var pending = Path.Combine(logs.FullName, "pending-release.json");
             File.WriteAllText(pending, "pending");
-            Assert.Throws<InvalidDataException>(() => ManagerFiles.Replace(root, [1], [2]));
+            Assert.Throws<InvalidDataException>(() => ManagerFiles.Replace(root, [1]));
             File.Delete(pending);
             if (OperatingSystem.IsWindows())
             {
                 using var locked = File.Open(exe, FileMode.Open, FileAccess.Read, FileShare.Read);
-                Assert.ThrowsAny<IOException>(() => ManagerFiles.Replace(root, [1], [2]));
+                Assert.ThrowsAny<IOException>(() => ManagerFiles.Replace(root, [1]));
                 Assert.Equal("old helper", File.ReadAllText(script));
             }
-            ManagerFiles.Replace(root, [1], [2]);
+            ManagerFiles.Replace(root, [1]);
             Assert.Equal("old Manager", File.ReadAllText(exe + ".previous"));
-            Assert.Equal("old helper", File.ReadAllText(script + ".previous"));
+            Assert.Equal("old helper", File.ReadAllText(script));
             Assert.Equal(new byte[]{1}, File.ReadAllBytes(exe));
-            Assert.Equal(new byte[]{2}, File.ReadAllBytes(script));
-            ManagerFiles.Replace(root, [3], [4]);
+            ManagerFiles.VerifyInstallation(exe);
+            File.Delete(script);
+            if (OperatingSystem.IsWindows())
+            {
+                using var locked = File.OpenRead(exe + ".sha256");
+                Assert.ThrowsAny<IOException>(() => ManagerFiles.Replace(root, [9]));
+                ManagerFiles.VerifyInstallation(exe);
+                Assert.Equal(new byte[] { 1 }, File.ReadAllBytes(exe));
+            }
+            ManagerFiles.Replace(root, [3]);
             Assert.Equal(new byte[]{1}, File.ReadAllBytes(exe + ".previous"));
+            File.Delete(exe);
+            File.Delete(exe + ".sha256");
+            ManagerFiles.Replace(root, [5]);
+            ManagerFiles.VerifyInstallation(exe);
+            Assert.False(File.Exists(script));
             Assert.Equal("pinned", File.ReadAllText(deployment));
             Assert.Equal("RMS_VERSION=1.0.19", File.ReadAllText(Path.Combine(root, ".env")));
             Assert.Equal("existing compose", File.ReadAllText(Path.Combine(root, "docker-compose.yml")));
