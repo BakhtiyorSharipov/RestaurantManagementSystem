@@ -1,3 +1,4 @@
+using Rms.Staging;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -21,7 +22,7 @@ public class NativeMaintenanceTests
 
         public Task<string> InspectAsync(Restaurant restaurant, Service service, CancellationToken token)
         {
-            var item = JsonNode.Parse(OperationsCoreTests.Fixture(service))!;
+            var item = JsonNode.Parse(OperationsCoreTests.Fixture(service, restaurant.Environment == Deployment.Staging))!;
             item[0]!["Config"]!["Labels"]!["com.docker.compose.project.working_dir"] =
                 WrongFolder && service == Service.Frontend ? "other" : "folder";
             item[0]!["Id"] = new string(Changed && ++reads > 3 ? 'f' : (char)('a' + (int)service), 64);
@@ -43,6 +44,38 @@ public class NativeMaintenanceTests
                 .RestoreAsync(restart, check ?? (() => { }), default);
     }
 
+    [Fact]
+    public async Task StagingApprovalBindsReleaseAndContainerIdentity()
+    {
+        var docker = new Simulated();
+        var control = new ServiceControl(new(Deployment.Staging,"1.0.26"),"folder",docker);
+        var items = new List<Container>();
+        foreach (var service in Enum.GetValues<Service>()) items.Add(await control.ReadAsync(service,default));
+        var preview = new List<string>();
+        var approval = NativeCare.Review(Care.Restart,"1.0.26",items,preview.Add);
+        Assert.Single(preview);
+        Assert.NotEqual(approval,NativeCare.Review(Care.Restart,"1.0.27",items,_ => {}));
+        items[2] = items[2] with { Id = new string('d',64) };
+        Assert.NotEqual(approval,NativeCare.Review(Care.Restart,"1.0.26",items,_ => {}));
+        await Assert.ThrowsAsync<OperationFailure>(() => control.RestoreAsync(true,()=>{},default,items));
+        Assert.Empty(docker.Writes);
+        items[1] = items[1] with { Health = Health.Stopped };
+        Assert.Throws<InvalidDataException>(() => NativeCare.Review(Care.Restart,"1.0.26",items,_ => {}));
+        preview.Clear();
+        NativeCare.Review(Care.Recover,"1.0.26",items,preview.Add);
+        Assert.Equal("Plan Start stopped Staging Api",Assert.Single(preview));
+    }
+
+    [Fact]
+    public void StagingStorageSeparatesSystemAndDataSpace()
+    {
+        var lines = NativeCare.Storage("Images|1GB|0B (0%)","rms-api:1.0.26|1GB|abcdef\nrms-api-staging:1.0.26|1GB|abc",
+            [("C:",(10L<<30)-1),("D:",10L<<30)]).ToArray();
+        Assert.Equal(4,lines.Length);
+        Assert.Contains("Deployment blocked",lines[0]);
+        Assert.Contains("Low headroom",lines[1]);
+        Assert.Contains("rms-api-staging",lines[3]);
+    }
     [Fact]
     public async Task RecoveryStartsOnlyStoppedServicesInOrder()
     {

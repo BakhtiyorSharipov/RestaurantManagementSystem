@@ -1,3 +1,4 @@
+using RestaurantManagementSystem.Operations.Core;
 using System.Windows;
 using System.Windows.Controls;
 using RestaurantManagementSystem.Manager.Core;
@@ -133,6 +134,33 @@ public partial class MainWindow
             {
                 await Task.Run(async () =>
                 {
+                    if (action is Care.Inspect or Care.Recover or Care.Restart)
+                    {
+                        var cli = DockerPaths.Current().Cli ?? throw new InvalidDataException("Docker CLI unavailable.");
+                        void Report(string value)
+                        {
+                            if (token == null) preview.Add(value);
+                            if (!value.StartsWith("Review ")) ((IProgress<string>)progress).Report(value);
+                        }
+                        if (action == Care.Inspect)
+                        {
+                            const string host = "--host=npipe:////./pipe/dockerDesktopLinuxEngine";
+                            var usage = await Dashboard.DockerQuery(cli,host,"system","df","--format","{{.Type}}|{{.Size}}|{{.Reclaimable}}");
+                            var images = await Dashboard.DockerQuery(cli,host,"image","ls","--format","{{.Repository}}:{{.Tag}}|{{.Size}}|{{.ID}}");
+                            var drives = new[]{Environment.SystemDirectory,root,MaintenancePolicy.Folder}
+                                .Select(path => Path.GetPathRoot(path)!).Distinct(StringComparer.OrdinalIgnoreCase)
+                                .Select(path => (path,new DriveInfo(path).AvailableFreeSpace));
+                            foreach (var line in NativeCare.Storage(usage,images,drives)) Report(line);
+                            return;
+                        }
+                        void Check()
+                        {
+                            if (File.Exists(@"D:\RMS-Logs\Staging\pending.json") || Dashboard.Version(root) != current)
+                                throw new InvalidDataException("Deployment pending or version changed. Refresh first.");
+                        }
+                        await NativeCare.Run(root,current,action,token,new DesktopProbes(cli),Check,Report);
+                        return;
+                    }
                     OperationsPolicy.CheckScripts(root);
                     foreach (var script in new[]{"staging-maintenance","restore","staging-retention","image-retention"})
                         OperationsPolicy.VerifiedHash(root,"scripts/"+script+".ps1");
@@ -194,7 +222,7 @@ public partial class MainWindow
         }
         catch (Exception ex)
         {
-            CareStatus.Text = ex is InvalidDataException ? ex.Message : "Maintenance failed. Check Docker, the checkout and Staging logs.";
+            CareStatus.Text = ex is OperationFailure failure ? $"Staging check failed ({failure.Reason}). Refresh and verify Docker and the selected checkout." : ex is InvalidDataException ? ex.Message : "Maintenance failed. Check Docker, the checkout and Staging logs.";
         }
         finally
         {

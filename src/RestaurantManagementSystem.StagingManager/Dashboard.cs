@@ -1,5 +1,6 @@
+using RestaurantManagementSystem.Operations.Core;
 using System.Diagnostics;
-using System.Net.Http;
+
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using RestaurantManagementSystem.Manager.Core;
@@ -8,9 +9,6 @@ namespace Rms.Staging;
 
 internal record Dashboard(string Release, string Docker, string Api, string Database, string Client)
 {
-    private static readonly HttpClient Local = new(new HttpClientHandler { UseProxy=false, AllowAutoRedirect=false })
-        { Timeout = TimeSpan.FromSeconds(3) };
-
     internal static string Version(string root)
     {
         try
@@ -37,7 +35,7 @@ internal record Dashboard(string Release, string Docker, string Api, string Data
         return summary + (File.Exists(Path.Combine(logs,"pending.json")) ? "    ·    Pending release" : "");
     }
 
-    private static async Task<string> DockerQuery(string cli, params string[] args)
+    internal static async Task<string> DockerQuery(string cli, params string[] args)
     {
         var start = new ProcessStartInfo(cli)
         {
@@ -67,27 +65,17 @@ internal record Dashboard(string Release, string Docker, string Api, string Data
             if (pipe != "npipe:////./pipe/dockerDesktopLinuxEngine") throw new IOException();
             const string host = "npipe:////./pipe/dockerDesktopLinuxEngine";
             docker = await DockerQuery(cli,"--host",host,"info","--format","{{.ServerVersion}}");
-            var output = await DockerQuery(cli,"--host",host,"inspect","--type","container","--format",
-                "{{.Name}}|{{.Config.Image}}|{{.State.Status}}|{{if .State.Health}}{{.State.Health.Status}}{{end}}",
-                "rms-staging-api-1","rms-staging-db-1","rms-staging-client-1");
-            string Status(string service, string image)
+            var site = new Restaurant(Deployment.Staging,version);
+            var snapshot = await new DockerHealth(new DesktopProbes(cli)).CheckAsync(site);
+            if (snapshot.EngineError is Failure error) return new(release,error.ToString(),"Unknown","Unknown","Unknown");
+            string Status(Service service)
             {
-                var fields = output.Split('\n').Select(s => s.Trim().Split('|')).Single(f => f[0] == $"/rms-staging-{service}-1");
-                if (fields[1] != image) return "Check image";
-                if (fields[2] != "running") return fields[2];
-                return fields[3] == "" ? "Running" : fields[3];
+                var result = snapshot.Services.Single(s => s.Service == service);
+                if (result.Container is not { } item) return result.Error?.ToString() ?? "Unknown";
+                if (!string.Equals(item.WorkingDirectory,root,StringComparison.OrdinalIgnoreCase)) return "Check checkout";
+                return service == Service.Frontend && item.Health == Health.Healthy ? "HTTP 200" : item.Health.ToString();
             }
-            var client = Status("client","rms-client-staging:"+version);
-            if (client == "Running")
-            {
-                try
-                {
-                    using var response = await Local.GetAsync("http://127.0.0.1:8081/",HttpCompletionOption.ResponseHeadersRead);
-                    client = "HTTP " + (int)response.StatusCode;
-                }
-                catch (Exception) { client = "Unreachable"; }
-            }
-            return new(release,docker,Status("api","rms-api-staging:"+version),Status("db","postgres:16-alpine"),client);
+            return new(release,docker,Status(Service.Api),Status(Service.Database),Status(Service.Frontend));
         }
         catch (Exception) { return new(release,docker,"Unknown","Unknown","Unknown"); }
     }
