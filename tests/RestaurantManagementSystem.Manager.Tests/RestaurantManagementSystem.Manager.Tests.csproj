@@ -11,6 +11,7 @@
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
     <Using Include="Xunit" />
     <ProjectReference Include="../../src/RestaurantManagementSystem.Manager.Core/RestaurantManagementSystem.Manager.Core.csproj" />
+    <ProjectReference Include="../../src/RestaurantManagementSystem.Operations.Core/RestaurantManagementSystem.Operations.Core.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="../../src/RestaurantManagementSystem.StagingManager/OperationsPolicy.cs" Link="OperationsPolicy.cs"/>
