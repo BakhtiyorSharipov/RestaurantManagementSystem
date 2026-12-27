@@ -1,52 +1,424 @@
+using System.Formats.Tar;
+using System.IO.Compression;
+using System.Security.Cryptography;
 using System.Text.Json;
 using RestaurantManagementSystem.Manager.Core;
+using RestaurantManagementSystem.Operations.Core;
 
 namespace RestaurantManagementSystem.Manager.Tests;
 
-public sealed class KitMaintenanceTests
+public sealed class KitMaintenanceTests : IDisposable
 {
-    [Fact]
-    public async Task WindowsBackupAndRollbackHandoffsAreScopedAndChecked()
+    private readonly DirectoryInfo temp = Directory.CreateTempSubdirectory();
+    public void Dispose() => temp.Delete(true);
+    private string Root => Path.Combine(temp.FullName, "RMS");
+    private ProductionRecords Records => new(Root);
+    private const string Old = "1.0.1", Next = "1.0.2", Initial = "20260101000000_Test";
+    private const string Project = "restaurantmanagementsystem";
+    private static readonly string Commit = new('a', 40);
+    private static readonly string Db = new('d', 64), Api = new('a', 64), Client = new('c', 64);
+    private static string Reference(string key) => $"ghcr.io/bakhtiyorsharipov/rms-{key}@sha256:{new string('9', 64)}";
+    private static ReleasePlan Plan(string version) => new(version, Commit,
+        new() { ["api"] = Reference("api"), ["client"] = Reference("client") }, Initial);
+    private static string Hash(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes));
+    private static byte[] Archive(string name = "./images/test.jpg", TarEntryType type = TarEntryType.RegularFile)
     {
-        if (!OperatingSystem.IsWindows()) return;
-        var tmp = Directory.CreateTempSubdirectory("RMS kit ");
-        try
+        using var buffer = new MemoryStream();
+        using (var gzip = new GZipStream(buffer, CompressionMode.Compress, true))
+        using (var writer = new TarWriter(gzip))
         {
-            var root = Path.Combine(tmp.FullName, "RMS");
-            var scripts = Directory.CreateDirectory(Path.Combine(root, "scripts")).FullName;
-            var records = new ProductionRecords(root);
-            var kit = new KitMaintenance(root, records);
-            Directory.CreateDirectory(records.Logs);
-            File.WriteAllText(Path.Combine(root, ".env"), "RMS_VERSION=1.0.26");
-            var backup = Directory.CreateDirectory(Path.Combine(records.Backups, "2026-12-27_10-11-12-123")).FullName;
-            foreach (var name in new[] { "database.dump", "uploads.tar.gz", "images.txt" })
-                File.WriteAllText(Path.Combine(backup, name), "fixture");
-            File.WriteAllText(Path.Combine(scripts, "backup-policy.ps1"), "function Read-PortableBackup() {}");
-            File.WriteAllText(Path.Combine(scripts, "backup.ps1"), """
-                param($Environment)
-                if ($Environment -cne "Production") { exit 1 }
-                Write-Host "Location: $((Get-Location).Path)-Backups\Production\2026-12-27_10-11-12-123"
-                """);
-            await kit.BackupAsync();
-            Assert.Equal("Manual", Assert.Single(records.History()).Kind);
-            var id = "sha256:" + new string('4',64);
-            File.WriteAllText(Path.Combine(records.Logs,"release-1.0.26.json"), JsonSerializer.Serialize(new {
-                version = "1.0.26", environment = "Production", previous = "1.0.21", commit = new string('b',40),
-                migrationsBefore = "A", migrationsAfter = "A", previousImages = new { api = id, client = id }
-            }));
-            var deploy = Path.Combine(scripts, "deploy.ps1");
-            File.WriteAllText(deploy, """
-                param($Environment,$Version,[switch]$ManualRollback,[switch]$UseExistingImages,$ManagerRollbackFrom,[switch]$PassThru)
-                if (!$ManualRollback -or !$UseExistingImages -or !$PassThru -or $ManagerRollbackFrom -ne '1.0.26' -or
-                    $Version -ne '1.0.21' -or $Environment -cne 'Production') { exit 1 }
-                Write-Host 'RMS:cancelled'
-                """);
-            var version = new Version(1,0,26);
-            await Assert.ThrowsAsync<InvalidDataException>(() => kit.RollbackAsync(version, "1.0.20"));
-            Assert.False(await kit.RollbackAsync(version, "1.0.21"));
-            File.WriteAllText(deploy, "exit 0");
-            await Assert.ThrowsAsync<InvalidDataException>(() => kit.RollbackAsync(version, "1.0.21"));
+            var entry = new PaxTarEntry(type, name);
+            if (type == TarEntryType.RegularFile) entry.DataStream = new MemoryStream([7, 8]);
+            else entry.LinkName = "/tmp/unsafe";
+            writer.WriteEntry(entry);
         }
-        finally { tmp.Delete(true); }
+        return buffer.ToArray();
+    }
+
+    private sealed class Fake(string root) : IDockerCommands
+    {
+        public readonly List<string> Calls = [];
+        public string Schema = Initial, Active = Old;
+        public bool FailSwitch, FailMigration, Foreign, Missing, BadHash;
+        public string? Owner, MigrateTo;
+        public bool SharedNetwork;
+        private byte[] uploads = Archive();
+        private readonly Dictionary<string, string> tags = [];
+        private static string Image(string key) => "sha256:" + new string(key.EndsWith(Old) ? '1' : '2', 64);
+
+        public string Run(string[] args, string? version = null, string? input = null)
+        {
+            var cmd = string.Join(' ', args);
+            Calls.Add(cmd);
+            if (args[0] == "context") return "npipe:////./pipe/dockerDesktopLinuxEngine";
+            if (args[0] == "version") return "linux/amd64";
+            if (cmd == "compose version --short") return "5.8.1";
+            if (args[0] == "compose")
+            {
+                Assert.Contains(Path.Combine(root, ".env"), args);
+                if (cmd.EndsWith("config --format json"))
+                {
+                    object Service(string key, string source, string target) => new
+                    {
+                        image = key == "db" ? "postgres:16-alpine" : $"rms-api:{version}",
+                        volumes = new[] { new { type = "volume", source, target } }
+                    };
+                    return JsonSerializer.Serialize(new
+                    {
+                        name = Project,
+                        services = new
+                        {
+                            db = Service("db", "db", "/var/lib/postgresql/data"),
+                            api = Service("api", "uploads", "/app/wwwroot/uploads"),
+                            client = new { image = $"rms-client:{version}", ports = new[] { new { published = "8080" } } }
+                        },
+                        volumes = new { db = new { name = Project + "_postgres_data" }, uploads = new { name = Project + "_restaurant_uploads" } }
+                    });
+                }
+                if (cmd.EndsWith(" images")) return "rms-db postgres\nrms-api image\nrms-client image";
+                if (cmd.Contains("efbundle") && FailMigration) throw new IOException();
+                if (cmd.Contains("efbundle") && MigrateTo != null) Schema = MigrateTo;
+                if (cmd.EndsWith("--seed-owner")) Owner = input;
+                if (args.Contains("up") && !cmd.EndsWith(" db"))
+                {
+                    Active = version!;
+                    if (FailSwitch && version == Next) throw new IOException();
+                }
+                return "";
+            }
+            if (args[0] == "inspect")
+            {
+                var key = args[^1][4..];
+                var db = key == "db";
+                var tag = $"rms-{key}:{Active}";
+                var labels = new Dictionary<string, string>
+                {
+                    ["com.docker.compose.project"] = Foreign ? "foreign" : Project,
+                    ["com.docker.compose.service"] = key,
+                    ["com.docker.compose.project.working_dir"] = root
+                };
+                return JsonSerializer.Serialize(new[] { new
+                {
+                    Id = db ? Db : key == "api" ? Api : Client, Name = "/rms-" + key,
+                    Config = new { Image = db ? "postgres:16-alpine" : tag, Labels = labels },
+                    Image = tags.GetValueOrDefault(tag,Image(tag)),
+                    Mounts = new[] { new { Type = "volume", Name = Project + (db ? "_postgres_data" : "_restaurant_uploads"),
+                        Destination = db ? "/var/lib/postgresql/data" : "/app/wwwroot/uploads" } },
+                    State = new { Running = true, Status = "running", Health = new { Status = "healthy" } }
+                }});
+            }
+            if (args[0] == "buildx" || args is ["image", "inspect", _])
+            {
+                var labels = new Dictionary<string, string>
+                {
+                    ["org.opencontainers.image.source"] = "https://github.com/BakhtiyorSharipov/RestaurantManagementSystem",
+                    ["org.opencontainers.image.revision"] = Commit
+                };
+                var data = JsonSerializer.Serialize(new
+                {
+                    Os = "linux",
+                    Architecture = "amd64",
+                    Config = new { Labels = labels },
+                    RepoDigests = new[] { args[^1] }
+                });
+                return args[0] == "buildx" ? data : "[" + data + "]";
+            }
+            if (args is ["network", "inspect", _])
+                return JsonSerializer.Serialize(new[] { new { Name = Project + "_default", Id = new string('e',64),
+                    Labels = new Dictionary<string,string> { ["com.docker.compose.project"] = Project },
+                    Containers = new[] { Db, Api, SharedNetwork ? "other" : Client }.ToDictionary(x => x,x => new { }) } });
+            if (args is ["volume", "inspect", var name])
+                return JsonSerializer.Serialize(new[] { new { Name = name, Driver = "local", Labels = new Dictionary<string,string>
+                {
+                    ["com.docker.compose.project"] = Project, ["com.docker.compose.volume"] = name[(Project.Length + 1)..]
+                }}});
+            if (args is ["image", "ls", "--format", _]) return string.Join('\n', tags.Keys);
+            if (args is ["ps", "-aq", "--no-trunc", "--filter", var filter]) return filter.EndsWith("postgres_data") ? Db : Api;
+            if (args[0] == "tag") tags[args[2]] = Image(args[1]);
+            if (args is ["image", "inspect", "--format", ..]) return tags.GetValueOrDefault(args[^1], Image(args[^1]));
+            if (args[0] == "create") return new string('f', 64);
+            if (args[0] == "cp" && args[2].EndsWith(":/tmp/uploads.tgz")) uploads = File.ReadAllBytes(args[1]);
+            if (args[0] == "cp" && args[1].Contains(":/tmp/") && !args[1].Contains(root))
+                File.WriteAllBytes(args[2], args[1].EndsWith(".dump") ? [1, 2] : uploads);
+            if (args.Contains("sha256sum"))
+                return BadHash ? "bad" : Hash(args[^1].EndsWith(".dump") ? [1, 2] : args[^1].EndsWith(".tgz") ? uploads : [7, 8]);
+            if (cmd.Contains("__EFMigrationsHistory")) return Schema;
+            if (cmd.Contains("pg_tables")) return "categories\nemployees\nexpense_categories\nexpenses\norder_items\norder_item_options\norder_number_counters\norders\npayments\nproduct_options\nproducts\nrestaurant_settings";
+            if (cmd.Contains("SELECT 1")) return "1";
+            if (args[0] == "ps" && Missing) return "rms-db";
+            return "";
+        }
+    }
+
+    private Lifecycle Ops(Fake fake) => new(Root, Root, fake, _ => { }) { Probe = _ => { }, Space = _ => { } };
+    private void Create()
+    {
+        Directory.CreateDirectory(Root);
+        Directory.CreateDirectory(Records.Logs);
+        Directory.CreateDirectory(Records.Backups);
+        File.WriteAllText(Path.Combine(Root, "docker-compose.yml"), "fixture");
+    }
+    private Fake Existing()
+    {
+        Create();
+        File.WriteAllText(Path.Combine(Root, ".env"), "RMS_VERSION=" + Old + "\r\nPOSTGRES_DB=restaurant\r\n");
+        return new(Root);
+    }
+
+    [Fact]
+    public void SetupChecksAreReadOnlyAndSeedUsesStdin()
+    {
+        var fake = new Fake(Root);
+        var ops = Ops(fake);
+        ops.InstallCore(Plan(Next), null, null, null, false, () => { }, Create);
+        Assert.False(Directory.Exists(Root));
+        Assert.DoesNotContain(fake.Calls, x => x.StartsWith("pull"));
+        const string password = "Test-password-123";
+        ops.InstallCore(Plan(Next), password, null, null, true, () => { }, Create);
+        Assert.Equal(password, fake.Owner);
+        Assert.DoesNotContain(fake.Calls, x => x.Contains(password));
+        Assert.DoesNotContain(password, File.ReadAllText(Path.Combine(Root, ".env")));
+        Assert.Equal("Nightly", Assert.Single(Records.History()).Kind);
+    }
+
+    [Fact]
+    public void RestoreUsesVerifiedSourceWithoutSeeding()
+    {
+        var fake = Existing();
+        var item = Ops(fake).Backup(Old, "Manual");
+        var source = BackupStore.Copy(item, temp.FullName);
+        Directory.Move(Root, Root + "-old");
+        var server = new Fake(Root);
+        Ops(server).InstallCore(Plan(Next), null, source.Folder, source.Hash, true, () => { }, Create);
+        Assert.Null(server.Owner);
+        Assert.Contains(server.Calls, c => c.Contains("pg_restore --exit-on-error --single-transaction"));
+        Assert.Contains(server.Calls, c => c.Contains("sha256sum /files/"));
+    }
+
+    [Fact]
+    public void OccupiedServerIsNeverOverwritten()
+    {
+        var fake = new Fake(Root) { Missing = true };
+        Assert.Throws<InvalidDataException>(() => Ops(fake).InstallCore(Plan(Next), "Test-password-123", null, null, true, () => { }, Create));
+        Assert.False(Directory.Exists(Root));
+    }
+
+    [Fact]
+    public void DeployAndRollbackOnlySwitchApplicationContainers()
+    {
+        var fake = Existing();
+        var ops = Ops(fake);
+        Assert.True(ops.Deploy(Old, Next, Plan(Next)));
+        Assert.Equal(Old, Records.Rollback(Version.Parse(Next)).Previous.ToString());
+        Assert.True(ops.Deploy(Next, Old, null));
+        Assert.Equal(Old, ReleasePolicy.InstalledVersion(Root)!.ToString());
+        Assert.Single(fake.Calls, c => c.Contains("efbundle"));
+        Assert.All(fake.Calls.Where(c => c.Contains(" up ")), c => Assert.EndsWith("api client", c));
+        Assert.False(Records.Pending);
+    }
+
+    [Fact]
+    public void FailedSwitchRestoresPreviousPairOnlyOnSameSchema()
+    {
+        var fake = Existing();
+        fake.FailSwitch = true;
+        Assert.False(Ops(fake).Deploy(Old, Next, Plan(Next)));
+        Assert.Equal(Old, fake.Active);
+        Assert.False(Records.Pending);
+    }
+
+    [Fact]
+    public void UncertainMigrationLeavesPendingAndBlocksMoreDeployments()
+    {
+        var fake = Existing();
+        fake.FailMigration = true;
+        Assert.Throws<IOException>(() => Ops(fake).Deploy(Old, Next, Plan(Next)));
+        Assert.True(Records.Pending);
+        Assert.Throws<InvalidDataException>(() => Ops(fake).Deploy(Old, Next, Plan(Next)));
+        Assert.DoesNotContain(fake.Calls, c => c.Contains(" up "));
+    }
+
+    [Fact]
+    public void ForeignIdentityAndTransferMismatchBlockChanges()
+    {
+        var fake = Existing();
+        fake.Foreign = true;
+        Assert.Throws<OperationFailure>(() => Ops(fake).Deploy(Old, Next, Plan(Next)));
+        fake.Foreign = false;
+        fake.BadHash = true;
+        Assert.Throws<InvalidDataException>(() => Ops(fake).Deploy(Old, Next, Plan(Next)));
+        Assert.False(Records.Pending);
+        Assert.DoesNotContain(fake.Calls, c => c.Contains("efbundle"));
+    }
+
+    [Theory]
+    [InlineData("./../escape", TarEntryType.RegularFile)]
+    [InlineData("/absolute", TarEntryType.RegularFile)]
+    [InlineData("./link", TarEntryType.SymbolicLink)]
+    public void RejectsUnsafeArchives(string name, TarEntryType type)
+    {
+        var file = Path.Combine(temp.FullName, "uploads.tar.gz");
+        File.WriteAllBytes(file, Archive(name, type));
+        Assert.Throws<InvalidDataException>(() => Lifecycle.CheckArchive(file));
+    }
+
+    [Fact]
+    public void ChangedSchemaBlocksAutomaticRollback()
+    {
+        var fake = Existing();
+        fake.FailSwitch = true;
+        fake.MigrateTo = Initial + "\n20260102000000_Next";
+        Assert.Throws<IOException>(() => Ops(fake).Deploy(Old, Next, Plan(Next) with { Schema = fake.MigrateTo }));
+        Assert.True(Records.Pending);
+        Assert.Single(fake.Calls, c => c.Contains(" up "));
+        Assert.Equal(Old, ReleasePolicy.InstalledVersion(Root)!.ToString());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void RemovalPreservesDataOnForeignNetworkOrBadBackup(bool shared)
+    {
+        var fake = new Fake(Root);
+        var ops = Ops(fake);
+        ops.InstallCore(Plan(Next), "Test-password-123", null, null, true, () => { }, Create);
+        fake.SharedNetwork = shared;
+        fake.BadHash = true;
+        fake.Calls.Clear();
+        var unregistered = false;
+        Assert.Throws<InvalidDataException>(() => ops.RecoverCore(Plan(Next), Plan(Next), true, () => { },
+            p => Directory.CreateDirectory(p), () => unregistered = true, ""));
+        Assert.False(unregistered);
+        Assert.DoesNotContain(fake.Calls, c => c.StartsWith("volume rm") || c.StartsWith("network rm"));
+        if (shared) Assert.DoesNotContain(fake.Calls, c => c.StartsWith("stop "));
+        else Assert.Contains("start " + Client, fake.Calls);
+    }
+
+    [Fact]
+    public void ResumeAndRetirePreserveBackupAndUnrecognizedFiles()
+    {
+        var fake = new Fake(Root);
+        var ops = Ops(fake);
+        ops.InstallCore(Plan(Next), "Test-password-123", null, null, true, () => { }, Create);
+        void Add(string relative, string content = "fixture")
+        {
+            var file = Path.Combine(Root, relative);
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            File.WriteAllText(file, content);
+        }
+        Add("scripts/restaurant-release.json", """{"migrations":["20260101000000_Test"]}""");
+        Add("src/RestaurantManagementSystem.Infrastructure/Migrations/20260101000000_Test.cs");
+        Add("docs/manager.md");
+        Add("docs/windows-install.md");
+        foreach (var name in "windows-kit install-restaurant restaurant-tasks environment backup backup-policy nightly-backup staging-retention restore deploy production-release update rollback rollback-policy image-policy image-retention".Split(' '))
+            Add($"scripts/{name}.ps1");
+        Add("Manager/RMS-Agent.exe");
+        Add("Manager/unknown.txt");
+        var pin = RestaurantSchedule.InstalledPin(Root);
+        fake.Calls.Clear();
+        var removed = false;
+        string archive = "";
+        void Recover(bool remove) => ops.RecoverCore(Plan(Next), Plan(Next), remove, () => { },
+            p => archive = Directory.CreateDirectory(p).FullName, () =>
+            {
+                Assert.Contains("stop " + Client, fake.Calls);
+                Assert.Equal(3, BackupStore.List(Records.Backups).Length);
+                removed = true;
+            }, pin);
+        Recover(false);
+        Assert.False(removed);
+        Assert.DoesNotContain(fake.Calls, c => c.Contains("efbundle") || c.Contains("seed-owner"));
+        Recover(true);
+        Assert.True(removed);
+        Assert.True(File.Exists(Path.Combine(archive, "Installation", "Manager", "unknown.txt")));
+        Assert.True(File.Exists(Path.Combine(archive, "Installation", ".env")));
+        Assert.False(File.Exists(Path.Combine(archive, "Installation", "Manager", "RMS-Agent.exe")));
+        Assert.Equal(3, BackupStore.List(Path.Combine(archive, "Backups", "Production")).Length);
+        Assert.Contains($"volume rm {Project}_postgres_data {Project}_restaurant_uploads", fake.Calls);
+    }
+
+    [Fact]
+    public void UsbHistoryChecksIdentityAndContentBeforeRotation()
+    {
+        var fake = Existing();
+        var volume = "volume1";
+        var drive = new ExternalCopies(Root, _ => volume)
+        { Destination = (_, site) => Path.Combine(temp.FullName, site) };
+        drive.Execute("Configure", true, "E");
+        Assert.Throws<InvalidOperationException>(() => drive.Execute("Configure", false, "E"));
+        for (var i = 0; i < 5; i++)
+        {
+            Ops(fake).Backup(Old, "Manual");
+            drive.Execute("Copy", true);
+        }
+        Assert.StartsWith("Verified 4 copies", drive.Execute("Verify", true));
+        Assert.Equal(5, BackupStore.List(Records.Backups).Length);
+        volume = "other";
+        Assert.Throws<IOException>(() => drive.Execute("Copy", true));
+        volume = "volume1";
+        var dest = temp.GetDirectories().Single(x => x.Name.Length == 32);
+        var copies = BackupStore.List(dest.FullName);
+        Assert.Equal(4, copies.Length);
+        File.AppendAllText(Path.Combine(copies[0].Folder, "database.dump"), "damage");
+        Assert.Throws<InvalidDataException>(() => drive.Execute("Copy", true));
+        Assert.Equal(4, dest.GetDirectories().Length);
+        Assert.StartsWith("Disabled", drive.Execute("Disable", true));
+    }
+
+    [Fact]
+    public void VerifyBeforeLocalExpiryAndPreserveManual()
+    {
+        Create();
+        for (int i = 1; i <= 13; i++)
+        {
+            var folder = Directory.CreateDirectory(Path.Combine(Records.Backups, $"2026-01-{i:D2}_00-00-00-000"));
+            foreach (var file in new[] { "database.dump", "uploads.tar.gz", "images.txt" })
+                File.WriteAllText(Path.Combine(folder.FullName, file), "content");
+            BackupStore.Publish(folder.FullName, i <= 7 ? "Nightly" : i <= 12 ? "PreRelease" : "Manual");
+        }
+        var extra = Path.Combine(BackupStore.List(Records.Backups)[0].Folder, "unknown");
+        File.WriteAllText(extra, "keep");
+        Assert.Throws<InvalidDataException>(() => BackupStore.Rotate(Records.Backups));
+        Assert.Equal(13, Records.History().Length);
+        File.Delete(extra);
+        BackupStore.Rotate(Records.Backups);
+        var all = BackupStore.List(Records.Backups);
+        Assert.Equal(5, all.Count(x => x.Kind == "Nightly"));
+        Assert.Equal(3, all.Count(x => x.Kind == "PreRelease"));
+        Assert.Single(all, x => x.Kind == "Manual");
+    }
+
+    [Fact]
+    public void ScheduledRetryReusesLocalReceiptAndDoesNotRepeatSuccessfulWork()
+    {
+        var fake = Existing();
+        var ops = Ops(fake);
+        var today = DateTime.Today;
+        ops.NightlyCore(today.AddHours(1), _ => throw new InvalidOperationException());
+        Assert.Empty(fake.Calls);
+        var due = today.AddHours(2);
+        string? first = null;
+        Assert.Throws<IOException>(() => ops.NightlyCore(due, item =>
+        {
+            first = item.Hash;
+            throw new IOException("USB disconnected");
+        }));
+        Assert.NotNull(first);
+        Assert.False(File.Exists(Path.Combine(Records.Logs, "nightly-complete.txt")));
+        fake.Calls.Clear();
+        var copies = 0;
+        ops.NightlyCore(due, item => { copies++; Assert.Equal(first, item.Hash); });
+        ops.NightlyCore(due, _ => copies++);
+        Assert.Single(Records.History());
+        Assert.Equal(1, copies);
+        Assert.Empty(fake.Calls);
+    }
+
+    [Fact]
+    public void RetriesOnlyTransientDownloads()
+    {
+        Assert.True(LocalCommands.Retry(["pull", "image"], "connection reset"));
+        Assert.False(LocalCommands.Retry(["pull", "image"], "unauthorized connection reset"));
+        Assert.False(LocalCommands.Retry(["compose", "up"], "unexpected EOF"));
     }
 }

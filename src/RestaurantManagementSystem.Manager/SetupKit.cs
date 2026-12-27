@@ -1,4 +1,8 @@
-using System.Diagnostics;
+using RestaurantManagementSystem.Operations.Core;
+using System.Security.AccessControl;
+using System.Security.Principal;
+using System.Net.NetworkInformation;
+using System.Text;
 using System.IO;
 using System.IO.Compression;
 using System.Runtime.InteropServices;
@@ -8,9 +12,10 @@ namespace RestaurantManagementSystem.Manager;
 
 internal sealed class SetupProblem(string message) : Exception(message);
 
-internal sealed class SetupKit : IDisposable
+internal sealed class SetupKit
 {
-    private readonly DirectoryInfo _workspace;
+    private readonly byte[] archive;
+    private readonly ReleasePlan plan;
 
     internal static byte[] Resource(string name)
     {
@@ -29,8 +34,9 @@ internal sealed class SetupKit : IDisposable
             !files.Contains("docker-compose.yml") || typeof(SetupKit).Assembly.GetManifestResourceInfo("maintenance.ps1") != null)
             throw new InvalidDataException();
         using var manifest = kit.Entries.Single(e => e.FullName.Replace('\\', '/') == "scripts/restaurant-release.json").Open();
-        using var doc = System.Text.Json.JsonDocument.Parse(manifest);
-        if (doc.RootElement.GetProperty("version").GetString() != ManagerUpgrade.VersionNumber.ToString())
+        using var content = new MemoryStream();
+        manifest.CopyTo(content);
+        if (ReleasePlan.Parse(content.ToArray()).Version != ManagerUpgrade.VersionNumber.ToString())
             throw new InvalidDataException("Manager build version differs from the embedded release.");
     }
 
@@ -49,115 +55,110 @@ internal sealed class SetupKit : IDisposable
 
     public SetupKit(ReleaseCheck release)
     {
-        var bytes = VerifyPackage(release);
-        using var kit = new ZipArchive(new MemoryStream(bytes, writable: false));
-        _workspace = Directory.CreateTempSubdirectory("RMS-Setup-");
-        try { kit.ExtractToDirectory(_workspace.FullName, overwriteFiles: false); }
-        catch { Dispose(); throw; }
+        archive = VerifyPackage(release);
+        using var kit = new ZipArchive(new MemoryStream(archive));
+        using var manifest = kit.Entries.Single(e => e.FullName.Replace('\\', '/') == "scripts/restaurant-release.json").Open();
+        using var data = new MemoryStream();
+        manifest.CopyTo(data);
+        plan = ReleasePlan.Parse(data.ToArray());
     }
 
-    public async Task RunAsync(string root, string? password, bool nightly, bool images, IProgress<string> progress, bool? remove = null, string? restore = null, string? receipt = null, bool applyRestore = false, string? schedulePin = null)
+    private static void PrivateDirectory(string path)
+    {
+        if (Path.Exists(path)) throw new SetupProblem("This installation folder already exists.");
+        using var user = WindowsIdentity.GetCurrent();
+        var acl = new DirectorySecurity();
+        acl.SetAccessRuleProtection(true, false);
+        foreach (var sid in new[] { user.User!, new SecurityIdentifier("S-1-5-18"), new SecurityIdentifier("S-1-5-32-544") })
+            acl.AddAccessRule(new FileSystemAccessRule(sid, FileSystemRights.FullControl,
+                InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
+        var dir = new DirectoryInfo(path);
+        dir.Create(acl);
+        ProductionRecords.Regular(path);
+        if (!dir.GetAccessControl().AreAccessRulesProtected) throw new InvalidDataException();
+    }
+
+    private void Materialize(string root)
+    {
+        foreach (var suffix in new[] { "", "-Logs", "-Backups" }) PrivateDirectory(root + suffix);
+        using var kit = new ZipArchive(new MemoryStream(archive));
+        kit.ExtractToDirectory(root, false);
+        if (root == @"C:\RMS")
+            foreach (var script in Directory.GetFiles(Path.Combine(root, "scripts"), "*.ps1"))
+                File.WriteAllText(script, File.ReadAllText(script).Replace(@"D:\RMS", @"C:\RMS"), new UTF8Encoding(false));
+        if (RestaurantSchedule.InstalledPin(root) != RestaurantSchedule.PackagePin(archive, root)) throw new InvalidDataException();
+    }
+
+    private static void EmptyServer(string root)
+    {
+        foreach (var drive in new[] { @"C:\", root[..3] })
+        {
+            var disk = new DriveInfo(drive);
+            if (!disk.IsReady || disk.DriveType != DriveType.Fixed || disk.DriveFormat != "NTFS" ||
+                disk.AvailableFreeSpace < 10L * 1024 * 1024 * 1024)
+                throw new SetupProblem($"Check {drive} for a fixed NTFS volume with at least 10 GiB free.");
+        }
+        foreach (var drive in new[] { @"C:\RMS", @"D:\RMS" })
+            foreach (var suffix in new[] { "", "-Logs", "-Backups" })
+                if (Path.Exists(drive + suffix)) throw new SetupProblem("Existing restaurant files detected. Use Resume.");
+        if (IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Any(x => x.Port == 8080))
+            throw new SetupProblem("TCP port 8080 is in use.");
+        ProductionTasks.AssertEmpty();
+    }
+
+    public Task RunAsync(string root, string? password, IProgress<string> progress, bool? remove = null,
+        string? restore = null, string? receipt = null, bool applyRestore = false, string? schedulePin = null)
     {
         if (root is not (@"C:\RMS" or @"D:\RMS")) throw new InvalidDataException();
-        var script = Path.Combine(_workspace.FullName, "scripts", "install-restaurant.ps1");
-        var info = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"))
+        var cli = DockerPaths.Current().Cli ?? throw new SetupProblem("Check Docker Desktop for this account.");
+        var site = new Restaurant(Deployment.Production, plan.Version);
+        return MaintenanceGate.RunAsync(site, _ =>
         {
-            UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = _workspace.FullName,
-            RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
-            ArgumentList = { "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script,
-                "-Wizard", "-DriveLetter", root[..1], password == null && remove == null && !applyRestore ? "-WhatIf" : "-Apply" }
-        };
-        info.Environment.Remove("PSModulePath");
-        var action = remove == true ? "Remove" : "Resume";
-        if (remove != null) { info.ArgumentList.Add("-Recovery"); info.ArgumentList.Add(action); }
-        if (restore != null)
-        {
-            info.ArgumentList.Add("-RestoreFolder");
-            info.ArgumentList.Add(restore);
-            info.ArgumentList.Add("-ReceiptHash");
-            info.ArgumentList.Add(receipt ?? throw new InvalidDataException());
-        }
-        info.ArgumentList.Add("-NativeTasks");
-        if (schedulePin != null)
-        {
-            info.ArgumentList.Add("-SchedulePin");
-            info.ArgumentList.Add(schedulePin);
-        }
-        if (!nightly) info.ArgumentList.Add("-SkipNightly");
-        if (!images) info.ArgumentList.Add("-SkipImages");
-        var stage = "Checking Docker, local resources and registry access";
-        progress.Report(stage + "…");
-        using var process = Process.Start(info) ?? throw new SetupProblem("Windows PowerShell 5.1 is required.");
-        var errors = process.StandardError.ReadToEndAsync();
-        if (password != null) await process.StandardInput.WriteLineAsync(password);
-        if (remove != null) await process.StandardInput.WriteLineAsync($"{action} {root}");
-        if (applyRestore) await process.StandardInput.WriteLineAsync($"Restore {receipt}");
-        process.StandardInput.Close();
-        bool verified = false;
-        while (await process.StandardOutput.ReadLineAsync() is { } line)
-        {
-            if (remove != null && line == "RMS-RECOVERY-OK") verified = true;
-            if (remove == null && password == null && !applyRestore && line.StartsWith("Fresh Production ", StringComparison.Ordinal)) verified = true;
-            if ((password != null || applyRestore) && line.StartsWith("Installation verified.", StringComparison.Ordinal)) verified = true;
-            string? next = line switch
+            var step = "Checking this installation";
+            void Report(string value)
             {
-                "RMS-CHECK:retry-1" => "Docker download interrupted. Retrying in 5 seconds (2 of 3)",
-                "RMS-CHECK:retry-2" => "Docker download interrupted. Retrying in 10 seconds (3 of 3)",
-                "RMS-CHECK:source" => "Checking Production receipt and backup integrity",
-                "RMS-CHECK:restore" => "Restoring uploads, database and checking schema compatibility",
-                "RMS-CHECK:local" => "Checking Windows, drives, existing installation and port 8080",
-                "RMS-CHECK:cli" => "Finding docker.exe for this Windows account",
-                "RMS-CHECK:context" => "Checking the local Docker Desktop context",
-                "RMS-CHECK:engine" => "Checking Docker Engine and Linux x64 containers",
-                "RMS-CHECK:compose" => "Checking Docker Compose 2.20 or newer",
-                "RMS-CHECK:buildx" => "Checking Docker Buildx",
-                "RMS-CHECK:inventory" => "Checking existing restaurant containers, volumes and images",
-                "RMS-CHECK:manifest" => "Checking the Production release manifest",
-                "RMS-CHECK:registry-api" => "Verifying API image metadata at ghcr.io",
-                "RMS-CHECK:registry-client" => "Verifying frontend image metadata at ghcr.io",
-                "RMS-CHECK:folders" => "Creating protected restaurant folders and configuration",
-                _ when line.StartsWith("Downloading api ") => "Downloading the verified API image",
-                _ when line.StartsWith("Downloading client ") => "Downloading the frontend and database dependencies",
-                _ when line.StartsWith("Starting new PostgreSQL") => "Creating the database and applying migrations",
-                "Creating restaurant owner." => "Creating the Admin account",
-                "Starting API and frontend." => "Starting the API and frontend",
-                "Verifying restaurant owner and services." => "Verifying the Admin role and service health",
-                "Checking installation ownership." => "Checking local Docker ownership, task paths and running versions",
-                "Removing restaurant resources." => "Removing RMS resources after backup. If interrupted, inspect the archive before retrying",
-                "Checking image retention." => "Checking Docker image retention",
-                "Creating initial backup." => "Creating and validating the initial backup",
-                "Registering selected maintenance tasks." => "Configuring maintenance",
-                _ => null
-            };
-            if (next != null)
-            {
-                if (!line.StartsWith("RMS-CHECK:retry-", StringComparison.Ordinal)) stage = next;
-                progress.Report(next + "…");
+                step = value.TrimEnd('…');
+                progress.Report(value);
             }
-        }
-        await process.WaitForExitAsync();
-        var error = await errors;
-        if (process.ExitCode == 0 && verified) return;
-        // Report only fixed guidance. PowerShell exception details can contain private configuration.
-        var problem = error switch
-        {
-            _ when error.Contains("Docker probe timed out") => "Docker did not respond after three attempts. Wait for Engine running and use Resume.",
-            _ when error.Contains("Docker engine unavailable") => "Docker readiness failed after three attempts. Check the local context and backup log.",
-            _ when stage.StartsWith("Checking Production receipt") => "Select an intact, trusted Production backup with its original folder name.",
-            _ when stage.StartsWith("Restoring uploads") => "Preserve the source and partial installation. Check the archive and release compatibility before retrying.",
-            _ when error.Contains("LAN rule") => "Remove the RMS firewall rule under Connect devices before deleting.",
-            _ when error.Contains("Existing") => "Existing RMS files, resources or tasks detected. Setup will not replace them.",
-            _ when error.Contains("8080") => "Port 8080 is already in use.",
-            _ when error.Contains("Compose variable") => "Remove conflicting Compose environment overrides.",
-            _ when error.Contains("Admin sign-in") => "Owner sign-in or Admin role verification failed.",
-            _ when stage.StartsWith("Finding docker.exe") => "Open Docker Desktop under this account and reopen Setup. Check the Docker Desktop installation path.",
-            _ when stage.Contains("Docker Engine") => "Start Docker Desktop, wait for Engine running and use Linux containers.",
-            _ when stage.Contains("Docker Compose") => "Update the Compose plugin included with Docker Desktop.",
-            _ when stage.Contains("ghcr.io") || error.Contains("registry") || error.Contains("buildx") => "Check internet access, Docker Buildx and GHCR package access.",
-            _ when error.Contains("Docker") || error.Contains("docker.exe") => "Check Docker Desktop, Linux containers, Compose 2.20+ and internet access.",
-            _ => "Check Windows permissions, storage, Docker and the selected release."
-        };
-        throw new SetupProblem($"{stage} failed. {problem}");
+            var ops = new Lifecycle(root, root, new LocalCommands(cli, Path.GetDirectoryName(cli)!), Report);
+            try
+            {
+                if (remove == null)
+                    ops.Install(plan, password, restore, receipt, password != null || applyRestore, () => EmptyServer(root), () => Materialize(root));
+                else
+                {
+                    var pin = schedulePin ?? throw new InvalidDataException();
+                    void Check()
+                    {
+                        ProductionTasks.Configure(root, pin, false, false, true);
+                        if (remove.Value)
+                        {
+                            dynamic policy = Activator.CreateInstance(Type.GetTypeFromProgID("HNetCfg.FwPolicy2", true)!)!;
+                            foreach (dynamic rule in policy.Rules)
+                                if ((string)rule.Name == "Restaurant System Manager (LAN 8080)")
+                                    throw new SetupProblem("Remove the LAN rule under Connect devices first.");
+                            using var key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(
+                                @"SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy\FirewallRules");
+                            if (key == null || key.GetValue("RMS-Restaurant-LAN-8080") != null)
+                                throw new SetupProblem("Check the RMS firewall rule before removal.");
+                        }
+                    }
+                    Check();
+                    var original = ReleasePlan.Parse(File.ReadAllBytes(Path.Combine(root, "scripts", "restaurant-release.json")));
+                    var current = ReleasePolicy.InstalledVersion(root)?.ToString() == original.Version ? original : plan;
+                    ops.Recover(current, original, remove.Value, Check, PrivateDirectory, () => ProductionTasks.RemoveOwned(root, pin), pin);
+                }
+            }
+            catch (Exception ex) when (ex is not (SetupProblem or OutOfMemoryException))
+            {
+                // Process output can include credentials. Only show controlled progress labels.
+                var help = remove == true ? "Inspect the private archive, tasks and Docker resources before retrying."
+                    : restore != null ? "Check the trusted backup, disk space and image compatibility. Preserve the source."
+                    : "Check Docker Desktop, the selected drive and RMS logs. Preserve existing files and data.";
+                throw new SetupProblem($"{step} failed. {help}");
+            }
+            return Task.CompletedTask;
+        });
     }
 
     public void InstallManager(string path, byte[] verified)
@@ -215,13 +216,5 @@ internal sealed class SetupKit : IDisposable
         {
             return false;
         }
-    }
-
-    public void Dispose()
-    {
-        // This random directory contains only the signed distribution files, never restaurant data.
-        try { _workspace.Delete(recursive: true); }
-        catch (IOException) { }
-        catch (UnauthorizedAccessException) { }
     }
 }

@@ -1,6 +1,5 @@
-using System.Diagnostics;
+using RestaurantManagementSystem.Operations.Core;
 using System.IO;
-using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -55,57 +54,26 @@ public partial class ExternalWindow : Window
         Result.Text = "Checking backup storage…";
         try
         {
-            var policy = Encoding.UTF8.GetString(SetupKit.Resource("backup-policy.ps1"));
-            if (_root.Equals(@"C:\RMS", StringComparison.OrdinalIgnoreCase)) policy = policy.Replace(@"D:\RMS", @"C:\RMS");
-            var installed = Path.Combine(_root, "scripts", "nightly-backup.ps1");
-            if (!offline && mode == "Configure" && (!File.Exists(installed) ||
-                !File.ReadAllText(installed).Contains("Invoke-ExternalBackup -Mode Nightly")))
+            var storage = _root.Equals(@"C:\RMS",StringComparison.OrdinalIgnoreCase) ? @"C:\RMS" : @"D:\RMS";
+            // An upgrade can preserve a legacy PowerShell task which predates automatic USB support.
+            if (!offline && mode == "Configure" && !ProductionTasks.SupportsNightlyCopies(_root))
             {
-                Result.Text = "This installation needs the newer nightly backup kit. Manual offline copies remain available.";
+                Result.Text = "Check the installed nightly task. Manual offline copies remain available.";
                 return;
             }
-            var info = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"))
+            var result = "";
+            var site = new Restaurant(Deployment.Production,"0.0.0");
+            await MaintenanceGate.RunAsync(site, _ =>
             {
-                UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true,
-                RedirectStandardOutput = true, RedirectStandardError = true
-            };
-            info.Environment.Remove("PSModulePath");
-            info.Environment["RMS_USB_MODE"] = mode;
-            info.Environment["RMS_USB_OFFLINE"] = offline ? "1" : "0";
-            info.Environment["RMS_USB_LETTER"] = letter;
-            // Only the policy bundled with this Manager runs. No USB content is interpreted.
-            foreach (var arg in new[] { "-NoProfile", "-NonInteractive", "-Command", """
-                $ErrorActionPreference='Stop'
-                . ([scriptblock]::Create([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String([Console]::ReadLine()))))
-                $mutex=[Threading.Mutex]::new($false,'Global\RMS-deploy-restaurantmanagementsystem')
-                if (!$mutex.WaitOne(0)) { throw 'Maintenance busy.' }
-                try { Invoke-ExternalBackup -Mode $env:RMS_USB_MODE -Letter $env:RMS_USB_LETTER -Offline:($env:RMS_USB_OFFLINE -eq '1') }
-                finally { $mutex.ReleaseMutex(); $mutex.Dispose() }
-                """ }) info.ArgumentList.Add(arg);
-            using var process = Process.Start(info) ?? throw new IOException();
-            var output = process.StandardOutput.ReadToEndAsync();
-            var errors = process.StandardError.ReadToEndAsync();
-            await process.StandardInput.WriteLineAsync(Convert.ToBase64String(Encoding.UTF8.GetBytes(policy)));
-            process.StandardInput.Close();
-            await process.WaitForExitAsync();
-            var error = await errors;
-            var result = (await output).Trim();
-            if (process.ExitCode != 0 || result.Length == 0)
-            {
-                Result.Foreground = Brushes.DarkRed;
-                Result.Text = error.Contains("Maintenance busy") ? "Another maintenance operation is active. Try again later." :
-                    error.Contains("separate USB volumes") ? "Use a different drive for the offline copy." :
-                    error.Contains("No managed") ? "A completed nightly or pre-release backup is required." :
-                    error.Contains("No copies") ? "Copy a backup first." :
-                    "Unable to verify this operation. Check the configured USB drive, permissions, available space and receipt checksums. Preserve existing copies.";
-                return;
-            }
+                result = ExternalCopies.Windows(storage).Execute(mode, offline, letter);
+                return Task.CompletedTask;
+            });
             if (result.StartsWith("Unavailable")) Result.Foreground = Brushes.DarkRed;
             Result.Text = result;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            Result.Text = "Could not complete the USB operation. Check Windows PowerShell and drive access.";
+            Result.Text = "Could not complete the USB operation. Check the USB volume, backup checksums and maintenance status.";
         }
         finally { _busy = false; Controls.IsEnabled = true; Progress.Visibility = Visibility.Collapsed; }
     }

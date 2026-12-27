@@ -24,8 +24,8 @@ public sealed record RestaurantSchedule(ScheduledJob Job)
         _ => throw new InvalidDataException()
     };
 
-    public string[] ScriptArguments => Backup
-        ? [@"scripts\nightly-backup.ps1", "-Apply", "-WithRetention", "-ScheduledAt", "02:00"]
+    public string[] RetentionArguments => Backup
+        ? throw new InvalidOperationException("Nightly backup runs in the native Agent.")
         : [@"scripts\image-retention.ps1", "-Environment", "Production", "-Apply", "-Scheduled"];
 
     // Match Get-KitFiles. Include paths as well as content so swapping scripts invalidates the pin.
@@ -55,7 +55,9 @@ public sealed record RestaurantSchedule(ScheduledJob Job)
         return Digest(files);
     }
 
-    public static string InstalledPin(string root)
+    public static string InstalledPin(string root) => Digest(Inventory(root));
+
+    internal static SortedDictionary<string,string> Inventory(string root)
     {
         var files = new SortedDictionary<string,string>(StringComparer.Ordinal);
         string Add(string relative)
@@ -87,6 +89,6 @@ public sealed record RestaurantSchedule(ScheduledJob Job)
             if (!Regex.IsMatch(id, @"\A[0-9]{14}_[A-Za-z0-9_]+\z")) throw new InvalidDataException();
             Add($"src/RestaurantManagementSystem.Infrastructure/Migrations/{id}.cs");
         }
-        return Digest(files);
+        return files;
     }
 }

@@ -103,15 +103,14 @@ public partial class ManagerUpgrade
             var bytes = await File.ReadAllBytesAsync(Environment.ProcessPath!);
             await client.VerifyManagerAsync(release, bytes, CancellationToken.None);
             var pin = await CheckFiles(client, SetupKit.VerifyPackage(release));
-            using var kit = new SetupKit(release);
+            var kit = new SetupKit(release);
             if (!remove && File.Exists(Target) && LocalVersion() > VersionNumber)
                 throw new SetupProblem("A newer Manager is installed. Download the latest Setup.");
             if (Environment.ProcessPath!.StartsWith(_root + @"\", StringComparison.OrdinalIgnoreCase))
                 throw new SetupProblem("Open the signed Setup from Downloads outside the restaurant folder.");
             var progress = new Progress<string>(s => { if (Progress.IsIndeterminate) Status.Text = s; });
             using var pause = await AgentSession.PauseAsync(Target);
-            ProductionTasks.Configure(_root, pin, false, false, true);
-            await kit.RunAsync(_root, null, BackupTask.IsChecked == true, ImageTask.IsChecked == true, progress, remove, schedulePin: pin);
+            await kit.RunAsync(_root, null, progress, remove, schedulePin: pin);
             if (remove)
             {
                 var cleared = !SignIn.Registered(Target) || SignIn.Configure(Target, false);

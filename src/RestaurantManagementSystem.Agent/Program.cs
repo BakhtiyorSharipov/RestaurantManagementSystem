@@ -78,12 +78,25 @@ internal sealed class Program(string root, string manager, DesktopProbes docker)
                 return 2;
             AgentRegistration.ReadRelease(root);
             if (schedule.Arguments(RestaurantSchedule.InstalledPin(root)) != string.Join(" ", args)) return 2;
+            if (schedule.Backup)
+            {
+                var site = AgentRegistration.ReadRelease(root);
+                var backupCli = DockerPaths.Current().Cli ?? throw new FileNotFoundException();
+                await MaintenanceGate.RunAsync(site, _ =>
+                {
+                    if (schedule.Arguments(RestaurantSchedule.InstalledPin(root)) != string.Join(" ", args))
+                        throw new InvalidDataException();
+                    new Lifecycle(root,root,new LocalCommands(backupCli,root),_ => { }).Nightly();
+                    return Task.CompletedTask;
+                });
+                return 0;
+            }
             var info = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"))
             {
                 UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = root,
                 ArgumentList = { "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File" }
             };
-            var command = schedule.ScriptArguments;
+            var command = schedule.RetentionArguments;
             info.ArgumentList.Add(Path.Combine(root, command[0]));
             foreach (var argument in command.Skip(1)) info.ArgumentList.Add(argument);
             info.Environment.Remove("PSModulePath");

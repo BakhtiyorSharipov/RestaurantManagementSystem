@@ -6,9 +6,19 @@ The .NET 10 operations library is shared by Manager and Agent. Existing schedule
 
 Windows Setup uses Task Scheduler COM with create-only registration under the current interactive account. Resume checks both names before adding selected missing tasks. An unexpected action, account, working directory or busy task stops recovery. The backup trigger starts at 02:00 local time and checks every 15 minutes for one day. The retention trigger starts at 03:00 with three retries 15 minutes apart. Both allow battery operation and ignore overlapping runs.
 
-Scheduled Agent commands run independently of the sign-in monitor. Each action carries the digest of the signed installation kit with the selected drive substitution. Keep RestaurantSchedule and Get-KitFiles in sync when changing the archive. The Agent checks its local integrity marker, pending release state and kit digest before handing off to the existing backup or retention script. Scripts still own the maintenance locks, backup receipts and retention reports. The standalone ZIP installer keeps its PowerShell registration path. Setup removal still unregisters tasks within its existing post-backup removal sequence.
+Scheduled Agent commands run independently of the sign-in monitor. Each action carries the digest of the signed installation kit with the selected drive substitution. Keep RestaurantSchedule and Get-KitFiles in sync when changing the archive. The Agent checks its local integrity marker, pending release state and kit digest before running the native nightly backup or invoking the pinned image retention script. The standalone ZIP installer keeps its PowerShell registration path. Setup removal still unregisters tasks within its existing post-backup removal sequence.
 
 CI and Setup limit transient image download failures to three attempts with 5 and 10 second delays. CI can repeat a local image build on a BuildKit registry transport failure. Publishing, database migrations, seeding and service startup are outside these retry loops. Run the shell fixture with bash tests/docker-download.sh.
+
+## Phases 8.5 through 8.7
+
+The Windows wizard, Manager and Agent share the native lifecycle code. They use the Docker Desktop Linux context, a dedicated thread for the Production mutex, and fixed Compose project and volume names. The initial owner password travels through standard input. Setup verifies a successful login over loopback. Restore accepts only trusted, verified backup files on an empty server, checks archive entries and transferred bytes, imports the database in one transaction and validates schema compatibility before migrations. Resume verifies the active installation without creating accounts.
+
+Native manual and nightly backups retain the version 1 receipt format. Nightly jobs reuse a verified same-day backup after an interrupted USB copy. USB configuration uses the Windows storage provider. Rotation checks tracked files before removing expired copies. Legacy tasks keep their original commands. The ZIP fallback, LAN firewall helper and scheduled image retention still use PowerShell.
+
+Update and rollback require approval. The pre-release backup precedes any migration. The pending receipt blocks further writes on uncertainty. A failed application switch can restore the former image pair only with unchanged schema, configuration, image IDs and database identity. No automatic database restore occurs.
+
+Before pilot use, exercise a disposable Windows machine with Docker Desktop. Test fresh install, sign-in, first scheduled backup, physical USB disconnect and reconnect, replacement-PC restore, Resume, signed update, rollback without a schema change, and removal with archive inspection. Run no destructive rehearsal on a working restaurant.
 
 ## Integration contract
 

@@ -136,43 +136,30 @@ public sealed class ReleaseTests
         Assert.Throws<InvalidDataException>(() => invalid.VerifySetupKit(feed.Files[Archive], feed.Files[Manifest]));
     }
 
-    [Theory]
-    [InlineData("cancel", UpdateOutcome.Cancelled)]
-    [InlineData("success", UpdateOutcome.Installed)]
-    [InlineData("rollback", UpdateOutcome.RolledBack)]
-    [InlineData("failure", UpdateOutcome.Failed)]
-    public async Task WindowsHandoffUsesOnlyTemporaryFixture(string mode, UpdateOutcome expected)
+    [Fact]
+    public async Task NativeDeploymentRequiresApprovalBeforeDockerOrMaintenance()
     {
-        if (!OperatingSystem.IsWindows()) return;
         using var feed = new Feed();
         using var http = new HttpClient(feed);
-        var client = new ReleaseClient(http, feed);
-        var installed = new Version(1, 0, 9);
-        var folder = Directory.CreateTempSubdirectory("Manager test ");
+        var client = new ReleaseClient(http,feed);
+        var installed = new Version(1,0,9);
+        var folder = Directory.CreateTempSubdirectory();
         try
         {
-            var scripts = folder.CreateSubdirectory("scripts");
-            File.WriteAllText(Path.Combine(folder.FullName, ".env"), "RMS_VERSION=1.0.9");
-            File.WriteAllText(Path.Combine(scripts.FullName, "deploy.ps1"), """
-                param($Environment,$Version,$ProductionReceipt,$ManagerFrom,$ManagerDigest)
-                $ErrorActionPreference = 'Stop'
-                if ($Environment -cne 'Production' -or $ManagerFrom -ne '1.0.9' -or $Version -ne '1.0.10' -or
-                    (Get-FileHash -LiteralPath $ProductionReceipt).Hash -ne $ManagerDigest) { throw 'Invalid arguments' }
-                $record = Get-Content -LiteralPath $ProductionReceipt -Raw | ConvertFrom-Json
-                if ($record.version -ne $Version) { throw 'Wrong manifest' }
-                Write-Host 'RMS:approval'
-                switch ('MODE') {
-                    'cancel' { Write-Host 'RMS:cancelled'; return }
-                    'rollback' { Write-Host 'RMS:rolled-back'; exit 1 }
-                    'success' { Set-Content -LiteralPath "$PSScriptRoot\..\.env" -Value "RMS_VERSION=$Version" -Encoding ascii }
-                }
-                Write-Host "Production deployment verified: $Version"
-                if ('MODE' -eq 'failure') { exit 1 }
-                """.Replace("MODE", mode));
-            var deployer = new WindowsDeployer(new Progress<string>());
-            var result = await new ProductionUpdate(client).RunAsync(folder.FullName, installed,
-                await client.CheckAsync(installed), deployer.RunAsync);
-            Assert.Equal(expected, result);
+            File.WriteAllText(Path.Combine(folder.FullName,".env"),"RMS_VERSION=1.0.9");
+            var calls = 0;
+            var deployer = new WindowsDeployer(new Progress<string>(),(from,to) =>
+            {
+                calls++;
+                Assert.Equal(installed,from);
+                Assert.Equal(new Version(1,0,10),to);
+                return false;
+            });
+            var outcome = await new ProductionUpdate(client).RunAsync(folder.FullName,installed,
+                await client.CheckAsync(installed),deployer.RunAsync);
+            Assert.Equal(UpdateOutcome.Cancelled,outcome);
+            Assert.Equal(1,calls);
+            Assert.Equal(installed,InstalledVersion(folder.FullName));
         }
         finally { folder.Delete(true); }
     }
