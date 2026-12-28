@@ -35,14 +35,6 @@ internal static class OperationsPolicy
 {
     internal static bool Version(string? value) => Regex.IsMatch(value ?? "", @"\A[0-9]+\.[0-9]+\.[0-9]+\z");
 
-    internal static string[] Arguments(string? rollback, bool apply)
-    {
-        if (rollback != null && !Version(rollback)) throw new InvalidDataException();
-        string[] command = rollback == null ? ["update-staging.ps1"] :
-            ["rollback.ps1","-Environment","Staging","-Version",rollback];
-        return apply ? [..command,"-Apply"] : command;
-    }
-
     // Only approve files that shipped with this build. Git can convert LF to CRLF on checkout.
     internal static string VerifiedHash(string root, string name)
     {
@@ -73,14 +65,6 @@ internal static class OperationsPolicy
         if (root.StartsWith(@"\\") || (File.GetAttributes(Path.Combine(root,"scripts")) & FileAttributes.ReparsePoint) != 0 ||
             File.ReadAllText(Path.Combine(root,".git","HEAD")).Trim() != "ref: refs/heads/master")
             throw new InvalidDataException("Select your main local master checkout.");
-    }
-
-    internal static void CheckScripts(string root)
-    {
-        CheckRoot(root);
-        foreach (var script in new[]{"update-staging","deploy","backup","environment","image-policy","rollback","rollback-policy"})
-            VerifiedHash(root,"scripts/"+script+".ps1");
-        VerifiedHash(root,"docker-compose.staging.yml");
     }
 
     internal static (string Arguments, string[] Files) RefreshPlan(Schedule job, string root, string arguments)
@@ -135,6 +119,7 @@ internal static class OperationsPolicy
         if (line.Contains("Missing or ambiguous")) return "Check published image manifests for this commit.";
         if (line.Contains("Unexpected GitHub")) return "GitHub response failed repository or commit validation.";
         if (line.Contains("Master changed")) return "Master changed. Refresh and retry.";
+        if (line=="Native Staging operation failed.") return line;
         if (line.StartsWith("PS>TerminatingError") || line.StartsWith(">> TerminatingError")) return "PowerShell error. Inspect the local Staging transcript.";
         return null;
     }

@@ -29,11 +29,8 @@ public class OperationsTests : IDisposable
     [Fact]
     public void FixedCommandsCannotSelectProduction()
     {
-        Assert.Equal(new[]{"update-staging.ps1"},OperationsPolicy.Arguments(null,false));
-        Assert.Equal(new[]{"update-staging.ps1","-Apply"},OperationsPolicy.Arguments(null,true));
-        Assert.Equal(new[]{"rollback.ps1","-Environment","Staging","-Version","1.0.21","-Apply"},
-            OperationsPolicy.Arguments("1.0.21",true));
-        Assert.Throws<InvalidDataException>(()=>OperationsPolicy.Arguments("1.0.21 -Environment Production",true));
+        Assert.Equal("1.0.22",Stage.Next("1.0.21"));
+        Assert.Throws<InvalidDataException>(()=>Stage.Next("1.0.21 -Environment Production"));
     }
 
     [Fact]

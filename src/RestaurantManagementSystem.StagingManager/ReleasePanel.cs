@@ -162,15 +162,17 @@ public partial class MainWindow
                     throw new InvalidDataException("Master or CI changed. Check GitHub again.");
             }
             await VerifyBuild();
-            await Task.Run(() => Operations.Run(root,current,target,false,progress));
+            var operation=Operations.Create(root,current,progress.Report);
+            var candidate=build;
+            var approval=await Task.Run(()=>operation.ReleaseAsync(target,candidate,null,Operations.Latest));
             var prompt = target == null ?
-                $"Deploy the latest successful master to Staging? Current candidate {build!.Sha[..8]}.\n\nThe updater resolves master again, backs up, migrates and switches services. Normal image retention may run." :
+                $"Deploy the latest successful master to Staging? Current candidate {build!.Sha[..8]}.\n\nThe updater resolves master again, backs up, migrates and switches services. Review expired tags separately." :
                 $"Roll Staging back from {current} to {target}?\n\nBack up and replace API and client only. The database stays in place. No migration or database restore.";
             if (MessageBox.Show(this,prompt+"\n\nAllow brief downtime. Keep Manager open.","Confirm Staging operation",
                 MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No) != MessageBoxResult.Yes) return;
             await VerifyBuild();
             stage = target == null ? "Deploying Staging" : "Rolling back Staging";
-            await Task.Run(() => Operations.Run(root,current,target,true,progress));
+            await Task.Run(()=>operation.ReleaseAsync(target,candidate,approval,Operations.Latest));
             result = "Check complete · see result below";
         }
         catch (Exception ex)
