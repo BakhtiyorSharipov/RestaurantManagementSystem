@@ -123,7 +123,6 @@ public partial class MainWindow
         var time = System.Diagnostics.Stopwatch.StartNew();
         try
         {
-            string? failure = null;
             var preview = new List<string>();
             var progress = new Progress<string>(line =>
             {
@@ -161,21 +160,12 @@ public partial class MainWindow
                         await NativeCare.Run(root,current,action,token,new DesktopProbes(cli),Check,Report);
                         return;
                     }
-                    OperationsPolicy.CheckScripts(root);
-                    foreach (var script in new[]{"staging-maintenance","restore","staging-retention","image-retention"})
-                        OperationsPolicy.VerifiedHash(root,"scripts/"+script+".ps1");
-                    if (Dashboard.Version(root) != current) throw new InvalidDataException("Version changed. Refresh first.");
-                    var args = MaintenancePolicy.Command(action,id,token,sandbox,keep);
-                    try { await Operations.Shell(root,args,line =>
+                    var operation=Operations.Create(root,current,value=>
                     {
-                        if (!line.StartsWith("RMS|",StringComparison.Ordinal) || line.Length > 380) return;
-                        var value = line[4..];
-                        if (value.StartsWith("Stopped. ")) failure = value;
-                        if (token != null && value.StartsWith("Plan ")) return;
-                        if (token == null) { lock (preview) preview.Add(value); }
+                        if (token==null) preview.Add(value);
                         if (!value.StartsWith("Review ")) ((IProgress<string>)progress).Report(value);
-                    }); }
-                    catch (InvalidDataException) when (failure != null) { throw new InvalidDataException(failure); }
+                    });
+                    await operation.Maintain(action,id,sandbox,keep,token);
                 });
             }
             if (action == Care.Sandboxes) Sandboxes.ItemsSource = null;

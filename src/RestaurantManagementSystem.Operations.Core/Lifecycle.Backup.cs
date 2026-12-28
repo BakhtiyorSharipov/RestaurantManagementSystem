@@ -69,7 +69,7 @@ public sealed partial class Lifecycle
         foreach (var name in new[] { "rms-db", "rms-api", "rms-client" }) Require(names.Contains(name));
     }
 
-    internal static Dictionary<string, string> CheckArchive(string path)
+    public static Dictionary<string, string> CheckArchive(string path)
     {
         var files = new Dictionary<string, string>();
         var names = new HashSet<string>();
