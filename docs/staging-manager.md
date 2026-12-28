@@ -23,7 +23,11 @@ Use the main master checkout with the local Staging configuration. Get the match
 2. **Deploy now** previews the native C# deployment plan. Confirm only after reviewing the candidate. The updater resolves the latest successful master again, verifies image digests and labels, backs up, migrates, switches and verifies services. Manual deployment never triggers the shared retention task. Review expired tags separately. Manual runs work even with automatic deployment paused.
 3. Keep the window open. The live view shows elapsed time and selected progress messages. The local dashboard checks every 30 seconds and every four seconds while a scheduled update is detected. Short scheduled checks can finish between polls.
 4. On **Releases**, expand **Deployment history and diagnostics** for recent release and rollback receipts and filtered Staging transcript messages. Local times on transcript messages show the start of the run. Review D:\RMS-Logs\Staging locally for full details. Keep raw transcripts private. If pending.json exists, inspect containers, migrations and backup evidence before manual reconciliation. There is no automatic resume.
-5. **Roll back** offers the previous version when the current receipt records unchanged migration history and previous images. Preview checks the actual image IDs and migration history. After confirmation the script backs up and switches the Staging API and client. The database stays in place. The updater skips a rejected commit until a different build arrives.
+5. **Roll back** offers the previous version when the current receipt records unchanged migration history and previous images. Preview checks the actual image IDs and migration history. The confirmation identifies the commit that will be rejected. After confirmation Manager backs up Staging and switches only the API and client. The database stays in place.
+
+**Before a rollback drill**, plan how to return to the desired code. Both Manager and automatic deployment skip the rejected commit. Rerunning CI on that commit cannot make it eligible again. Merge a different commit into master and wait for CI to pass. If automatic deployment is enabled, it may install that build before a manual drill. Check the current and previous versions again before confirming. Never edit the release or rollback receipts to force a redeployment.
+
+See [Windows script dependencies](windows-script-dependencies.md) before changing scheduled jobs or removing scripts.
 
 ## Activity
 

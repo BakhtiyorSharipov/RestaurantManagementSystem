@@ -40,20 +40,23 @@ public partial class MainWindow
 
     private void UpdateButtons()
     {
+        var rejected = records?.Blocks(build) == true;
         if (build != null)
         {
-            var match = records?.Commit == build.Sha ? "deployed" : "different from local receipt";
+            var match = rejected ? "rolled back" : records?.Commit == build.Sha ? "deployed" : "different from local receipt";
             CiText.Text = $"master   {build.Sha[..8]}    ·    CI {build.Status}    ·    {match}    ·    checked {checkedAt:T}";
         }
         RunLink.IsEnabled = build?.Run > 0;
         var ready = records is { Pending:false } && OperationsPolicy.Version(current) && !scheduled;
-        Deploy.IsEnabled = ready && build is { Ready:true } && build.Sha != records?.Commit;
+        Deploy.IsEnabled = ready && !rejected && build is { Ready:true } && build.Sha != records?.Commit;
         Rollback.IsEnabled = ready && records?.Previous != null;
         Rollback.Content = records?.Previous is string target ? $"Roll back to {target}" : "Roll back";
         Eligibility.Text = scheduled ? "Scheduled update running. See recent Staging events." :
             records?.Pending == true ? "Incomplete release. Inspect pending.json before continuing." :
             !OperationsPolicy.Version(current) ? "Check RMS_VERSION in .env.staging." :
-            records?.Previous == null ? "No compatible rollback receipt for this version." : "";
+            rejected ? "This master commit was rolled back. Merge a different commit and wait for CI to pass before deploying again." :
+            records?.Previous == null ? "No compatible rollback receipt for this version." :
+            "Rolling back prevents Manager and automatic deployment from reinstalling this commit. A different master commit must pass CI.";
     }
 
     private bool scheduled;
@@ -167,7 +170,7 @@ public partial class MainWindow
             var approval=await Task.Run(()=>operation.ReleaseAsync(target,candidate,null,Operations.Latest));
             var prompt = target == null ?
                 $"Deploy the latest successful master to Staging? Current candidate {build!.Sha[..8]}.\n\nThe updater resolves master again, backs up, migrates and switches services. Review expired tags separately." :
-                $"Roll Staging back from {current} to {target}?\n\nBack up and replace API and client only. The database stays in place. No migration or database restore.";
+                records!.RollbackWarning(current, target);
             if (MessageBox.Show(this,prompt+"\n\nAllow brief downtime. Keep Manager open.","Confirm Staging operation",
                 MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No) != MessageBoxResult.Yes) return;
             await VerifyBuild();

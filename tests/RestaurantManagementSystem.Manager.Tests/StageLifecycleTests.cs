@@ -36,6 +36,7 @@ public sealed class StageLifecycleTests : IDockerCommands, IDisposable
     private static readonly BuildInfo Build = new(new string('c', 40), "success", 7);
     private readonly Dictionary<string, string> hashes = [];
     private string running = Current;
+    private bool wrongProject;
     private string? sandbox;
     private static readonly string SandboxId = new string('e', 64);
     private bool shared, expired, used;
@@ -109,6 +110,7 @@ public sealed class StageLifecycleTests : IDockerCommands, IDisposable
                     _ => throw new InvalidOperationException()
                 };
                 var doc = JsonNode.Parse(OperationsCoreTests.Fixture(service, true).Replace(Current, running))!;
+                if (wrongProject) doc[0]!["Config"]!["Labels"]!["com.docker.compose.project"] = "other";
                 doc[0]!["Config"]!["Labels"]!["com.docker.compose.project.working_dir"] = Root;
                 doc[0]!["Image"] = running == Current ? Old : New;
                 return doc.ToJsonString();
@@ -181,7 +183,14 @@ public sealed class StageLifecycleTests : IDockerCommands, IDisposable
     public async Task DeployThenRollbackPreservesSettingsAndUsesOneMigration()
     {
         await Deploy();
-        Assert.Equal(Current, Records.Read(Next, Logs).Previous);
+        var deployed = Records.Read(Next, Logs);
+        Assert.Equal(Current, deployed.Previous);
+        Assert.False(deployed.Blocks(Build));
+        var warning = deployed.RollbackWarning(Next, Current);
+        Assert.Contains($"from {Next} to {Current}", warning);
+        Assert.Contains(Build.Sha[..8], warning);
+        Assert.Contains("automatic deployment", warning);
+        Assert.Contains("different commit", warning);
         var rollback = new Stage(this, Next);
         var token = await rollback.ReleaseAsync(Current, null, null, Latest);
         await rollback.ReleaseAsync(Current, null, token, Latest);
@@ -189,7 +198,14 @@ public sealed class StageLifecycleTests : IDockerCommands, IDisposable
         Assert.Single(writes, x => x.Contains("/app/efbundle"));
         Assert.Equal(2, Directory.GetDirectories(Copies).Length);
         Assert.False(File.Exists(Path.Combine(Logs, "pending.json")));
+        var reverted = Records.Read(Current, Logs);
+        Assert.True(reverted.Blocks(Build));
+        Assert.True(reverted.Blocks(Build with { Run = 99 }));
+        Assert.False(reverted.Blocks(Build with { Sha = new string('f', 40) }));
+        Assert.False(reverted.Blocks(null));
         await Assert.ThrowsAsync<InvalidDataException>(() => new Stage(this, Current).ReleaseAsync(null, Build, null, Latest));
+        File.Move(Path.Combine(Logs, $"release-{Next}.json"), Path.Combine(Logs, "unpaired.json"));
+        Assert.False(Records.Read(Current, Logs).Blocks(Build));
     }
 
     [Fact]
@@ -242,6 +258,29 @@ public sealed class StageLifecycleTests : IDockerCommands, IDisposable
         await stage.Maintain(Care.Backup, null, null, false, null);
         await stage.Maintain(Care.Backup, null, null, false, Messages.Last()[7..]);
         return Directory.GetDirectories(Copies).Order().Last();
+    }
+
+    [Fact]
+    public async Task WrongProjectBlocksManualBackupBeforeWrites()
+    {
+        wrongProject = true;
+        await Assert.ThrowsAsync<OperationFailure>(() => new Stage(this, Current).Maintain(Care.Backup, null, null, false, null));
+        Assert.Empty(writes);
+        Assert.Empty(Directory.GetDirectories(Copies));
+    }
+
+    [Fact]
+    public async Task SuccessfulDisposableRestoreRemovesOnlyItsOwnResources()
+    {
+        var stage = new Stage(this, Current);
+        var folder = await Manual(stage);
+        var id = Path.GetFileName(folder);
+        await stage.Maintain(Care.Verify, id, null, false, null);
+        await stage.Maintain(Care.Verify, id, null, false, Messages.Last()[7..]);
+        Assert.Null(sandbox);
+        Assert.Single(writes, a => a[0] == "container" && a[1] == "rm");
+        Assert.Single(writes, a => a[0] == "volume" && a[1] == "rm");
+        Assert.Equal(folder, Assert.Single(Directory.GetDirectories(Copies)));
     }
 
     [Fact]
@@ -299,6 +338,11 @@ public sealed class StageLifecycleTests : IDockerCommands, IDisposable
         Assert.Equal(2, writes.Count(a => a[0] == "image" && a[1] == "rm"));
         await stage.Maintain(Care.Backups, null, null, false, null);
         Assert.Equal("Plan " + Path.GetFileName(oldest), Messages[^2]);
+        var approval = Messages.Last()[7..];
+        File.AppendAllText(Path.Combine(oldest, "database.dump"), "changed");
+        await Assert.ThrowsAsync<InvalidDataException>(() => stage.Maintain(Care.Backups, null, null, false, approval));
+        Assert.True(Directory.Exists(oldest));
+        await stage.Maintain(Care.Backups, null, null, false, null);
         await stage.Maintain(Care.Backups, null, null, false, Messages.Last()[7..]);
         Assert.False(Directory.Exists(oldest));
         Assert.True(Directory.Exists(manual));
