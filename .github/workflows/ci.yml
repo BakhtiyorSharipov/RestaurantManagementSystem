@@ -89,9 +89,6 @@ jobs:
       - name: Verify manual rollback safeguards
         shell: powershell
         run: .\tests\manual-rollback.ps1
-      - name: Test Staging Manager maintenance with simulated resources
-        shell: powershell
-        run: .\tests\staging-maintenance.ps1
       - name: Check restaurant subnet and firewall policy with simulated adapters
         shell: powershell
         run: .\tests\restaurant-network.ps1
@@ -108,7 +105,7 @@ jobs:
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: '10.0.x'
-      - name: Test native maintenance, repair and Manager update handoff
+      - name: Test native Staging lifecycle, maintenance, repair and Manager update handoff
         run: dotnet test tests/RestaurantManagementSystem.Manager.Tests -c Release
       - name: Publish the Windows Manager preview
         run: dotnet publish src/RestaurantManagementSystem.Manager -c Release -r win-x64 --self-contained true -o manager-preview
