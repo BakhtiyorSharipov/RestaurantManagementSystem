@@ -28,7 +28,9 @@ internal record Schedule(Job Id, string Title, string Name)
         return source.Split("$launcher = @'\n")[1].Split("\n'@")[0];
     }
 
-    internal string Check(string root, string arguments)
+    internal string Check(string root, string arguments) => Check(root, arguments, out _);
+
+    internal string Check(string root, string arguments, out string options)
     {
         if (!arguments.StartsWith(Prefix, StringComparison.Ordinal)) throw new InvalidDataException();
         var code = Encoding.Unicode.GetString(Convert.FromBase64String(arguments[Prefix.Length..])).ReplaceLineEndings("\n");
@@ -43,18 +45,20 @@ internal record Schedule(Job Id, string Title, string Name)
         var config = json.RootElement;
         if (!root.Equals(config.GetProperty("root").GetString(), StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException();
+        options = "Deploy";
         var template = Template();
         if (Id == Job.Backup)
         {
             var time = Regex.Match(code, @"-ScheduledAt '([01]\d:[0-5]\d|2[0-3]:[0-5]\d)'$");
             if (!time.Success) throw new InvalidDataException();
-            _ = config.GetProperty("retention").GetBoolean();
+            options = time.Groups[1].Value + (config.GetProperty("retention").GetBoolean() ? "-Rotate" : "-Keep");
             template = template.Replace("__AT__", time.Groups[1].Value);
         }
         if (Id == Job.Images)
         {
             var scope = config.GetProperty("environment").GetString();
             if (scope is not ("Both" or "Production" or "Staging")) throw new InvalidDataException();
+            options = scope;
             template = template.Replace("__SCOPE__", scope);
         }
         if (code != template.Replace(token, raw)) throw new InvalidDataException();
@@ -132,5 +136,51 @@ internal static class ScheduleChanges
             }
             throw;
         }
+    }
+}
+
+
+internal record NativeJob(Job Id, string Options, string Pin)
+{
+    internal string Arguments => $"--scheduled {Id} {Options} {Pin}";
+
+    internal static NativeJob Parse(string[] args)
+    {
+        if (args is not ["--scheduled", var name, var mode, var hash] ||
+            !Regex.IsMatch(hash, name == "Backup" ? @"\A[A-F0-9]{128}\z" : @"\A[A-F0-9]{64}\z")) throw new InvalidDataException();
+        var job = name switch
+        {
+            "Staging" when mode == "Deploy" => Job.Staging,
+            "Backup" when Regex.IsMatch(mode, @"\A(?:[01][0-9]|2[0-3]):[0-5][0-9]-(Rotate|Keep)\z") => Job.Backup,
+            "Images" when mode is "Both" or "Staging" or "Production" => Job.Images,
+            _ => throw new InvalidDataException()
+        };
+        return new(job, mode, hash);
+    }
+
+    internal static string Digest(string root, string exe, Job id, string options)
+    {
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        hash.AppendData(Encoding.UTF8.GetBytes($"{root}\0{exe}\0{id}\0{options}\0"));
+        void Add(string path)
+        {
+            if (File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint)) throw new InvalidDataException();
+            using var stream = File.OpenRead(path);
+            hash.AppendData(SHA256.HashData(stream));
+        }
+        Add(exe);
+        var production = "";
+        if (id == Job.Backup)
+        {
+            // Preserve the local-only Compose approval separately across runner upgrades.
+            var path = Path.Combine(root, "docker-compose.yml");
+            if (File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint)) throw new InvalidDataException();
+            using var stream = File.OpenRead(path);
+            production = Convert.ToHexString(SHA256.HashData(stream));
+            hash.AppendData(Convert.FromHexString(production));
+        }
+        if (id == Job.Staging || options.EndsWith("-Rotate", StringComparison.Ordinal) ||
+            (id == Job.Images && options != "Production")) Add(Path.Combine(root, "docker-compose.staging.yml"));
+        return production + Convert.ToHexString(hash.GetHashAndReset());
     }
 }

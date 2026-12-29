@@ -11,7 +11,6 @@
     <EmbeddedResource Include="$(AgentExe)" LogicalName="RMS-Agent.exe" Condition="'$(AgentExe)' != ''"/>
     <EmbeddedResource Include="$(SetupKit)" LogicalName="RMS-Windows.zip" Condition="'$(SetupKit)' != ''"/>
     <PackageReference Include="QRCoder" Version="1.7.0" />
-    <EmbeddedResource Include="lan-firewall.ps1" LogicalName="lan-firewall.ps1"/>
     <ProjectReference Include="../RestaurantManagementSystem.Manager.Core/RestaurantManagementSystem.Manager.Core.csproj" />
   </ItemGroup>
 </Project>

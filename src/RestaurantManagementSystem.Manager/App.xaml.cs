@@ -27,6 +27,18 @@ public partial class App : System.Windows.Application
                 return;
             }
         }
+        if (e.Args is ["--lan-firewall", ..])
+        {
+            try
+            {
+                if (!SignIn.Installed(Environment.ProcessPath)) throw new InvalidOperationException();
+                RestaurantManagementSystem.Manager.Core.ManagerFiles.VerifyInstallation(Environment.ProcessPath!);
+                NetworkWindow.ConfigureFirewall(e.Args);
+                Shutdown(0);
+            }
+            catch { Shutdown(1); }
+            return;
+        }
         if (e.Args is ["--startup"])
         {
             if (!SignIn.Installed(Environment.ProcessPath) || await SignIn.CheckAsync(Environment.ProcessPath!))
@@ -48,6 +60,14 @@ public partial class App : System.Windows.Application
                 _ = new SetupWindow();
                 _ = new ManagerUpgrade(@"D:\RMS");
                 _ = new NetworkWindow();
+                // Exercise the COM object only. Never add this fixture to Windows Firewall.
+                dynamic rule = NetworkWindow.CreateRule(new("192.168.9.41", "192.168.9.0/24", "Ethernet", true, 4));
+                if (rule.Protocol != 6 || rule.LocalPorts != "8080" || rule.Profiles != 2 ||
+                    rule.Direction != 1 || rule.Action != 1 || rule.EdgeTraversal || !rule.Enabled ||
+                    !((string)rule.LocalAddresses).StartsWith("192.168.9.41/") ||
+                    !((string)rule.RemoteAddresses).StartsWith("192.168.9.0/") ||
+                    ((Array)rule.Interfaces).GetValue(0)?.ToString() != "Ethernet")
+                    throw new InvalidOperationException();
                 _ = NetworkWindow.Generate("http://192.168.1.20:8080/kitchen");
                 var offline = new Dashboard { Docker = "Offline" };
                 var starting = new Dashboard { Docker = "Running", Api = "Starting" };

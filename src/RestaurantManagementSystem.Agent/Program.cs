@@ -76,35 +76,20 @@ internal sealed class Program(string root, string manager, DesktopProbes docker)
                 File.GetAttributes(marker).HasFlag(FileAttributes.ReparsePoint) ||
                 await Installation.CheckAsync(path, File.ReadAllText(marker), default) != Integrity.Verified)
                 return 2;
-            AgentRegistration.ReadRelease(root);
             if (schedule.Arguments(RestaurantSchedule.InstalledPin(root)) != string.Join(" ", args)) return 2;
-            if (schedule.Backup)
-            {
-                var site = AgentRegistration.ReadRelease(root);
-                var backupCli = DockerPaths.Current().Cli ?? throw new FileNotFoundException();
-                await MaintenanceGate.RunAsync(site, _ =>
-                {
-                    if (schedule.Arguments(RestaurantSchedule.InstalledPin(root)) != string.Join(" ", args))
-                        throw new InvalidDataException();
-                    new Lifecycle(root,root,new LocalCommands(backupCli,root),_ => { }).Nightly();
-                    return Task.CompletedTask;
-                });
-                return 0;
-            }
-            var info = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"))
-            {
-                UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = root,
-                ArgumentList = { "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File" }
-            };
-            var command = schedule.RetentionArguments;
-            info.ArgumentList.Add(Path.Combine(root, command[0]));
-            foreach (var argument in command.Skip(1)) info.ArgumentList.Add(argument);
-            info.Environment.Remove("PSModulePath");
+            var site = AgentRegistration.ReadRelease(root);
             var cli = DockerPaths.Current().Cli ?? throw new FileNotFoundException();
-            info.Environment["PATH"] = Path.GetDirectoryName(cli) + ";" + info.Environment["PATH"];
-            using var child = Process.Start(info) ?? throw new InvalidOperationException();
-            await child.WaitForExitAsync();
-            return child.ExitCode;
+            await MaintenanceGate.RunAsync(site, _ =>
+            {
+                if (schedule.Arguments(RestaurantSchedule.InstalledPin(root)) != string.Join(" ", args) ||
+                    AgentRegistration.ReadRelease(root).Version != site.Version)
+                    throw new InvalidDataException();
+                var lifecycle = new Lifecycle(root, root, new LocalCommands(cli, root), _ => { });
+                if (schedule.Backup) lifecycle.Nightly();
+                else lifecycle.RetainImages(site.Version);
+                return Task.CompletedTask;
+            });
+            return 0;
         }
         catch { return 1; }
     }

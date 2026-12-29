@@ -103,7 +103,8 @@ public class StagingManagerTests
             var raw = JsonSerializer.Serialize(new {root,hashes=pins,environment="Both",retention=true});
             var code = job.Template().Replace("__SETTINGS__",raw).Replace("__CONFIG__",raw)
                 .Replace("__AT__","02:00").Replace("__SCOPE__","Both");
-            Assert.Contains("Review required",job.Check(root,Encode(code)));
+            Assert.Contains("Review required",job.Check(root,Encode(code),out var options));
+            Assert.Equal(job.Id switch { Job.Backup => "02:00-Rotate", Job.Images => "Both", _ => "Deploy" }, options);
             Assert.Throws<InvalidDataException>(()=>job.Check(root+"2",Encode(code)));
             Assert.Throws<InvalidDataException>(()=>job.Check(root,Encode(code+"\nextra")));
             Assert.Throws<InvalidDataException>(()=>job.Check(root,Encode(code.Replace(raw,raw.Replace("Both","a'b")))));

@@ -3,12 +3,11 @@ using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Net.NetworkInformation;
-using System.Text;
-using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media.Imaging;
 using QRCoder;
+using RestaurantManagementSystem.Manager.Core;
 
 namespace RestaurantManagementSystem.Manager;
 
@@ -53,41 +52,24 @@ public partial class NetworkWindow : Window
     private void Changed(object? sender, EventArgs args) => Dispatcher.InvokeAsync(async () => await Scan());
     private async void Refresh(object sender, RoutedEventArgs args) => await Scan();
 
-    private static async Task<string> Run(string mode, Link? link = null)
+    internal string FirewallManager { get; init; } = Environment.ProcessPath!;
+    private async Task ChangeRule(bool add, Link? link)
     {
-        // No adapter names, paths or user input are interpolated into the elevated command.
-        var preamble = mode switch
+        if (!SignIn.Installed(FirewallManager)) throw new InvalidDataException();
+        ManagerFiles.VerifyInstallation(FirewallManager);
+        var start = new ProcessStartInfo(FirewallManager) { UseShellExecute = true, Verb = "runas" };
+        start.ArgumentList.Add("--lan-firewall");
+        start.ArgumentList.Add(add ? "Allow" : "Remove");
+        if (add)
         {
-            "Read" => "$mode='Read'",
-            "Remove" => "$mode='Remove'",
-            "Allow" when link is { Private: true } && IPAddress.TryParse(link.Ip, out var ip)
-                && System.Text.RegularExpressions.Regex.IsMatch(link.Subnet, @"\A[0-9.]+/[0-9]{1,2}\z")
-                => $"$mode='Allow';$ip='{ip}';$subnet='{link.Subnet}';$index={link.Index}",
-            _ => throw new InvalidOperationException()
-        };
-        using var reader = new StreamReader(typeof(NetworkWindow).Assembly.GetManifestResourceStream("lan-firewall.ps1")!);
-        var command = Convert.ToBase64String(Encoding.Unicode.GetBytes(preamble + "\n" + reader.ReadToEnd()));
-        var write = mode != "Read";
-        var info = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"),
-            "-NoProfile -NonInteractive -EncodedCommand " + command)
-        {
-            WorkingDirectory = Environment.SystemDirectory, CreateNoWindow = true,
-            UseShellExecute = write, WindowStyle = ProcessWindowStyle.Hidden,
-            RedirectStandardOutput = !write, RedirectStandardError = !write
-        };
-        if (write) info.Verb = "runas";
-        else info.StandardOutputEncoding = Encoding.UTF8;
-        using var process = Process.Start(info) ?? throw new IOException();
-        var output = write ? Task.FromResult("") : process.StandardOutput.ReadToEndAsync();
-        var errors = write ? Task.CompletedTask : process.StandardError.BaseStream.CopyToAsync(Stream.Null);
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-        try { await process.WaitForExitAsync(write ? CancellationToken.None : timeout.Token); }
-        catch (OperationCanceledException) { if (!process.HasExited) process.Kill(); throw; }
-        await errors;
+            start.ArgumentList.Add(link!.Ip);
+            start.ArgumentList.Add(link.Subnet);
+            start.ArgumentList.Add(link.Index.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
+        using var process = Process.Start(start) ?? throw new IOException();
+        await process.WaitForExitAsync();
         if (process.ExitCode != 0) throw new IOException();
-        return await output;
     }
-
     private async Task Scan()
     {
         if (_closing) return;
@@ -99,7 +81,7 @@ public partial class NetworkWindow : Window
         Firewall.Text = "";
         try
         {
-            var data = JsonSerializer.Deserialize<Snapshot>(await Run("Read")) ?? throw new IOException();
+            var data = await Task.Run(ReadNetwork);
             _rule = data.Rule;
             _bound = data.Bound;
             Adapters.ItemsSource = data.Links;
@@ -215,7 +197,7 @@ public partial class NetworkWindow : Window
         IsEnabled = false;
         try
         {
-            await Run(add ? "Allow" : "Remove", link);
+            await ChangeRule(add, link);
             Result.Text = add ? "Rule added. Test from another device." : "RMS rule removed. Other rules may still allow access.";
         }
         catch { Result.Text = "Change not confirmed. Check administrator permission, the Private profile and existing rules."; }

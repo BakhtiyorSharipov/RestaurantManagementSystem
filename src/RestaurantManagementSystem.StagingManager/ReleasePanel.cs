@@ -115,6 +115,26 @@ public partial class MainWindow
         await RefreshAsync();
     }
 
+    private async void NativeClick(object sender, RoutedEventArgs e)
+    {
+        if (busy || ((FrameworkElement)sender).DataContext is not Row row || !row.CanMigrate) return;
+        LockPanel();
+        try
+        {
+            var plan = await Task.Run(() => tasks.PreviewNative(row));
+            var message = $"Replace the paused {row.Job.Name} action? It will stay paused.\n\n" +
+                $"Runner: {Environment.ProcessPath}\nRepository: {root}\nOptions: {plan.Options}\nPin: {plan.Pin}\n\n" +
+                "Keep this executable here. The previous definition is saved in %LOCALAPPDATA%\\RMS\\TaskHistory. " +
+                "Enable separately when ready. Rotation removes expired backups. Image retention removes unused old tags.";
+            if (MessageBox.Show(this, message, "Review native task", MessageBoxButton.YesNo,
+                MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+            await Task.Run(() => tasks.Migrate(row, plan));
+            Feedback.Text = row.Job.Title + " migrated and paused.";
+        }
+        catch (Exception ex) { MessageBox.Show(this, ex.Message, "Check native task registration"); }
+        finally { await UnlockPanel(); }
+    }
+
     private async void ReviewClick(object sender, RoutedEventArgs e)
     {
         if (busy || ((FrameworkElement)sender).DataContext is not Row row || !row.CanReview) return;

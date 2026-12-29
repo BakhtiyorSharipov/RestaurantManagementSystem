@@ -24,10 +24,6 @@ public sealed record RestaurantSchedule(ScheduledJob Job)
         _ => throw new InvalidDataException()
     };
 
-    public string[] RetentionArguments => Backup
-        ? throw new InvalidOperationException("Nightly backup runs in the native Agent.")
-        : [@"scripts\image-retention.ps1", "-Environment", "Production", "-Apply", "-Scheduled"];
-
     // Match Get-KitFiles. Include paths as well as content so swapping scripts invalidates the pin.
     private static string Digest(SortedDictionary<string,string> files)
     {

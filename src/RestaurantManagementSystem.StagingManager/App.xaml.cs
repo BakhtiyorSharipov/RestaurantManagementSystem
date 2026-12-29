@@ -7,6 +7,11 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        if (e.Args is ["--scheduled", ..])
+        {
+            Shutdown(Task.Run(() => ScheduledRunner.Run(e.Args)).GetAwaiter().GetResult());
+            return;
+        }
         var status = e.Args is ["--status", _];
         string root;
         if (status || e.Args is ["--root", _]) root = e.Args[1];

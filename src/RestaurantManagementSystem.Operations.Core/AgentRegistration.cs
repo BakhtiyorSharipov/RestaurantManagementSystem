@@ -25,11 +25,12 @@ public static class AgentRegistration
     public static StartupMode Read(string manager) =>
         Classify(manager, Registry.GetValue(@"HKEY_CURRENT_USER\" + Key, Name, null));
 
-    public static Restaurant ReadRelease(string root)
+    public static Restaurant ReadRelease(string root, string? storage = null)
     {
-        var logs = Path.Combine(root + "-Logs", "Production");
+        storage ??= root;
+        var logs = Path.Combine(storage + "-Logs", "Production");
         var env = Path.Combine(root, ".env");
-        foreach (var path in new[] { root, env, root + "-Logs", logs })
+        foreach (var path in new[] { root, env, storage + "-Logs", logs })
             if (File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint))
                 throw new OperationFailure(Failure.Identity);
         try

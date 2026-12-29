@@ -89,10 +89,6 @@ jobs:
       - name: Verify manual rollback safeguards
         shell: powershell
         run: .\tests\manual-rollback.ps1
-      - name: Check restaurant subnet and firewall policy with simulated adapters
-        shell: powershell
-        run: .\tests\restaurant-network.ps1
-
       - name: Verify the portable restaurant kit and simulate Windows setup
         shell: powershell
         run: .\tests\windows-install.ps1
