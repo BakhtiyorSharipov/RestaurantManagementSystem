@@ -140,19 +140,26 @@ public sealed partial class Lifecycle
     [SupportedOSPlatform("windows")]
     public void Nightly() => NightlyCore(DateTime.Now, item => ExternalCopies.Windows(storage).Execute("Nightly", source: item));
 
-    internal void NightlyCore(DateTime now, Action<BackupSnapshot> external)
+    [SupportedOSPlatform("windows")]
+    public void ScheduledBackup(TimeOnly at, Action? rotateStaging) =>
+        NightlyCore(DateTime.Now, item => ExternalCopies.Windows(storage).Execute("Nightly", source: item),
+            at, rotateStaging != null, rotateStaging);
+
+    internal void NightlyCore(DateTime now, Action<BackupSnapshot> external, TimeOnly? at = null,
+        bool rotate = true, Action? rotateStaging = null)
     {
         var today = now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         var log = Path.Combine(Logs, $"backup-{today}.log");
         var marker = Path.Combine(Logs, "nightly-complete.txt");
-        var site = AgentRegistration.ReadRelease(root);
+        var site = AgentRegistration.ReadRelease(root, storage);
         BackupStore.Folder(Logs);
-        if (now.Hour < 2) return;
+        if (TimeOnly.FromDateTime(now) < (at ?? new TimeOnly(2, 0))) return;
+        var mode = rotate ? " retention" : " backup";
         if (File.Exists(marker))
         {
             BackupStore.Regular(marker);
             var hint = new FileInfo(marker).Length < 128 ? File.ReadAllText(marker) : "";
-            if (Regex.IsMatch(hint, @"\A" + today + @"_\d\d-\d\d-\d\d-\d{3} retention\z") &&
+            if (Regex.IsMatch(hint, @"\A" + today + @"_\d\d-\d\d-\d\d-\d{3}" + mode + @"\z") &&
                 new[] { "database.dump", "uploads.tar.gz", "images.txt", "rms-backup.json" }
                     .All(name => File.Exists(Path.Combine(Backups, hint[..23], name)))) return;
         }
@@ -179,8 +186,9 @@ public sealed partial class Lifecycle
             failure = "USB backup incomplete";
             external(item);
             failure = "Backup validation failed";
-            BackupStore.Rotate(Backups);
-            BackupStore.Write(marker, item.Id + " retention", true);
+            if (rotate) BackupStore.Rotate(Backups);
+            rotateStaging?.Invoke();
+            BackupStore.Write(marker, item.Id + mode, true);
             File.AppendAllText(log, $"Nightly backup recorded: {item.Id}\n");
         }
         catch

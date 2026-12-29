@@ -47,6 +47,22 @@ public sealed class AgentTests
     }
 
     [Fact]
+    public async Task FreshSignInAfterRestartRechecksDockerAndAvoidsUnnecessaryRecovery()
+    {
+        var installed = new Simulation(true);
+        await installed.Run();
+        var restarted = new Simulation(false, true) { Offline = 2 };
+        await restarted.Run();
+        var alreadyRunning = new Simulation(true);
+        await alreadyRunning.Run();
+        Assert.Equal((0, 0), (installed.Starts, installed.Repairs));
+        Assert.Equal((1, 1), (restarted.Starts, restarted.Repairs));
+        Assert.Equal((0, 0), (alreadyRunning.Starts, alreadyRunning.Repairs));
+        Assert.All(new[] { installed, restarted, alreadyRunning },
+            host => Assert.Contains(new AgentEvent(AgentState.Ready), host.Events));
+    }
+
+    [Fact]
     public async Task SlowEngineLaunchesOnceThenRecovers()
     {
         var host = new Simulation(false, true) { Offline = 4 };

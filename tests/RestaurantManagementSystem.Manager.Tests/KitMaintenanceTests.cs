@@ -41,10 +41,10 @@ public sealed class KitMaintenanceTests : IDisposable
         public string Schema = Initial, Active = Old;
         public bool FailSwitch, FailMigration, Foreign, Missing, BadHash;
         public string? Owner, MigrateTo;
-        public bool SharedNetwork;
+        public bool SharedNetwork, InUse, MissingPrior;
         private byte[] uploads = Archive();
         private readonly Dictionary<string, string> tags = [];
-        private static string Image(string key) => "sha256:" + new string(key.EndsWith(Old) ? '1' : '2', 64);
+        private static string Image(string key) => "sha256:" + new string(key.EndsWith(Old) ? '1' : key.EndsWith("1.0.0") ? '0' : '2', 64);
 
         public string Run(string[] args, string? version = null, string? input = null)
         {
@@ -132,6 +132,9 @@ public sealed class KitMaintenanceTests : IDisposable
                 {
                     ["com.docker.compose.project"] = Project, ["com.docker.compose.volume"] = name[(Project.Length + 1)..]
                 }}});
+            if (args is ["image", "ls", "--no-trunc", "-q", var tagName])
+                return MissingPrior && tagName.EndsWith(Old) ? "" : Image(tagName);
+            if (args is ["ps", "-aq", "--filter", _]) return InUse ? Api : "";
             if (args is ["image", "ls", "--format", _]) return string.Join('\n', tags.Keys);
             if (args is ["ps", "-aq", "--no-trunc", "--filter", var filter]) return filter.EndsWith("postgres_data") ? Db : Api;
             if (args[0] == "tag") tags[args[2]] = Image(args[1]);
@@ -201,6 +204,48 @@ public sealed class KitMaintenanceTests : IDisposable
         var fake = new Fake(Root) { Missing = true };
         Assert.Throws<InvalidDataException>(() => Ops(fake).InstallCore(Plan(Next), "Test-password-123", null, null, true, () => { }, Create));
         Assert.False(Directory.Exists(Root));
+    }
+
+    [Theory]
+    [InlineData(false, false, 2)]
+    [InlineData(true, false, 0)]
+    [InlineData(false, true, 0)]
+    public void ScheduledRetentionOnlyRemovesRecordedUnusedOlderTags(bool busy, bool missingPrior, int count)
+    {
+        var fake = Existing();
+        var ops = Ops(fake);
+        Assert.True(ops.Deploy(Old, Next, Plan(Next)));
+        fake.InUse = busy;
+        fake.MissingPrior = missingPrior;
+        var id = "sha256:" + new string('0', 64);
+        var receipt = Path.Combine(Records.Logs, "release-1.0.0.json");
+        File.WriteAllText(receipt, JsonSerializer.Serialize(new
+        {
+            version = "1.0.0", environment = "Production", images = new { api = id, client = id }
+        }));
+        fake.Calls.Clear();
+        ops.RetainImages(Next);
+        var removals = fake.Calls.Where(x => x.StartsWith("image rm")).ToArray();
+        Assert.Equal(count, removals.Length);
+        Assert.All(removals, x => Assert.Matches(@"^image rm --no-prune rms-(api|client):1\.0\.0$", x));
+        Assert.DoesNotContain(fake.Calls, x => x.Contains("staging") || x.Contains("prune -"));
+    }
+
+    [Fact]
+    public void CustomNightlyHonorsTimeAndRunsRotationOnce()
+    {
+        var fake = Existing();
+        var ops = Ops(fake);
+        var due = new TimeOnly(10, 30);
+        var now = DateTime.Today.AddHours(10);
+        var rotations = 0;
+        void Tick(int minutes) => ops.NightlyCore(now.AddMinutes(minutes), _ => { }, due, true, () => rotations++);
+        Tick(29);
+        Assert.Empty(fake.Calls);
+        Tick(30);
+        Tick(45);
+        Assert.Equal(1, rotations);
+        Assert.Single(Records.History());
     }
 
     [Fact]

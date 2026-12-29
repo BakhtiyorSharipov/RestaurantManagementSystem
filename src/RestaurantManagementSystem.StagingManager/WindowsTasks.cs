@@ -5,12 +5,13 @@ using System.Text;
 
 namespace Rms.Staging;
 
-internal record Row(Schedule Job, string State, string Details, string Warning, bool Enabled, string? Identity)
+internal record Row(Schedule Job, string State, string Details, string Warning, bool Enabled, string? Identity, bool Native = false)
 {
     public string Toggle => Enabled ? "Pause" : "Enable";
     public bool Available => Identity != null;
     public bool CanToggle => Available && (Enabled || Warning.Length == 0);
-    public bool CanReview => Available && Warning.Length > 0 && !State.Contains("Running");
+    public bool CanMigrate => Available && !Enabled && !State.Contains("Running") && (Native ? Warning.Length > 0 : Warning.Length == 0);
+    public bool CanReview => !Native && Available && Warning.Length > 0 && !State.Contains("Running");
     public string Color => Enabled ? "#00765D" : "#915116";
 }
 
@@ -51,11 +52,21 @@ internal sealed class WindowsTasks(string root)
             throw new InvalidDataException();
         dynamic action = def.Actions[1];
         var shell = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
-        if ((int)action.Type != 0 || !shell.Equals((string)action.Path,StringComparison.OrdinalIgnoreCase) ||
+        var native = !shell.Equals((string)action.Path,StringComparison.OrdinalIgnoreCase);
+        if ((int)action.Type != 0 ||
             !root.Equals((string)action.WorkingDirectory,StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException();
         string args = action.Arguments;
-        var warning = job.Check(root,args);
+        string warning;
+        if (native)
+        {
+            string path = action.Path;
+            var plan = NativeJob.Parse(args.Split(' '));
+            if (plan.Id != job.Id || !string.Equals(path, Environment.ProcessPath, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException();
+            warning = plan.Pin == NativeJob.Digest(root, path, plan.Id, plan.Options) ? "" : "Native runner or Compose changed. Pause and review.";
+        }
+        else warning = job.Check(root,args);
         bool enabled = task.Enabled;
         var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes((string)task.Xml + enabled + warning)));
         DateTime last = task.LastRunTime, next = task.NextRunTime;
@@ -65,7 +76,68 @@ internal sealed class WindowsTasks(string root)
         var state = enabled ? "Enabled" : "Paused";
         if ((int)task.State == 4 || (int)task.GetInstances(0).Count > 0) state += " · Running";
         if (enabled && next.Year >= 2000) history += $"    Next {next:g}";
-        return (new Entry(job.Id, task, key, warning), new Row(job,state,history,warning,enabled,key), def);
+        return (new Entry(job.Id, task, key, warning), new Row(job,state,(native ? "Native · " : "Legacy · ") + history,warning,enabled,key,native), def);
+    }
+
+    internal void VerifyRunning(NativeJob plan)
+    {
+        var current = Read(Schedule.All.Single(j => j.Id == plan.Id));
+        dynamic def = current.Definition;
+        if (!current.Row.Native || !current.Row.Enabled || current.Row.Warning != "" ||
+            (string)def.Actions[1].Arguments != plan.Arguments || !current.Row.State.Contains("Running"))
+            throw new InvalidDataException();
+    }
+
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("SingleFile", "IL3000",
+        Justification = "Empty assembly location is required to pin the entire single-file runner.")]
+    internal NativeJob PreviewNative(Row row)
+    {
+        OperationsPolicy.CheckRoot(root);
+        var current = Read(row.Job);
+        if (!current.Row.CanMigrate || current.Row.Identity != row.Identity)
+            throw new InvalidDataException("Pause the task and refresh first.");
+        var exe = Environment.ProcessPath!;
+        if (Path.GetFileName(exe) != "RMS-Staging-Manager.exe" || typeof(WindowsTasks).Assembly.Location.Length != 0)
+            throw new InvalidDataException("Use a published single-file Staging Manager.");
+        dynamic def = current.Definition;
+        string args = def.Actions[1].Arguments;
+        string mode;
+        if (current.Row.Native) mode = NativeJob.Parse(args.Split(' ')).Options;
+        else row.Job.Check(root, args, out mode);
+        var digest = NativeJob.Digest(root, exe, row.Job.Id, mode);
+        if (row.Job.Id == Job.Backup)
+        {
+            if (current.Row.Native && NativeJob.Parse(args.Split(' ')).Pin[..64] != digest[..64])
+                throw new InvalidDataException("Review local Production compose changes separately.");
+            if (!current.Row.Native && row.Job.Check(root, args) != "")
+                throw new InvalidDataException("Check the original backup task pins.");
+        }
+        if (row.Job.Id == Job.Staging || mode.EndsWith("-Rotate", StringComparison.Ordinal) ||
+            (row.Job.Id == Job.Images && mode != "Production"))
+            OperationsPolicy.VerifiedHash(root, "docker-compose.staging.yml");
+        return new(row.Job.Id, mode, digest);
+    }
+
+    internal void Migrate(Row row, NativeJob approved)
+    {
+        if (PreviewNative(row) != approved) throw new InvalidDataException("Files changed during review.");
+        var current = Read(row.Job);
+        if (current.Row.Identity != row.Identity || !current.Row.CanMigrate) throw new InvalidDataException();
+        dynamic def = current.Definition;
+        var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RMS", "TaskHistory");
+        Directory.CreateDirectory(folder);
+        var path = Path.Combine(folder, $"{row.Job.Name}-{Guid.NewGuid():N}.xml");
+        File.WriteAllText(path, (string)def.XmlText, Encoding.Unicode);
+        def.Actions[1].Path = Environment.ProcessPath!;
+        def.Actions[1].Arguments = approved.Arguments;
+        def.Settings.Enabled = false;
+        // TASK_UPDATE | TASK_DISABLE | TASK_IGNORE_REGISTRATION_TRIGGERS
+        Folder().RegisterTaskDefinition(row.Job.Name, def, 4 | 8 | 32, def.Principal.UserId, null, 3, null);
+        var saved = Read(row.Job);
+        dynamic check = saved.Definition;
+        if (saved.Row.Enabled || !saved.Row.Native || saved.Row.Warning != "" ||
+            (string)check.Actions[1].Arguments != approved.Arguments)
+            throw new InvalidDataException("Review the saved task in Task Scheduler.");
     }
 
     internal record Approval(Row Original, string Arguments, string[] Changes);

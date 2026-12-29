@@ -133,10 +133,8 @@ internal sealed class SetupKit
                         ProductionTasks.Configure(root, pin, false, false, true);
                         if (remove.Value)
                         {
-                            dynamic policy = Activator.CreateInstance(Type.GetTypeFromProgID("HNetCfg.FwPolicy2", true)!)!;
-                            foreach (dynamic rule in policy.Rules)
-                                if ((string)rule.Name == "Restaurant System Manager (LAN 8080)")
-                                    throw new SetupProblem("Remove the LAN rule under Connect devices first.");
+                            if (NetworkWindow.HasFirewallRule())
+                                throw new SetupProblem("Remove the LAN rule under Connect devices first.");
                             using var key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(
                                 @"SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy\FirewallRules");
                             if (key == null || key.GetValue("RMS-Restaurant-LAN-8080") != null)

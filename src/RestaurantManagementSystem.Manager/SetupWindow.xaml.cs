@@ -231,7 +231,7 @@ public partial class SetupWindow : Window
     }
     private void OpenSite(object sender, RoutedEventArgs e) => Open("http://localhost:8080/");
     private void ConnectDevices(object sender, RoutedEventArgs e) =>
-        new NetworkWindow { Owner = this }.ShowDialog();
+        new NetworkWindow { Owner = this, FirewallManager = ManagerPath }.ShowDialog();
 
     private void OpenManager(object sender, RoutedEventArgs e) => Open(ManagerPath);
     protected override void OnClosing(System.ComponentModel.CancelEventArgs e)

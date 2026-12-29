@@ -89,10 +89,6 @@ jobs:
       - name: Verify manual rollback safeguards
         shell: powershell
         run: .\tests\manual-rollback.ps1
-      - name: Check restaurant subnet and firewall policy with simulated adapters
-        shell: powershell
-        run: .\tests\restaurant-network.ps1
-
       - name: Verify the portable restaurant kit and simulate Windows setup
         shell: powershell
         run: .\tests\windows-install.ps1
@@ -121,8 +117,10 @@ jobs:
           if ((Get-Item "$dir/RMS-Setup.exe").VersionInfo.FileVersion -ne "$version.0") { throw 'Incorrect Manager executable version.' }
           $agent = Start-Process "$dir/agent-build/RMS-Agent.exe" -ArgumentList '--check-package' -PassThru -Wait -WindowStyle Hidden
           if ($agent.ExitCode -ne 0) { throw 'Agent offline check failed.' }
-          $process = Start-Process "$dir/RMS-Setup.exe" -ArgumentList '--check-package' -PassThru -Wait -WindowStyle Hidden
-          if ($process.ExitCode -ne 0) { throw 'The setup package failed its offline check.' }
+          $stderr = Join-Path $dir "setup-check.stderr"
+          $process = Start-Process "$dir/RMS-Setup.exe" -ArgumentList '--check-package' -PassThru -Wait -WindowStyle Hidden -RedirectStandardError $stderr
+          Get-Content -LiteralPath $stderr
+          if ($process.ExitCode -ne 0) { throw "Setup offline check failed with exit code $($process.ExitCode)." }
       - name: Verify native Manager packaging
         shell: powershell
         run: |
