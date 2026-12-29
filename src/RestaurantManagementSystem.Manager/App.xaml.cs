@@ -54,21 +54,28 @@ public partial class App : System.Windows.Application
         if (e.Args is ["--check-package"])
         {
             // Offline CI check only. No extraction, network, Docker or Windows configuration.
+            var step = "embedded kit";
             try
             {
                 SetupKit.CheckPackage();
+                step = "window initialization";
                 _ = new SetupWindow();
                 _ = new ManagerUpgrade(@"D:\RMS");
                 _ = new NetworkWindow();
-                // Exercise the COM object only. Never add this fixture to Windows Firewall.
-                dynamic rule = NetworkWindow.CreateRule(new("192.168.9.41", "192.168.9.0/24", "Ethernet", true, 4));
+                // COM normalizes address strings differently across Windows versions.
+                // Capture the exact properties sent to Windows without loading the firewall provider.
+                step = "firewall policy";
+                var fixture = new System.Dynamic.ExpandoObject();
+                NetworkWindow.PopulateRule(new("192.168.9.41", "192.168.9.0/24", "Ethernet", true, 4), fixture);
+                dynamic rule = fixture;
                 if (rule.Protocol != 6 || rule.LocalPorts != "8080" || rule.Profiles != 2 ||
                     rule.Direction != 1 || rule.Action != 1 || rule.EdgeTraversal || !rule.Enabled ||
-                    !((string)rule.LocalAddresses).StartsWith("192.168.9.41/") ||
-                    !((string)rule.RemoteAddresses).StartsWith("192.168.9.0/") ||
-                    ((Array)rule.Interfaces).GetValue(0)?.ToString() != "Ethernet")
-                    throw new InvalidOperationException();
+                    rule.LocalAddresses != "192.168.9.41" || rule.RemoteAddresses != "192.168.9.0/24" ||
+                    ((object[])rule.Interfaces) is not ["Ethernet"])
+                    throw new InvalidOperationException("Unexpected firewall policy.");
+                step = "QR generation";
                 _ = NetworkWindow.Generate("http://192.168.1.20:8080/kitchen");
+                step = "startup simulation";
                 var offline = new Dashboard { Docker = "Offline" };
                 var starting = new Dashboard { Docker = "Running", Api = "Starting" };
                 var ready = starting with { Api = "Healthy", Db = "Healthy", Client = "Healthy" };
@@ -81,7 +88,11 @@ public partial class App : System.Windows.Application
                     throw new InvalidOperationException();
                 Shutdown(0);
             }
-            catch { Shutdown(1); }
+            catch (Exception error)
+            {
+                Console.Error.WriteLine($"Offline check failed during {step}: {error}");
+                Shutdown(1);
+            }
             return;
         }
         var setup = typeof(App).Assembly.GetManifestResourceInfo("RMS-Windows.zip") != null &&

@@ -73,16 +73,16 @@ public partial class NetworkWindow
         if (args is not ["--lan-firewall", "Allow", var ip, var subnet, var index]) throw new InvalidDataException();
         var link = PhysicalLinks().Single(l => l.Ip == ip && l.Subnet == subnet &&
             l.Index.ToString(System.Globalization.CultureInfo.InvariantCulture) == index);
-        dynamic rule = CreateRule(link);
+        dynamic rule = Com("HNetCfg.FWRule");
+        PopulateRule(link, (object)rule);
         if (InspectRules((object)rules).Status != "Absent") throw new InvalidDataException();
         rules.Add(rule);
         if (InspectRules((object)rules) != ("Present", ip)) throw new IOException();
     }
 
-    internal static object CreateRule(Link link)
+    internal static void PopulateRule(Link link, dynamic rule)
     {
         if (!LanPolicy.SafeAdapter(link.Adapter, link.Private)) throw new InvalidDataException();
-        dynamic rule = Com("HNetCfg.FWRule");
         rule.Name = RuleTitle;
         rule.Description = Marker;
         rule.Protocol = 6;
@@ -95,6 +95,5 @@ public partial class NetworkWindow
         rule.Action = 1;
         rule.EdgeTraversal = false;
         rule.Enabled = true;
-        return rule;
     }
 }
