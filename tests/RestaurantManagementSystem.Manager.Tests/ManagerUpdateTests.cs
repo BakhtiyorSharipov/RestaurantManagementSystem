@@ -191,13 +191,12 @@ public sealed class ManagerUpdateTests : IDisposable
     {
         var folder = Directory.CreateDirectory(FileAt(".rms-staging-updater")).FullName;
         var names = Enumerable.Range(0, 5).Select(_ => Guid.NewGuid().ToString("N")).ToArray();
-        for (int i = 0; i < names.Length; i++)
-        {
-            var archive = Directory.CreateDirectory(Path.Combine(folder, names[i]));
-            archive.CreationTimeUtc = DateTime.UtcNow.AddHours(i - names.Length);
-            File.WriteAllText(Path.Combine(archive.FullName, "previous.bak"), "old");
-        }
+        foreach (var name in names)
+            File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(folder, name)).FullName, "previous.bak"), "old");
         File.WriteAllText(Path.Combine(folder, names[0], "candidate.exe.failed"), "rejected");
+        // Creation time cannot be set on Linux. Writing files updates the folder time, so set it last.
+        for (int i = 0; i < names.Length; i++)
+            Directory.SetLastWriteTimeUtc(Path.Combine(folder, names[i]), DateTime.UtcNow.AddHours(i - names.Length));
         Directory.CreateDirectory(Path.Combine(folder, "notes"));
         File.WriteAllText(Path.Combine(folder, "upgrade.exe"), "helper");
         UpdateArchive.Prune(folder, 2);

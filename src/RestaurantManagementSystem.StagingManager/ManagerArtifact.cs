@@ -127,14 +127,15 @@ internal static class UpdateAttempt
 
 internal static class UpdateArchive
 {
-    // Each attempt saves the replaced executable and task XML. Keep the newest for rollback
+    // Each attempt saves the replaced executable and task XML, and is not written afterwards.
+    // Keep the newest for rollback
     // and any folder with a .failed file, which marks a rollback that needs review.
     internal static void Prune(string folder, int keep)
     {
         var expired = new DirectoryInfo(folder).EnumerateDirectories()
             .Where(d => d.Name.Length == 32 && d.Name.All(Uri.IsHexDigit) &&
                 !d.Attributes.HasFlag(FileAttributes.ReparsePoint))
-            .OrderByDescending(d => d.CreationTimeUtc).Skip(keep)
+            .OrderByDescending(d => d.LastWriteTimeUtc).Skip(keep)
             .Where(d => !d.EnumerateFiles("*.failed").Any());
         foreach (var directory in expired) directory.Delete(true);
     }
