@@ -1,5 +1,7 @@
 # Install a new Windows restaurant server
 
+> **Native kit**. New releases contain a scripts/kit-format.txt marker and release manifest. Use the verified RMS-Setup.exe for installation and Resume, Manager for updates and backups, and the installed Agent for scheduled work. Instructions below that run PowerShell scripts from the kit apply only to older packages. Never copy those scripts into a native installation.
+
 Use one dedicated x64 PC per restaurant. Check the approved version in
 scripts\restaurant-release.json. No developer checkout, Rider, Git, Node or .NET SDK is needed.
 Use the update workflow for existing servers. Never copy another restaurant's

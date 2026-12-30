@@ -81,9 +81,11 @@ public class RestaurantScheduleTests
     }
 
     [Theory]
-    [InlineData(@"C:\RMS")]
-    [InlineData(@"D:\RMS")]
-    public void PinCoversInstalledKitAndDriveSubstitution(string root)
+    [InlineData(@"C:\RMS", false)]
+    [InlineData(@"D:\RMS", false)]
+    [InlineData(@"C:\RMS", true)]
+    [InlineData(@"D:\RMS", true)]
+    public void PinCoversInstalledKitAndDriveSubstitution(string root, bool native)
     {
         var folder = Directory.CreateTempSubdirectory();
         try
@@ -99,15 +101,24 @@ public class RestaurantScheduleTests
             Write("docs/manager.md", "Manager");
             Write("docs/windows-install.md", "Setup");
             Write("docker-compose.yml", "compose");
-            foreach (var name in "windows-kit install-restaurant restaurant-tasks environment backup backup-policy nightly-backup staging-retention restore deploy production-release update rollback rollback-policy image-policy image-retention".Split(' '))
+            if (native) Write(RestaurantSchedule.FormatFile, "native-v2");
+            else foreach (var name in "windows-kit install-restaurant restaurant-tasks environment backup backup-policy nightly-backup staging-retention restore deploy production-release update rollback rollback-policy image-policy image-retention".Split(' '))
                 Write($"scripts/{name}.ps1", @"D:\RMS");
             using var zip = new MemoryStream();
             ZipFile.CreateFromDirectory(folder.FullName, zip);
+            if (native) RestaurantSchedule.ValidateNativeKit(zip.ToArray());
             var pin = RestaurantSchedule.PackagePin(zip.ToArray(), root);
             foreach (var file in folder.GetFiles("*.ps1", SearchOption.AllDirectories))
                 File.WriteAllText(file.FullName, root);
             Assert.Equal(pin, RestaurantSchedule.InstalledPin(folder.FullName));
             Write("scripts/backup-policy.ps1", "changed");
+            if (native)
+            {
+                using var extra = new MemoryStream();
+                ZipFile.CreateFromDirectory(folder.FullName, extra);
+                Assert.Throws<InvalidDataException>(() => RestaurantSchedule.ValidateNativeKit(extra.ToArray()));
+                Write("docs/manager.md", "changed");
+            }
             Assert.NotEqual(pin, RestaurantSchedule.InstalledPin(folder.FullName));
             Write("scripts/restaurant-release.json", """{"migrations":["../outside"]}""");
             Assert.Throws<InvalidDataException>(() => RestaurantSchedule.InstalledPin(folder.FullName));

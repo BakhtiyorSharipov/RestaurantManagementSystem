@@ -49,8 +49,9 @@ try {
     if ($public.backup -or $public.previousImages -or $public.migrations.Count -ne $ids.Count) { throw 'Unexpected public metadata.' }
     $zip = [IO.Compression.ZipFile]::OpenRead("$dir/RMS-Windows.zip")
     try {
-        $expected = @(Get-KitFiles $root "$dir/release.json" | ForEach-Object { $_.Replace('\','/') })
+        $expected = @(Get-KitFiles $root "$dir/release.json" -NativeKit | ForEach-Object { $_.Replace('\','/') })
         $names = @($zip.Entries | ForEach-Object { $_.FullName.Replace('\','/') })
+        if ($names -match '\.ps(1|d1|m1)$' -or $names -cnotcontains 'scripts/kit-format.txt') { throw 'Expected native kit only.' }
         if (Compare-Object $expected $names -CaseSensitive) { throw 'Incorrect ZIP layout.' }
         if ($names -match 'fixture|\.env|promotion\.ps1|\.git|\.dump|\.tar|\.log') { throw 'Unexpected private file.' }
         if ((Get-FileHash "$dir/kit/scripts/restaurant-release.json").Hash -cne (Get-FileHash "$dir/release.json").Hash) {

@@ -24,11 +24,47 @@ public sealed record RestaurantSchedule(ScheduledJob Job)
         _ => throw new InvalidDataException()
     };
 
+    public const string FormatFile = "scripts/kit-format.txt";
+    private static readonly string[] LegacyScripts = ["windows-kit", "install-restaurant", "restaurant-tasks", "environment",
+            "backup", "backup-policy", "nightly-backup", "staging-retention", "restore", "deploy",
+            "production-release", "update", "rollback", "rollback-policy", "image-policy", "image-retention"];
+
     // Match Get-KitFiles. Include paths as well as content so swapping scripts invalidates the pin.
     private static string Digest(SortedDictionary<string,string> files)
     {
         var text = string.Join("\n", files.Select(pair => $"{pair.Value}  {pair.Key}"));
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
+    }
+
+    public static void ValidateNativeKit(byte[] bytes)
+    {
+        using var zip = new ZipArchive(new MemoryStream(bytes, writable: false));
+        var entries = new Dictionary<string, ZipArchiveEntry>(StringComparer.Ordinal);
+        foreach (var entry in zip.Entries)
+            if (!entries.TryAdd(entry.FullName.Replace('\\', '/'), entry))
+                throw new InvalidDataException("Duplicate kit entry.");
+        if (!entries.TryGetValue(FormatFile, out var marker) || marker.Length != 9 ||
+            !entries.TryGetValue("scripts/restaurant-release.json", out var manifest))
+            throw new InvalidDataException("Incomplete native kit.");
+        using var input = marker.Open();
+        Span<byte> value = stackalloc byte[9];
+        input.ReadExactly(value);
+        if (!value.SequenceEqual("native-v2"u8)) throw new InvalidDataException("Unsupported kit.");
+        using var stream = manifest.Open();
+        using var doc = JsonDocument.Parse(stream);
+        var expected = new HashSet<string>(StringComparer.Ordinal)
+        {
+            FormatFile, "docker-compose.yml", "docs/windows-install.md", "docs/manager.md", "scripts/restaurant-release.json"
+        };
+        foreach (var item in doc.RootElement.GetProperty("migrations").EnumerateArray())
+        {
+            var id = item.GetString() ?? "";
+            if (!Regex.IsMatch(id, @"\A[0-9]{14}_[A-Za-z0-9_]+\z") ||
+                !expected.Add($"src/RestaurantManagementSystem.Infrastructure/Migrations/{id}.cs"))
+                throw new InvalidDataException("Invalid migration.");
+        }
+        if (expected.Count == 5 || !expected.SetEquals(entries.Keys))
+            throw new InvalidDataException("Unexpected kit contents.");
     }
 
     public static string PackagePin(byte[] verifiedKit, string root)
@@ -72,10 +108,13 @@ public sealed record RestaurantSchedule(ScheduledJob Job)
         Add("docker-compose.yml");
         Add("docs/windows-install.md");
         Add("docs/manager.md");
-        foreach (var script in new[] { "windows-kit", "install-restaurant", "restaurant-tasks", "environment",
-            "backup", "backup-policy", "nightly-backup", "staging-retention", "restore", "deploy",
-            "production-release", "update", "rollback", "rollback-policy", "image-policy", "image-retention" })
-            Add($"scripts/{script}.ps1");
+        var marker = Path.Combine(root, FormatFile);
+        if (File.Exists(marker))
+        {
+            if (!File.ReadAllBytes(Add(FormatFile)).AsSpan().SequenceEqual("native-v2"u8))
+                throw new InvalidDataException("Unknown restaurant kit format.");
+        }
+        else foreach (var script in LegacyScripts) Add($"scripts/{script}.ps1");
         using var manifest = JsonDocument.Parse(File.ReadAllBytes(Add("scripts/restaurant-release.json")));
         var migrations = manifest.RootElement.GetProperty("migrations");
         if (migrations.GetArrayLength() == 0) throw new InvalidDataException();

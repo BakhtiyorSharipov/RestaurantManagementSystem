@@ -1,5 +1,7 @@
 # Restaurant System Manager preview
 
+New restaurant kits use the installed Agent for scheduled maintenance. Keep the original kit files in place during upgrades. The developer scheduling instructions apply only to a repository checkout.
+
 The Windows x64 Manager checks releases on demand and can update an existing
 Production installation with explicit approval. The restaurant runs independently
 of this window. Use the Manager only from a trusted build and protect the local

@@ -339,8 +339,10 @@ public sealed class KitMaintenanceTests : IDisposable
         else Assert.Contains("start " + Client, fake.Calls);
     }
 
-    [Fact]
-    public void ResumeAndRetirePreserveBackupAndUnrecognizedFiles()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ResumeAndRetirePreserveBackupAndUnrecognizedFiles(bool native)
     {
         var fake = new Fake(Root);
         var ops = Ops(fake);
@@ -355,7 +357,8 @@ public sealed class KitMaintenanceTests : IDisposable
         Add("src/RestaurantManagementSystem.Infrastructure/Migrations/20260101000000_Test.cs");
         Add("docs/manager.md");
         Add("docs/windows-install.md");
-        foreach (var name in "windows-kit install-restaurant restaurant-tasks environment backup backup-policy nightly-backup staging-retention restore deploy production-release update rollback rollback-policy image-policy image-retention".Split(' '))
+        if (native) Add(RestaurantSchedule.FormatFile, "native-v2");
+        else foreach (var name in "windows-kit install-restaurant restaurant-tasks environment backup backup-policy nightly-backup staging-retention restore deploy production-release update rollback rollback-policy image-policy image-retention".Split(' '))
             Add($"scripts/{name}.ps1");
         Add("Manager/RMS-Agent.exe");
         Add("Manager/unknown.txt");

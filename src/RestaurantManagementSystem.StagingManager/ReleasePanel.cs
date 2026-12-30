@@ -115,21 +115,48 @@ public partial class MainWindow
         await RefreshAsync();
     }
 
+    private void HistoryClick(object sender, RoutedEventArgs e)
+    {
+        if (((FrameworkElement)sender).DataContext is not Row row) return;
+        try
+        {
+            var history = RunHistory.Read(RunHistory.DirectoryPath, row.Job.Id);
+            MessageBox.Show(this, $"{row.Details}\n\nRecent native runs (local time)\n{history}", row.Job.Title);
+        }
+        catch { MessageBox.Show(this, "Cannot read local history. Check Windows Task Scheduler.", row.Job.Title); }
+    }
+
     private async void NativeClick(object sender, RoutedEventArgs e)
     {
         if (busy || ((FrameworkElement)sender).DataContext is not Row row || !row.CanMigrate) return;
         LockPanel();
         try
         {
-            var plan = await Task.Run(() => tasks.PreviewNative(row));
-            var message = $"Replace the paused {row.Job.Name} action? It will stay paused.\n\n" +
+            var options = NativeDefinition.Defaults(row.Job.Id);
+            if (row.Missing && row.Job.Id != Job.Staging)
+            {
+                var backup = row.Job.Id == Job.Backup;
+                var question = backup
+                    ? "Rotate expired Production and Staging backups after a successful nightly backup?\n\nYes enables rotation. No keeps all backups."
+                    : "Include Staging in image retention?\n\nYes covers both environments. No covers Production only.";
+                var answer = MessageBox.Show(this, question, row.Job.Title, MessageBoxButton.YesNoCancel,
+                    MessageBoxImage.Question, MessageBoxResult.Cancel);
+                if (answer == MessageBoxResult.Cancel) return;
+                options = backup ? (answer == MessageBoxResult.Yes ? "02:00-Rotate" : "02:00-Keep")
+                    : (answer == MessageBoxResult.Yes ? "Both" : "Production");
+            }
+            var plan = await Task.Run(() => tasks.PreviewNative(row, options));
+            var timing = row.Trigger == TriggerRepair.Enable ? "Enable existing trigger and preserve timing" :
+                row.Missing || row.Trigger == TriggerRepair.Create ? NativeDefinition.Timing(plan.Id, plan.Options) : "Preserve existing timing";
+            var change = row.Missing ? "Create" : row.Native ? "Repair" : "Migrate";
+            var message = $"{change} {row.Job.Name}? It will stay paused.\n{timing}\n\n" +
                 $"Runner: {Environment.ProcessPath}\nRepository: {root}\nOptions: {plan.Options}\nPin: {plan.Pin}\n\n" +
-                "Keep this executable here. The previous definition is saved in %LOCALAPPDATA%\\RMS\\TaskHistory. " +
-                "Enable separately when ready. Rotation removes expired backups. Image retention removes unused old tags.";
+                (row.Missing ? "" : "The previous definition will be saved in %LOCALAPPDATA%\\RMS\\TaskHistory. ") +
+                "Keep this executable here. Enable separately when ready. Rotation removes expired backups. Image retention removes unused old tags.";
             if (MessageBox.Show(this, message, "Review native task", MessageBoxButton.YesNo,
                 MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
             await Task.Run(() => tasks.Migrate(row, plan));
-            Feedback.Text = row.Job.Title + " migrated and paused.";
+            Feedback.Text = row.Job.Title + " verified and paused.";
         }
         catch (Exception ex) { MessageBox.Show(this, ex.Message, "Check native task registration"); }
         finally { await UnlockPanel(); }

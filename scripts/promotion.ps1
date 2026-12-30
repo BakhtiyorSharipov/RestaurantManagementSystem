@@ -59,7 +59,7 @@ function Export-ProductionKit([string]$Root,[string]$OutputDirectory,$Manifest) 
     $kit = Join-Path $OutputDirectory 'kit'
     $archive = Join-Path $OutputDirectory 'RMS-Windows.zip'
     [IO.File]::WriteAllText($release,($Manifest | ConvertTo-Json -Depth 5),[Text.UTF8Encoding]::new($false))
-    Copy-RestaurantKit -Root $Root -Destination $kit -ReleaseFile $release
+    Copy-RestaurantKit -Root $Root -Destination $kit -ReleaseFile $release -NativeKit
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     [IO.Compression.ZipFile]::CreateFromDirectory($kit,$archive)
     $checksums = foreach ($file in $release,$archive) {

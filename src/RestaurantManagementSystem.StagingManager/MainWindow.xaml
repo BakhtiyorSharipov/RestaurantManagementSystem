@@ -179,7 +179,8 @@
       <ItemsControl.ItemTemplate><DataTemplate>
        <Border Style="{StaticResource Card}">
         <DockPanel>
-         <Button DockPanel.Dock="Right" Content="Use native…" Click="NativeClick" IsEnabled="{Binding CanMigrate}" VerticalAlignment="Center"/>
+         <Button DockPanel.Dock="Right" Content="History" Click="HistoryClick" VerticalAlignment="Center"/>
+         <Button DockPanel.Dock="Right" Content="{Binding NativeLabel}" Click="NativeClick" IsEnabled="{Binding CanMigrate}" VerticalAlignment="Center"/>
          <Button DockPanel.Dock="Right" Content="Review hashes" VerticalAlignment="Center" Click="ReviewClick">
           <Button.Style><Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
            <Style.Triggers><DataTrigger Binding="{Binding CanReview}" Value="False"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers>

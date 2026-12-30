@@ -27,12 +27,11 @@ internal sealed class SetupKit
 
     internal static void CheckPackage()
     {
-        using var kit = new ZipArchive(new MemoryStream(Resource(ReleasePolicy.Archive), writable: false));
+        var bytes = Resource(ReleasePolicy.Archive);
+        using var kit = new ZipArchive(new MemoryStream(bytes, writable: false));
         _ = AgentBytes();
-        var files = kit.Entries.Select(e => e.FullName.Replace('\\', '/')).ToHashSet(StringComparer.Ordinal);
-        if (!files.Contains("scripts/install-restaurant.ps1") || !files.Contains("scripts/restaurant-release.json") ||
-            !files.Contains("docker-compose.yml") || typeof(SetupKit).Assembly.GetManifestResourceInfo("maintenance.ps1") != null)
-            throw new InvalidDataException();
+        RestaurantSchedule.ValidateNativeKit(bytes);
+        if (typeof(SetupKit).Assembly.GetManifestResourceInfo("maintenance.ps1") != null) throw new InvalidDataException();
         using var manifest = kit.Entries.Single(e => e.FullName.Replace('\\', '/') == "scripts/restaurant-release.json").Open();
         using var content = new MemoryStream();
         manifest.CopyTo(content);
@@ -50,6 +49,7 @@ internal sealed class SetupKit
         try { release.VerifySetupKit(bytes, content.ToArray()); }
         catch (InvalidDataException) { throw new SetupProblem("This installer does not match the latest signed release. Download the newest RMS-Setup.exe."); }
 
+        RestaurantSchedule.ValidateNativeKit(bytes);
         return bytes;
     }
 
@@ -83,9 +83,6 @@ internal sealed class SetupKit
         foreach (var suffix in new[] { "", "-Logs", "-Backups" }) PrivateDirectory(root + suffix);
         using var kit = new ZipArchive(new MemoryStream(archive));
         kit.ExtractToDirectory(root, false);
-        if (root == @"C:\RMS")
-            foreach (var script in Directory.GetFiles(Path.Combine(root, "scripts"), "*.ps1"))
-                File.WriteAllText(script, File.ReadAllText(script).Replace(@"D:\RMS", @"C:\RMS"), new UTF8Encoding(false));
         if (RestaurantSchedule.InstalledPin(root) != RestaurantSchedule.PackagePin(archive, root)) throw new InvalidDataException();
     }
 
@@ -169,6 +166,7 @@ internal sealed class SetupKit
     {
         var bytes = Resource("RMS-Agent.exe");
         if (bytes.Length < 2 || bytes[0] != 'M' || bytes[1] != 'Z') throw new InvalidDataException();
+
         return bytes;
     }
 

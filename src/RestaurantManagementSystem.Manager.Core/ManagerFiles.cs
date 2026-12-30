@@ -78,8 +78,16 @@ public static class ManagerFiles
         var folder = Path.Combine(root, "Manager");
         var exe = Path.Combine(folder, "RMS-Manager.exe");
         foreach (var item in new[] { root, Path.Combine(root, ".env"), Path.Combine(root, "scripts"),
-            Path.Combine(root, "scripts", "deploy.ps1"), Path.Combine(root, "docker-compose.yml") })
+            Path.Combine(root, "docker-compose.yml") })
             Regular(item);
+        var marker = Path.Combine(root, "scripts", "kit-format.txt");
+        if (File.Exists(marker))
+        {
+            Regular(marker);
+            Regular(Path.Combine(root, "scripts", "restaurant-release.json"));
+            if (File.ReadAllText(marker) != "native-v2") throw new InvalidDataException("Unsupported restaurant kit.");
+        }
+        else Regular(Path.Combine(root, "scripts", "deploy.ps1"));
         Regular(folder, repair);
         Regular(exe, repair);
         Regular(exe + ".sha256", true);

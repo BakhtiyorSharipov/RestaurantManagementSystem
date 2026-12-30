@@ -141,11 +141,11 @@ public sealed partial class Lifecycle
     public void Nightly() => NightlyCore(DateTime.Now, item => ExternalCopies.Windows(storage).Execute("Nightly", source: item));
 
     [SupportedOSPlatform("windows")]
-    public void ScheduledBackup(TimeOnly at, Action? rotateStaging) =>
+    public string ScheduledBackup(TimeOnly at, Action? rotateStaging) =>
         NightlyCore(DateTime.Now, item => ExternalCopies.Windows(storage).Execute("Nightly", source: item),
             at, rotateStaging != null, rotateStaging);
 
-    internal void NightlyCore(DateTime now, Action<BackupSnapshot> external, TimeOnly? at = null,
+    internal string NightlyCore(DateTime now, Action<BackupSnapshot> external, TimeOnly? at = null,
         bool rotate = true, Action? rotateStaging = null)
     {
         var today = now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
@@ -153,7 +153,7 @@ public sealed partial class Lifecycle
         var marker = Path.Combine(Logs, "nightly-complete.txt");
         var site = AgentRegistration.ReadRelease(root, storage);
         BackupStore.Folder(Logs);
-        if (TimeOnly.FromDateTime(now) < (at ?? new TimeOnly(2, 0))) return;
+        if (TimeOnly.FromDateTime(now) < (at ?? new TimeOnly(2, 0))) return "Before backup time";
         var mode = rotate ? " retention" : " backup";
         if (File.Exists(marker))
         {
@@ -161,7 +161,7 @@ public sealed partial class Lifecycle
             var hint = new FileInfo(marker).Length < 128 ? File.ReadAllText(marker) : "";
             if (Regex.IsMatch(hint, @"\A" + today + @"_\d\d-\d\d-\d\d-\d{3}" + mode + @"\z") &&
                 new[] { "database.dump", "uploads.tar.gz", "images.txt", "rms-backup.json" }
-                    .All(name => File.Exists(Path.Combine(Backups, hint[..23], name)))) return;
+                    .All(name => File.Exists(Path.Combine(Backups, hint[..23], name)))) return "Already recorded today";
         }
         if (File.Exists(log)) BackupStore.Regular(log);
         var failure = "Local checks failed";
@@ -190,6 +190,7 @@ public sealed partial class Lifecycle
             rotateStaging?.Invoke();
             BackupStore.Write(marker, item.Id + mode, true);
             File.AppendAllText(log, $"Nightly backup recorded: {item.Id}\n");
+            return "Nightly backup recorded " + item.Id;
         }
         catch
         {
