@@ -2,6 +2,8 @@
 
 After a successful master build, download **RMS-Staging-Manager** from GitHub Actions. Extract the zip and open **RMS-Staging-Manager.exe** under the Windows account that owns the schedules. Choose the development checkout that the scheduled tasks use. This standalone tool is separate from the restaurant installer.
 
+The Manager is published framework-dependent, so each update downloads under 1 MB. It needs the .NET 10 Desktop Runtime, which the .NET 10 SDK installs. Restaurant Manager, Agent and Setup stay self-contained.
+
 To launch from source with the .NET 10 SDK, run this in the repository root.
 
 ```powershell

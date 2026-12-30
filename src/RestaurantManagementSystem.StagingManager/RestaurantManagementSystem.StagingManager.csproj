@@ -8,6 +8,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>RMS-Staging-Manager</AssemblyName>
     <RootNamespace>Rms.Staging</RootNamespace>
+    <!-- Published framework-dependent for developer PCs. Use a newer major runtime if 10 is removed. -->
+    <RollForward>Major</RollForward>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../RestaurantManagementSystem.Operations.Core/RestaurantManagementSystem.Operations.Core.csproj"/>
