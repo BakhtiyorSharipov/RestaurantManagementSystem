@@ -22,6 +22,15 @@ internal static class Operations
         return BuildInfo.Parse(await head,await runs);
     }
 
+    // A failed or oversized comparison counts as changed, so a needed Manager update is never skipped.
+    internal static async Task<bool> ManagerChanged(string installed, string sha)
+    {
+        if (installed == sha) return false;
+        if (!BuildInfo.ValidSha(installed) || !BuildInfo.ValidSha(sha)) return true;
+        try { return ManagerChanges.Changed(await GitHub.GetStringAsync($"compare/{installed}...{sha}")); }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { return true; }
+    }
+
     internal static async Task<ManagerArtifact> Artifact(BuildInfo build) =>
         ManagerArtifact.Select(build, await GitHub.GetStringAsync($"actions/runs/{build.Run}/artifacts?name=RMS-Staging-Manager"));
 

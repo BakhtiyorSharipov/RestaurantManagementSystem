@@ -140,3 +140,50 @@ internal static class UpdateArchive
         foreach (var directory in expired) directory.Delete(true);
     }
 }
+
+// Every CI build stamps a new revision, so compare sources to skip identical Manager downloads.
+internal static class ManagerChanges
+{
+    // Inputs of the published Manager, including embedded Compose and legacy task templates.
+    // ManagerChangesTests checks this list against the project files.
+    private static readonly string[] Prefixes =
+    [
+        "src/RestaurantManagementSystem.StagingManager/",
+        "src/RestaurantManagementSystem.Operations.Core/"
+    ];
+    private static readonly HashSet<string> Files = new(StringComparer.Ordinal)
+    {
+        "src/RestaurantManagementSystem.Manager.Core/DockerPaths.cs",
+        "docker-compose.staging.yml",
+        ".github/workflows/ci.yml",
+        "scripts/install-staging-task.ps1", "scripts/install-nightly-backup.ps1", "scripts/install-image-retention.ps1",
+        "scripts/update-staging.ps1", "scripts/deploy.ps1", "scripts/backup.ps1", "scripts/environment.ps1",
+        "scripts/image-policy.ps1", "scripts/nightly-backup.ps1", "scripts/backup-policy.ps1",
+        "scripts/staging-retention.ps1", "scripts/image-retention.ps1"
+    };
+    // GitHub truncates the compare file list at 300 entries.
+    private const int CompareLimit = 300;
+
+    internal static bool Affects(string path) =>
+        Files.Contains(path) || Prefixes.Any(p => path.StartsWith(p, StringComparison.Ordinal));
+
+    // Returns false only when GitHub proves no Manager input changed. Anything unclear means download.
+    internal static bool Changed(string compareJson)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(compareJson, new JsonDocumentOptions { AllowDuplicateProperties = false });
+            var root = doc.RootElement;
+            var status = root.GetProperty("status").GetString();
+            if (status == "identical") return false;
+            var files = root.GetProperty("files");
+            if (status != "ahead" || files.GetArrayLength() is 0 or >= CompareLimit) return true;
+            foreach (var file in files.EnumerateArray())
+                foreach (var name in new[] { "filename", "previous_filename" })
+                    if (file.TryGetProperty(name, out var value) && (value.ValueKind != JsonValueKind.String || Affects(value.GetString()!)))
+                        return true;
+            return false;
+        }
+        catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException) { return true; }
+    }
+}

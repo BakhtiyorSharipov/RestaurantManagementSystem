@@ -29,7 +29,9 @@ internal static class ScheduledRunner
                     return 2;
                 }
                 var build = await Operations.Latest();
-                if (build.Ready && !records.Blocks(build) && ManagerUpdate.Automatic(root))
+                // Compare only when a new build is due, to stay within anonymous GitHub API limits.
+                if (build.Ready && !records.Blocks(build) && build.Sha != records.Commit && ManagerUpdate.Automatic(root) &&
+                    await Operations.ManagerChanged(ManagerUpdate.Revision(Environment.ProcessPath!), build.Sha))
                 {
                     try
                     {
