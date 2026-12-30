@@ -8,7 +8,7 @@ public partial class MainWindow
     {
         var revision = ManagerUpdate.Revision(Environment.ProcessPath!);
         RunnerInfo.Text = $"Build {(BuildInfo.ValidSha(revision) ? revision[..8] : "local")}   ·   {Environment.ProcessPath}\n" +
-            $"Scheduled deployment source   {DeploymentCheckout.Location(root)}";
+            $"Scheduled deployment source   {DeploymentCheckout.Location()}";
         AutoManager.Content = ManagerUpdate.Automatic(root) ? "Turn off automatic updates" : "Turn on automatic updates";
     }
 

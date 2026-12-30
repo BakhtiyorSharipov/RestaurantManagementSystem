@@ -68,6 +68,7 @@
        <Button x:Name="Deploy" Margin="0,0,6,0" Content="Deploy now" Click="DeployClick" Background="#4057B8" Foreground="White"/>
        <Button x:Name="Rollback" Content="Roll back" Click="RollbackClick"/>
        <Button x:Name="RunLink" Content="View CI" Click="OpenCi" IsEnabled="False"/>
+       <Button x:Name="Promote" Content="Prepare Production release" Click="PromoteClick" IsEnabled="False"/>
       </WrapPanel>
       <TextBlock x:Name="Eligibility" Margin="0,8,0,0" TextWrapping="Wrap" Foreground="#785119"/>
       <TextBlock x:Name="Activity" TextWrapping="Wrap" Foreground="#234785" FontWeight="SemiBold" Margin="0,6,0,0"/>

@@ -45,43 +45,25 @@ jobs:
             jq -e --arg sha "$SOURCE" '.workflow_runs[0] | .head_sha == $sha and .head_branch == "master" and .event == "push" and .conclusion == "success"' >/dev/null
           gh api --paginate "$api/tags?per_page=100" --jq '.[].name' > "$RUNNER_TEMP/tags.txt"
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-      - name: Verify both Staging digests and prepare the Windows kit
-        id: kit
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          . ./scripts/production-release.ps1
-          . ./scripts/windows-kit.ps1
-          . ./scripts/promotion.ps1
-          $pr = (Get-Content -LiteralPath $env:GITHUB_EVENT_PATH -Raw | ConvertFrom-Json).pull_request
-          $tags = @(Get-Content -LiteralPath "$env:RUNNER_TEMP/tags.txt")
-          $root = (Get-Location).Path
-          $manifest = New-ReleaseManifest $pr $env:GITHUB_REPOSITORY (Get-ReleaseMigrations $root) $tags
-          foreach ($service in 'api','client') {
-              $ref = $manifest.references[$service]
-              $tag = $ref.Split('@')[0] + ':sha-' + $manifest.commit
-              $details = docker buildx imagetools inspect $tag
-              if ($LASTEXITCODE) { throw "Missing $service image." }
-              $digests = @($details -cmatch '^Digest:\s+sha256:[a-f0-9]{64}\s*$')
-              if ($digests.Count -ne 1 -or ($digests[0] -replace '^Digest:\s+','').Trim() -cne $ref.Split('@')[1]) {
-                  throw "$service registry digest differs from Staging."
-              }
-              $raw = docker buildx imagetools inspect $ref --format '{{json .Image}}'
-              if ($LASTEXITCODE) { throw "Unable to resolve $service." }
-              $image = $raw | ConvertFrom-Json
-              if ($image.'linux/amd64') { $image = $image.'linux/amd64' }
-              Assert-ReleaseMetadata $image $service $manifest.commit
-              Write-Host $ref
-          }
-          Export-ProductionKit $root "$env:RUNNER_TEMP/release" $manifest
-          "version=$($manifest.version)" >> $env:GITHUB_OUTPUT
-          "Verified v$($manifest.version) from $($manifest.commit). No restaurant was updated." >> $env:GITHUB_STEP_SUMMARY
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: '10.0.x'
+      - name: Build release tooling
+        run: dotnet build src/RestaurantManagementSystem.Release -c Release
+      - name: Verify both Staging digests and prepare the Windows kit
+        id: kit
+        env:
+          DOTNET_NOLOGO: '1'
+        run: |
+          set -euo pipefail
+          version=$(dotnet run --project src/RestaurantManagementSystem.Release -c Release --no-build -- production \
+            --event "$GITHUB_EVENT_PATH" --tags "$RUNNER_TEMP/tags.txt" --repo "$GITHUB_REPOSITORY" \
+            --root . --out "$RUNNER_TEMP/release")
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Verified v$version from $(jq -r .commit "$RUNNER_TEMP/release/release.json"). No restaurant was updated." >> "$GITHUB_STEP_SUMMARY"
       - name: Build standalone Windows setup with the exact approved kit
-        shell: pwsh
-        run: ./scripts/build-setup.ps1 -Directory "$env:RUNNER_TEMP/release"
+        run: dotnet run --project src/RestaurantManagementSystem.Release -c Release --no-build -- build-setup --root . --dir "$RUNNER_TEMP/release"
       - uses: actions/upload-artifact@v4
         id: upload
         if: github.event.pull_request.merged == true

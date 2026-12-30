@@ -32,13 +32,13 @@ No personal token, .env, database, uploads or local backup paths belong in a PR.
    the exact commit to Staging. No scheduler refresh is required for this change.
 3. Test login, orders, payment, kitchen and hall views, uploads and backups.
    Check the migration plan, especially when skipping earlier versions.
-4. Run this read-only helper from the tested master checkout.
+4. In Staging Manager open **Releases** and click **Prepare Production release**.
+   It is enabled only when Staging runs the latest passing master. The check is
+   read-only: it compares the running containers, image IDs and revision labels
+   with the release receipt, the deployed checkout's EF migrations and the
+   frontend, then copies the RMS-STAGING line to the clipboard.
 
-~~~powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\prepare-production.ps1
-~~~
-
-5. Open the printed link. It pre-fills a master to production PR with the
+5. Choose to open the link. It pre-fills a master to production PR with the
    tested version, master SHA and API/client digests. If GitHub drops the body,
    paste only the single RMS-STAGING line. Keep the line intact on its own,
    with no Markdown bullets or indentation. Add release notes separately.

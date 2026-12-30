@@ -51,7 +51,7 @@ internal static class ScheduledRunner
                     outcome = !build.Ready ? "Waiting for checks" : records.Blocks(build) ? "Blocked by rollback history" : "Already current";
                     return 0;
                 }
-                var source = DeploymentCheckout.Prepare(root, build);
+                var source = DeploymentCheckout.Prepare(build);
                 var stage = Operations.Create(root, version, _ => { }, source);
                 var token = await stage.ReleaseAsync(null, build, null, Operations.Latest);
                 tasks.VerifyRunning(plan);
