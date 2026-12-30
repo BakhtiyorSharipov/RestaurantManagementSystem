@@ -18,7 +18,8 @@ internal static class ScheduledRunner
             var tasks = new WindowsTasks(root);
             tasks.VerifyRunning(plan);
             verified = plan.Id;
-            if (plan.Id != Job.Staging) OperationsPolicy.CheckRoot(root);
+            // Backups and retention keep running while a feature branch is checked out.
+            if (plan.Id != Job.Staging) OperationsPolicy.CheckWorkspace(root);
             if (plan.Id == Job.Staging)
             {
                 var version = Dashboard.Version(root);
@@ -65,7 +66,9 @@ internal static class ScheduledRunner
             async Task Cleanup(Care action)
             {
                 var preview = new List<string>();
-                var stage = Operations.Create(root, Dashboard.Version(root), preview.Add);
+                // Read Staging Compose from the dedicated master checkout when deployment has created it.
+                var checkout = DeploymentCheckout.Location();
+                var stage = Operations.Create(root, Dashboard.Version(root), preview.Add, Directory.Exists(checkout) ? checkout : null);
                 await stage.Maintain(action, null, null, false, null);
                 if (!preview.Any(x => x.StartsWith("Plan ", StringComparison.Ordinal))) return;
                 var token = preview.Single(x => x.StartsWith("Review ", StringComparison.Ordinal))[7..];
