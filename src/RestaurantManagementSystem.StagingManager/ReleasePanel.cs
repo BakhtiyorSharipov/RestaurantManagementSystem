@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Windows;
 using System.Windows.Threading;
+using RestaurantManagementSystem.Operations.Core;
 
 namespace Rms.Staging;
 
@@ -50,6 +51,7 @@ public partial class MainWindow
         var ready = records is { Pending:false } && OperationsPolicy.Version(current) && !scheduled;
         Deploy.IsEnabled = ready && !rejected && build is { Ready:true } && build.Sha != records?.Commit;
         Rollback.IsEnabled = ready && records?.Previous != null;
+        Promote.IsEnabled = ready && !rejected && build is { Ready:true } && build.Sha == records?.Commit;
         Rollback.Content = records?.Previous is string target ? $"Roll back to {target}" : "Roll back";
         Eligibility.Text = scheduled ? "Scheduled update running. See recent Staging events." :
             records?.Pending == true ? "Incomplete release. Inspect pending.json before continuing." :
@@ -100,6 +102,36 @@ public partial class MainWindow
     private async void RollbackClick(object sender,RoutedEventArgs e)
     {
         if (Rollback.IsEnabled && records?.Previous is string target) await Execute(target);
+    }
+
+    // Read-only. Changes nothing locally and never contacts a restaurant.
+    private async void PromoteClick(object sender, RoutedEventArgs e)
+    {
+        if (busy || !Promote.IsEnabled) return;
+        LockPanel();
+        try
+        {
+            var latest = await Operations.Latest();
+            var checkout = DeploymentCheckout.Location(root);
+            if (!Directory.Exists(checkout)) checkout = root;
+            var version = current;
+            var line = await Task.Run(() =>
+                Operations.Create(root, version, _ => { }).PromotionLine(latest, checkout, DeploymentCheckout.Head(checkout)));
+            Clipboard.SetText(line);
+            var prompt = $"Staging {version} is ready to promote. This line is copied to the clipboard.\n\n{line}\n\n" +
+                "Before merging the release PR, test login, orders, payment, kitchen and hall views, uploads and backups, " +
+                "and compare both image digests with this line.\n\nOpen the pre-filled production PR in the browser?";
+            if (MessageBox.Show(this, prompt, "Prepare Production release", MessageBoxButton.YesNo,
+                MessageBoxImage.Information, MessageBoxResult.No) == MessageBoxResult.Yes)
+                Process.Start(new ProcessStartInfo(ReleasePromotion.PullRequestUrl(version, line)) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, ex is InvalidDataException ? ex.Message :
+                ex is System.Net.Http.HttpRequestException or TaskCanceledException ? "GitHub unavailable. Try again later." :
+                "Release check stopped. Review Docker, the checkout and Staging logs.", "Prepare Production release");
+        }
+        finally { await UnlockPanel(); }
     }
 
     private void LockPanel()

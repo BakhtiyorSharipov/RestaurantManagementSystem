@@ -206,6 +206,27 @@ public sealed class StageLifecycleTests : IDockerCommands, IDisposable
     }
 
     [Fact]
+    public async Task PromotionLineProvesTheRunningReleaseAndChangesNothing()
+    {
+        await Deploy();
+        var count = writes.Count;
+        var stage = new Stage(this, Next);
+        var line = stage.PromotionLine(Build, Root, Build.Sha);
+        Assert.Equal($"RMS-STAGING {Next} {Build.Sha} {New} {New}", line);
+        Assert.Equal(count, writes.Count);
+        Assert.Throws<InvalidDataException>(() => stage.PromotionLine(Build with { Sha = new string('f', 40) }, Root, Build.Sha));
+        Assert.Throws<InvalidDataException>(() => stage.PromotionLine(Build with { Status = "failure" }, Root, Build.Sha));
+        Assert.Throws<InvalidDataException>(() => stage.PromotionLine(Build, Root, new string('f', 40)));
+        running = Current;
+        Assert.ThrowsAny<Exception>(() => stage.PromotionLine(Build, Root, Build.Sha));
+        running = Next;
+        File.WriteAllText(Path.Combine(Logs, "pending.json"), "{}");
+        Assert.Throws<InvalidDataException>(() => stage.PromotionLine(Build, Root, Build.Sha));
+        File.Delete(Path.Combine(Logs, "pending.json"));
+        Assert.Equal(line, stage.PromotionLine(Build, Root, Build.Sha));
+    }
+
+    [Fact]
     public async Task DeployThenRollbackPreservesSettingsAndUsesOneMigration()
     {
         await Deploy();

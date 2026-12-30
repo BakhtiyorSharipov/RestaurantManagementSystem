@@ -95,24 +95,21 @@ jobs:
       - name: Test disaster recovery and USB retention with disposable fixtures
         shell: powershell
         run: .\tests\portable-backup.ps1
-      - name: Verify Production promotion and packaging policy
-        shell: powershell
-        run: .\tests\promotion.ps1
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: '10.0.x'
-      - name: Test native Staging lifecycle, maintenance, repair and Manager update handoff
+      - name: Test native Staging lifecycle, release promotion, maintenance, repair and Manager update handoff
         run: dotnet test tests/RestaurantManagementSystem.Manager.Tests -c Release
       - name: Publish the Windows Manager preview
         run: dotnet publish src/RestaurantManagementSystem.Manager -c Release -r win-x64 --self-contained true -o manager-preview
       - name: Test standalone setup packaging with an unsigned fixture
         shell: pwsh
         run: |
-          . ./scripts/windows-kit.ps1
-          . ./scripts/promotion.ps1
           $dir = Join-Path $env:RUNNER_TEMP "fixture-$([guid]::NewGuid())"
-          Export-ProductionKit (Get-Location).Path $dir (Get-Content ./tests/fixtures/restaurant-release.json -Raw | ConvertFrom-Json)
-          ./scripts/build-setup.ps1 -Directory $dir
+          dotnet run --project src/RestaurantManagementSystem.Release -c Release -- export-kit --manifest tests/fixtures/restaurant-release.json --root . --out $dir
+          if ($LASTEXITCODE) { throw 'Kit export failed.' }
+          dotnet run --project src/RestaurantManagementSystem.Release -c Release --no-build -- build-setup --root . --dir $dir
+          if ($LASTEXITCODE) { throw 'Setup build failed.' }
           $version = (Get-Content "$dir/release.json" -Raw | ConvertFrom-Json).version
           if ((Get-Item "$dir/RMS-Setup.exe").VersionInfo.FileVersion -ne "$version.0") { throw 'Incorrect Manager executable version.' }
           $agent = Start-Process "$dir/agent-build/RMS-Agent.exe" -ArgumentList '--check-package' -PassThru -Wait -WindowStyle Hidden
@@ -163,9 +160,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Test release packaging on the publisher platform
-        shell: pwsh
-        run: ./tests/promotion.ps1
       - name: Remove local database settings from the runner checkout
         shell: python
         run: |

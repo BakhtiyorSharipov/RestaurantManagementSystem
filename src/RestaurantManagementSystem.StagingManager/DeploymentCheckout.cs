@@ -10,12 +10,20 @@ internal static class DeploymentCheckout
         Path.GetDirectoryName(root)!, ".rms-staging-" +
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(root.ToUpperInvariant())))[..12]);
 
-    internal static string Prepare(string root, BuildInfo build)
+    private static string GitPath()
     {
         var git = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Git", "cmd", "git.exe");
-        if (!File.Exists(git)) throw new InvalidDataException("Install Git for Windows in Program Files.");
-        return Sync(git, Location(root), $"https://github.com/{BuildInfo.Repo}.git", build);
+        return File.Exists(git) ? git : throw new InvalidDataException("Install Git for Windows in Program Files.");
     }
+
+    internal static string Head(string path)
+    {
+        var head = Exec(GitPath(), path, "rev-parse", "HEAD");
+        return BuildInfo.ValidSha(head) ? head : throw new InvalidDataException("Check the deployed checkout.");
+    }
+
+    internal static string Prepare(string root, BuildInfo build) =>
+        Sync(GitPath(), Location(root), $"https://github.com/{BuildInfo.Repo}.git", build);
 
     // Only the fixture harness supplies a local remote. Never switch or reset the developer checkout.
     internal static string Sync(string git, string path, string remote, BuildInfo build)
@@ -25,34 +33,7 @@ internal static class DeploymentCheckout
         for (var dir = new DirectoryInfo(parent); dir != null; dir = dir.Parent)
             if (dir.Attributes.HasFlag(FileAttributes.ReparsePoint)) throw new InvalidDataException("Redirected checkout.");
         using var lease = File.Open(path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
-        string Run(string cwd, params string[] args)
-        {
-            var start = new ProcessStartInfo(git)
-            {
-                WorkingDirectory = cwd, UseShellExecute = false, CreateNoWindow = true,
-                RedirectStandardOutput = true, RedirectStandardError = true
-            };
-            foreach (var key in start.Environment.Keys.Where(k => k.StartsWith("GIT_", StringComparison.OrdinalIgnoreCase)).ToArray())
-                start.Environment.Remove(key);
-            start.Environment["GIT_TERMINAL_PROMPT"] = "0";
-            start.Environment["GIT_CONFIG_NOSYSTEM"] = "1";
-            start.Environment["GIT_CONFIG_GLOBAL"] = OperatingSystem.IsWindows() ? "NUL" : "/dev/null";
-            foreach (var arg in new[] { "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false",
-                "-c", "submodule.recurse=false", "-c", "core.autocrlf=false" }.Concat(args))
-                start.ArgumentList.Add(arg);
-            using var process = Process.Start(start)!;
-            var output = process.StandardOutput.ReadToEndAsync();
-            var errors = process.StandardError.ReadToEndAsync();
-            if (!process.WaitForExit(90000))
-            {
-                process.Kill(true);
-                throw new TimeoutException("Git timed out.");
-            }
-            Task.WaitAll(output, errors);
-            if (process.ExitCode != 0)
-                throw new InvalidDataException("Git sync failed. Check connectivity, disk space and the dedicated checkout.");
-            return output.Result.Trim();
-        }
+        string Run(string cwd, params string[] args) => Exec(git, cwd, args);
         string Git(params string[] args) => Run(path, args);
         if (!Directory.Exists(path))
         {
@@ -78,5 +59,34 @@ internal static class DeploymentCheckout
             throw new InvalidDataException("Dedicated checkout does not match successful CI.");
         OperationsPolicy.VerifiedHash(path, "docker-compose.staging.yml");
         return path;
+    }
+
+    private static string Exec(string git, string cwd, params string[] args)
+    {
+        var start = new ProcessStartInfo(git)
+        {
+            WorkingDirectory = cwd, UseShellExecute = false, CreateNoWindow = true,
+            RedirectStandardOutput = true, RedirectStandardError = true
+        };
+        foreach (var key in start.Environment.Keys.Where(k => k.StartsWith("GIT_", StringComparison.OrdinalIgnoreCase)).ToArray())
+            start.Environment.Remove(key);
+        start.Environment["GIT_TERMINAL_PROMPT"] = "0";
+        start.Environment["GIT_CONFIG_NOSYSTEM"] = "1";
+        start.Environment["GIT_CONFIG_GLOBAL"] = OperatingSystem.IsWindows() ? "NUL" : "/dev/null";
+        foreach (var arg in new[] { "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false",
+            "-c", "submodule.recurse=false", "-c", "core.autocrlf=false" }.Concat(args))
+            start.ArgumentList.Add(arg);
+        using var process = Process.Start(start)!;
+        var output = process.StandardOutput.ReadToEndAsync();
+        var errors = process.StandardError.ReadToEndAsync();
+        if (!process.WaitForExit(90000))
+        {
+            process.Kill(true);
+            throw new TimeoutException("Git timed out.");
+        }
+        Task.WaitAll(output, errors);
+        if (process.ExitCode != 0)
+            throw new InvalidDataException("Git sync failed. Check connectivity, disk space and the dedicated checkout.");
+        return output.Result.Trim();
     }
 }
