@@ -147,7 +147,8 @@ public sealed class ManagerUpdateTests : IDisposable
         Assert.Throws<InvalidDataException>(() => ManagerArtifact.Select(build with { Run = 25 }, Metadata(false)));
         Assert.Throws<InvalidDataException>(() => ManagerArtifact.Select(build with { Sha = new string('b',40) }, Metadata(false)));
         ManagerArtifact Artifact() => ManagerArtifact.Select(build, Metadata(false));
-        void Extract(ManagerArtifact artifact) { data.Position = 0; artifact.Extract(data, FileAt("manager")); }
+        // Download leaves the stream at its end, as the CLI output was just written to it.
+        void Extract(ManagerArtifact artifact) { data.Seek(0, SeekOrigin.End); artifact.Extract(data, FileAt("manager")); }
         Assert.Throws<InvalidDataException>(() => Extract(Artifact()));
         using (var zip = new ZipArchive(data, ZipArchiveMode.Update, true))
             using (var stream = zip.Entries.Single().Open()) stream.WriteByte(42);
@@ -172,7 +173,6 @@ public sealed class ManagerUpdateTests : IDisposable
                 stream.Write(block, 0, Math.Min(left, block.Length));
         }
         var artifact = new ManagerArtifact(1, data.Length, Convert.ToHexString(SHA256.HashData(data.ToArray())));
-        data.Position = 0;
         var path = FileAt("manager");
         if (accepted)
         {
@@ -184,6 +184,29 @@ public sealed class ManagerUpdateTests : IDisposable
             Assert.Throws<InvalidDataException>(() => artifact.Extract(data, path));
             Assert.False(File.Exists(path));
         }
+    }
+
+    [Fact]
+    public void PruneKeepsNewestArchivesAndFailedRollbacks()
+    {
+        var folder = Directory.CreateDirectory(FileAt(".rms-staging-updater")).FullName;
+        var names = Enumerable.Range(0, 5).Select(_ => Guid.NewGuid().ToString("N")).ToArray();
+        foreach (var name in names)
+            File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(folder, name)).FullName, "previous.bak"), "old");
+        File.WriteAllText(Path.Combine(folder, names[0], "candidate.exe.failed"), "rejected");
+        // Creation time cannot be set on Linux. Writing files updates the folder time, so set it last.
+        for (int i = 0; i < names.Length; i++)
+            Directory.SetLastWriteTimeUtc(Path.Combine(folder, names[i]), DateTime.UtcNow.AddHours(i - names.Length));
+        Directory.CreateDirectory(Path.Combine(folder, "notes"));
+        File.WriteAllText(Path.Combine(folder, "upgrade.exe"), "helper");
+        UpdateArchive.Prune(folder, 2);
+        Assert.True(Directory.Exists(Path.Combine(folder, names[0])));
+        Assert.False(Directory.Exists(Path.Combine(folder, names[1])));
+        Assert.False(Directory.Exists(Path.Combine(folder, names[2])));
+        Assert.True(Directory.Exists(Path.Combine(folder, names[3])));
+        Assert.True(Directory.Exists(Path.Combine(folder, names[4])));
+        Assert.True(Directory.Exists(Path.Combine(folder, "notes")));
+        Assert.True(File.Exists(Path.Combine(folder, "upgrade.exe")));
     }
 
     [Fact]

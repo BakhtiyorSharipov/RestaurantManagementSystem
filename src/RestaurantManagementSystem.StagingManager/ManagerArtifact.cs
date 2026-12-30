@@ -32,6 +32,8 @@ internal record ManagerArtifact(long Id, long Size, string Hash)
 
     internal void Extract(Stream data, string target)
     {
+        // Callers pass the stream they just wrote. Hash the whole download, not the remainder.
+        data.Position = 0;
         if (data.Length != Size || Convert.ToHexString(SHA256.HashData(data)) != Hash)
             throw new InvalidDataException("Manager download failed integrity verification.");
         data.Position = 0;
@@ -120,5 +122,21 @@ internal static class UpdateAttempt
         if (info.Attributes.HasFlag(FileAttributes.ReparsePoint) || info.Length > 64)
             throw new InvalidDataException("Review the Manager update attempt record.");
         return File.ReadAllText(file) != sha || now - info.LastWriteTimeUtc >= TimeSpan.FromHours(6);
+    }
+}
+
+internal static class UpdateArchive
+{
+    // Each attempt saves the replaced executable and task XML, and is not written afterwards.
+    // Keep the newest for rollback
+    // and any folder with a .failed file, which marks a rollback that needs review.
+    internal static void Prune(string folder, int keep)
+    {
+        var expired = new DirectoryInfo(folder).EnumerateDirectories()
+            .Where(d => d.Name.Length == 32 && d.Name.All(Uri.IsHexDigit) &&
+                !d.Attributes.HasFlag(FileAttributes.ReparsePoint))
+            .OrderByDescending(d => d.LastWriteTimeUtc).Skip(keep)
+            .Where(d => !d.EnumerateFiles("*.failed").Any());
+        foreach (var directory in expired) directory.Delete(true);
     }
 }

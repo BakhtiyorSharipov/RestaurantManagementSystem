@@ -192,6 +192,8 @@ internal static class ManagerUpdate
             var records = Records.Read(Dashboard.Version(root));
             if (!build.Ready || build.Sha != sha || records.Pending || records.Commit == null || records.Blocks(build))
                 throw new InvalidDataException("Build changed or rolled back.");
+            try { UpdateArchive.Prune(folder, 2); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* Retry on the next update. */ }
             Directory.CreateDirectory(archive);
             var candidate = Path.Combine(archive, "candidate.exe");
             var artifact = await Operations.Artifact(build);
