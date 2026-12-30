@@ -169,6 +169,18 @@
     <ScrollViewer VerticalScrollBarVisibility="Auto">
     <StackPanel Margin="12">
     <StackPanel x:Name="Controls" IsEnabled="False">
+     <Border Style="{StaticResource Card}">
+      <StackPanel>
+       <TextBlock FontSize="18" FontWeight="SemiBold" Text="Staging Manager updates"/>
+       <TextBlock x:Name="RunnerInfo" TextWrapping="Wrap" Margin="0,6,0,10"/>
+       <WrapPanel>
+        <Button Content="Check for Manager update" Click="ManagerCheck"/>
+        <Button x:Name="AutoManager" Click="AutomaticClick"/>
+       </WrapPanel>
+       <TextBlock TextWrapping="Wrap" Margin="0,8,0,0" Foreground="#566582"
+        Text="Optional updates use successful master CI builds and refresh all three task pins. Close the dashboard for background updates. Git for Windows and signed-in GitHub CLI are required."/>
+      </StackPanel>
+     </Border>
      <DockPanel Margin="5,24,5,10">
       <Button DockPanel.Dock="Right" x:Name="Enable" Content="Enable all" Click="EnableClick" Background="#4057B8" Foreground="White"/>
       <Button DockPanel.Dock="Right" x:Name="Pause" Content="Pause all" Click="PauseClick"/>

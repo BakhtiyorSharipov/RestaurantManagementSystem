@@ -67,7 +67,7 @@ internal sealed partial class Stage
 
     private void Switch(string version, string db, Dictionary<string, string> images)
     {
-        OperationsPolicy.VerifiedHash(root, "docker-compose.staging.yml");
+        OperationsPolicy.VerifiedHash(Source, "docker-compose.staging.yml");
         Need(Apps.All(app => Image(Tag(app, version)) == images[app]));
         Compose(version, "up", "-d", "--no-deps", "--no-build", "--pull", "never", "--wait", "--wait-timeout", "150", "api", "client");
         VerifyLive(version, db, images);
@@ -199,7 +199,7 @@ internal sealed partial class Stage
                     Run("tag", references[app], Tag(app, target));
                 }
             Need(Apps.All(app => Image(Tag(app, target)) == images[app]));
-            OperationsPolicy.VerifiedHash(root, "docker-compose.staging.yml");
+            OperationsPolicy.VerifiedHash(Source, "docker-compose.staging.yml");
             Need(Digest(Env) == config && History(db) == before);
             Progress(reverting ? "[3/5] Skipping migrations for rollback" : "[3/5] Running EF migration bundle");
             if (!reverting) Compose(target, "run", "--rm", "--no-deps", "-T", "--pull", "never", "--entrypoint", "/app/efbundle", "api");

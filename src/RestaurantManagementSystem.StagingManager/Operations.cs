@@ -22,9 +22,12 @@ internal static class Operations
         return BuildInfo.Parse(await head,await runs);
     }
 
-    internal static Stage Create(string root,string version,Action<string> report)
+    internal static async Task<ManagerArtifact> Artifact(BuildInfo build) =>
+        ManagerArtifact.Select(build, await GitHub.GetStringAsync($"actions/runs/{build.Run}/artifacts?name=RMS-Staging-Manager"));
+
+    internal static Stage Create(string root,string version,Action<string> report, string? source = null)
     {
         var cli=DockerPaths.Current().Cli ?? throw new InvalidDataException("Docker Desktop CLI missing.");
-        return new Stage(root,version,new LocalCommands(cli,root),report);
+        return new Stage(root,version,new LocalCommands(cli,root),report) { Source = source ?? root };
     }
 }

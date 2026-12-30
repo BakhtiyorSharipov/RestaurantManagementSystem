@@ -16,7 +16,7 @@ internal record Row(Schedule Job, string State, string Details, string Warning, 
     public string Color => Enabled ? "#00765D" : "#915116";
 }
 
-internal sealed class WindowsTasks(string root)
+internal sealed partial class WindowsTasks(string root, string? registeredRunner = null)
 {
     private sealed class Entry(Job id, dynamic task, string identity, string warning) : ISchedule
     {
@@ -65,7 +65,7 @@ internal sealed class WindowsTasks(string root)
         {
             string path = action.Path;
             var plan = NativeJob.Parse(args.Split(' '));
-            if (plan.Id != job.Id || !string.Equals(path, Environment.ProcessPath, StringComparison.OrdinalIgnoreCase))
+            if (plan.Id != job.Id || !string.Equals(path, registeredRunner ?? Environment.ProcessPath, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException();
             warning = plan.Pin == NativeJob.Digest(root, path, plan.Id, plan.Options) ? "" : "Native runner or Compose changed. Pause and review.";
         }
@@ -78,7 +78,16 @@ internal sealed class WindowsTasks(string root)
         DateTime last = task.LastRunTime, next = task.NextRunTime;
         int result = task.LastTaskResult;
         var history = last.Year < 2000 || result == 267011 ? "No runs recorded" :
-            $"Last {last:g} · {(result == 0 ? "OK" : $"code {result}")}";
+            $"Last {last:g} · {ScheduleResult.Describe(result)}";
+        if (result is 1 or 2 && native)
+        {
+            try
+            {
+                var detail = RunHistory.Read(RunHistory.DirectoryPath, job.Id).Split(Environment.NewLine)[0];
+                if (detail.StartsWith($"{last:g}   ", StringComparison.Ordinal)) history += "    " + detail;
+            }
+            catch { /* The scheduler result remains available if history is damaged. */ }
+        }
         var state = enabled ? "Enabled" : "Paused";
         if ((int)task.State is 2 or 4 || (int)task.GetInstances(0).Count > 0) state += " · Running";
         if (enabled && next.Year >= 2000) history += $"    Next {next:g}";

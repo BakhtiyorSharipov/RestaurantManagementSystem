@@ -10,7 +10,7 @@ internal sealed partial class Stage
     private const string Purpose = "rms-recovery-test";
     private string Schema()
     {
-        var folder = Path.Combine(root, "src", "RestaurantManagementSystem.Infrastructure", "Migrations");
+        var folder = Path.Combine(Source, "src", "RestaurantManagementSystem.Infrastructure", "Migrations");
         Safe(folder);
         var ids = Directory.GetFiles(folder, "*.cs").Select(Path.GetFileNameWithoutExtension)
             .Where(n => Regex.IsMatch(n!, @"\A[0-9]{14}_[A-Za-z0-9_]+\z")).Order(StringComparer.Ordinal).ToArray();

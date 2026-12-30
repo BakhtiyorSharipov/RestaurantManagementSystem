@@ -1,0 +1,82 @@
+using System.Diagnostics;
+using System.Security.Cryptography;
+using System.Text;
+
+namespace Rms.Staging;
+
+internal static class DeploymentCheckout
+{
+    internal static string Location(string root) => Path.Combine(
+        Path.GetDirectoryName(root)!, ".rms-staging-" +
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(root.ToUpperInvariant())))[..12]);
+
+    internal static string Prepare(string root, BuildInfo build)
+    {
+        var git = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Git", "cmd", "git.exe");
+        if (!File.Exists(git)) throw new InvalidDataException("Install Git for Windows in Program Files.");
+        return Sync(git, Location(root), $"https://github.com/{BuildInfo.Repo}.git", build);
+    }
+
+    // Only the fixture harness supplies a local remote. Never switch or reset the developer checkout.
+    internal static string Sync(string git, string path, string remote, BuildInfo build)
+    {
+        if (!build.Ready || !BuildInfo.ValidSha(build.Sha)) throw new InvalidDataException("Wait for successful master CI.");
+        var parent = Path.GetDirectoryName(path)!;
+        for (var dir = new DirectoryInfo(parent); dir != null; dir = dir.Parent)
+            if (dir.Attributes.HasFlag(FileAttributes.ReparsePoint)) throw new InvalidDataException("Redirected checkout.");
+        using var lease = File.Open(path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        string Run(string cwd, params string[] args)
+        {
+            var start = new ProcessStartInfo(git)
+            {
+                WorkingDirectory = cwd, UseShellExecute = false, CreateNoWindow = true,
+                RedirectStandardOutput = true, RedirectStandardError = true
+            };
+            foreach (var key in start.Environment.Keys.Where(k => k.StartsWith("GIT_", StringComparison.OrdinalIgnoreCase)).ToArray())
+                start.Environment.Remove(key);
+            start.Environment["GIT_TERMINAL_PROMPT"] = "0";
+            start.Environment["GIT_CONFIG_NOSYSTEM"] = "1";
+            start.Environment["GIT_CONFIG_GLOBAL"] = OperatingSystem.IsWindows() ? "NUL" : "/dev/null";
+            foreach (var arg in new[] { "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false",
+                "-c", "submodule.recurse=false", "-c", "core.autocrlf=false" }.Concat(args))
+                start.ArgumentList.Add(arg);
+            using var process = Process.Start(start)!;
+            var output = process.StandardOutput.ReadToEndAsync();
+            var errors = process.StandardError.ReadToEndAsync();
+            if (!process.WaitForExit(90000))
+            {
+                process.Kill(true);
+                throw new TimeoutException("Git timed out.");
+            }
+            Task.WaitAll(output, errors);
+            if (process.ExitCode != 0)
+                throw new InvalidDataException("Git sync failed. Check connectivity, disk space and the dedicated checkout.");
+            return output.Result.Trim();
+        }
+        string Git(params string[] args) => Run(path, args);
+        if (!Directory.Exists(path))
+        {
+            var temp = path + "." + Guid.NewGuid().ToString("N");
+            Run(parent, "clone", "--no-tags", "--single-branch", "--branch", "master", "--", remote, temp);
+            Directory.Move(temp, path);
+        }
+        foreach (var item in new[] { path, Path.Combine(path, ".git"), Path.Combine(path, ".git", "config") })
+            if (File.GetAttributes(item).HasFlag(FileAttributes.ReparsePoint))
+                throw new InvalidDataException("Redirected checkout.");
+        OperationsPolicy.CheckRoot(path);
+        if (Git("remote", "get-url", "--all", "origin") != remote ||
+            Git("status", "--porcelain", "--ignored").Length != 0)
+            throw new InvalidDataException("Dedicated checkout changed. Inspect its origin and local files.");
+        if (Git("rev-parse", "HEAD") != build.Sha)
+        {
+            Git("fetch", "--no-tags", "--no-recurse-submodules", remote, "refs/heads/master");
+            if (Git("rev-parse", "FETCH_HEAD") != build.Sha)
+                throw new InvalidDataException("Master changed during sync. Wait for the next poll.");
+            Git("merge", "--ff-only", build.Sha);
+        }
+        if (Git("rev-parse", "HEAD") != build.Sha || Git("status", "--porcelain", "--ignored").Length != 0)
+            throw new InvalidDataException("Dedicated checkout does not match successful CI.");
+        OperationsPolicy.VerifiedHash(path, "docker-compose.staging.yml");
+        return path;
+    }
+}

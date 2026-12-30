@@ -14,10 +14,11 @@ internal static class ScheduledRunner
         {
             var plan = NativeJob.Parse(args);
             var root = Environment.CurrentDirectory;
-            OperationsPolicy.CheckRoot(root);
+
             var tasks = new WindowsTasks(root);
             tasks.VerifyRunning(plan);
             verified = plan.Id;
+            if (plan.Id != Job.Staging) OperationsPolicy.CheckRoot(root);
             if (plan.Id == Job.Staging)
             {
                 var version = Dashboard.Version(root);
@@ -28,12 +29,30 @@ internal static class ScheduledRunner
                     return 2;
                 }
                 var build = await Operations.Latest();
+                if (build.Ready && !records.Blocks(build) && ManagerUpdate.Automatic(root))
+                {
+                    try
+                    {
+                        if (ManagerUpdate.Begin(root, build, false))
+                        {
+                            outcome = "Manager update requested. Deployment will continue on the next poll.";
+                            return 0;
+                        }
+                    }
+                    catch (Exception)
+                    {
+                        // An optional update must not prevent the existing verified runner from deploying.
+                        try { RunHistory.Record(RunHistory.DirectoryPath, plan.Id, "Manager update unavailable. Check folder access.", DateTimeOffset.Now); }
+                        catch { }
+                    }
+                }
                 if (!build.Ready || records.Blocks(build) || build.Sha == records.Commit)
                 {
                     outcome = !build.Ready ? "Waiting for checks" : records.Blocks(build) ? "Blocked by rollback history" : "Already current";
                     return 0;
                 }
-                var stage = Operations.Create(root, version, _ => { });
+                var source = DeploymentCheckout.Prepare(root, build);
+                var stage = Operations.Create(root, version, _ => { }, source);
                 var token = await stage.ReleaseAsync(null, build, null, Operations.Latest);
                 tasks.VerifyRunning(plan);
                 await stage.ReleaseAsync(null, build, token, Operations.Latest);
@@ -72,9 +91,11 @@ internal static class ScheduledRunner
             if (plan.Id == Job.Images) outcome = "Image retention check completed";
             return 0;
         }
-        catch (InvalidDataException) { outcome = "Validation failed. Review task pins and local records."; return 2; }
-        catch (UnauthorizedAccessException) { outcome = "Access denied. Check task account and folder permissions."; return 1; }
-        catch { outcome = "Failed. Check Docker and maintenance logs."; return 1; }
+        catch (Exception error)
+        {
+            outcome = ScheduleResult.Explain(error);
+            return error is InvalidDataException ? 2 : 1;
+        }
         finally
         {
             if (verified is Job job)
