@@ -23,3 +23,10 @@ The developer machine uses the repository and D:\RMS-Logs and D:\RMS-Backups. A 
 3. On an isolated Private network, cancel elevation once, then allow a test subnet. Verify the interface, local IPv4 address, remote subnet, inbound TCP 8080 and Private profile. Test a second device. Remove the rule. Repeat with a Public profile, duplicate rule name and changed adapter. Unsafe additions and ambiguous removals must be refused.
 4. In the VM only, stop the Agent and move its executable aside. Use the matching verified Setup repair flow. Confirm the pair verifies, existing schedules keep their state, and data survives. Repeat the restart check. Verify a manual backup and isolated restore.
 5. Record Windows and Docker versions, artifact hashes, elapsed time, task results and backup verification. Stop the pilot if any step fails. Keep security protection enabled and investigate unexpected file changes before retrying.
+
+## Native kit and scheduler acceptance checks
+
+- Inspect RMS-Windows.zip for scripts/kit-format.txt containing native-v2 and no PowerShell files. Exercise installation on C and D, restart, backup, Resume and removal on separate disposable machines. Verify that an older signed installation keeps its original files and task pins through a Manager upgrade.
+- On a disposable developer checkout with no jobs, cancel Create once, then create each job. Check the current account, limited privileges, timing, rotation and image scope. All new jobs must be paused. Enable each separately.
+- Pause a native job. Disable its single trigger with a custom start time. Repair must preserve the time. Remove the trigger and check that Repair previews the default schedule. Both repairs must leave the job paused. An unknown action or changed account must block repair.
+- Check History after a verified run. The view shows the latest 12 entries per job from %LOCALAPPDATA%\RMS\ScheduleRuns. Up to 50 are retained. Use Windows Task Scheduler for failures before identity verification. History is informational and does not authorize maintenance.
