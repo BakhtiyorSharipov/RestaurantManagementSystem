@@ -62,9 +62,25 @@ internal static class OperationsPolicy
 
     internal static void CheckRoot(string root)
     {
-        if (root.StartsWith(@"\\") || (File.GetAttributes(Path.Combine(root,"scripts")) & FileAttributes.ReparsePoint) != 0 ||
-            File.ReadAllText(Path.Combine(root,".git","HEAD")).Trim() != "ref: refs/heads/master")
+        CheckWorkspace(root);
+        if (File.ReadAllText(Path.Combine(root,".git","HEAD")).Trim() != "ref: refs/heads/master")
             throw new InvalidDataException("Select your main local master checkout.");
+    }
+
+    // Scheduled backups and retention read only untracked local settings and pinned Compose files here,
+    // so any checked-out branch is allowed. A changed tracked Compose file still fails its pin.
+    internal static void CheckWorkspace(string root)
+    {
+        if (root.StartsWith(@"\\") || (File.GetAttributes(Path.Combine(root,"scripts")) & FileAttributes.ReparsePoint) != 0 ||
+            !File.Exists(Path.Combine(root,".git","HEAD")))
+            throw new InvalidDataException("Select your main local master checkout.");
+    }
+
+    // GitHub CLI tokens are ASCII word characters. Anything else is ignored and requests stay anonymous.
+    internal static string? GitHubToken(string output)
+    {
+        var token = output.Trim();
+        return Regex.IsMatch(token, @"\A[A-Za-z0-9_]{20,255}\z") ? token : null;
     }
 
     internal static (string Arguments, string[] Files) RefreshPlan(Schedule job, string root, string arguments)
