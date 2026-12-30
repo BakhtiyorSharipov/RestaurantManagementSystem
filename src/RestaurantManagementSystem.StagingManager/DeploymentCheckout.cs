@@ -1,14 +1,15 @@
 using System.Diagnostics;
-using System.Security.Cryptography;
-using System.Text;
 
 namespace Rms.Staging;
 
 internal static class DeploymentCheckout
 {
-    internal static string Location(string root) => Path.Combine(
-        Path.GetDirectoryName(root)!, ".rms-staging-" +
-        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(root.ToUpperInvariant())))[..12]);
+    // A clone of GitHub master beside the published Manager, so the developer projects folder stays clean.
+    internal static string Location() => Path.Combine(Path.GetDirectoryName(Environment.ProcessPath)!, "checkout");
+
+    // Released handles remove the file, so no lock files are left beside the checkout or Manager.
+    internal static FileStream Lease(string path) =>
+        new(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
 
     private static string GitPath()
     {
@@ -22,8 +23,8 @@ internal static class DeploymentCheckout
         return BuildInfo.ValidSha(head) ? head : throw new InvalidDataException("Check the deployed checkout.");
     }
 
-    internal static string Prepare(string root, BuildInfo build) =>
-        Sync(GitPath(), Location(root), $"https://github.com/{BuildInfo.Repo}.git", build);
+    internal static string Prepare(BuildInfo build) =>
+        Sync(GitPath(), Location(), $"https://github.com/{BuildInfo.Repo}.git", build);
 
     // Only the fixture harness supplies a local remote. Never switch or reset the developer checkout.
     internal static string Sync(string git, string path, string remote, BuildInfo build)
@@ -32,7 +33,7 @@ internal static class DeploymentCheckout
         var parent = Path.GetDirectoryName(path)!;
         for (var dir = new DirectoryInfo(parent); dir != null; dir = dir.Parent)
             if (dir.Attributes.HasFlag(FileAttributes.ReparsePoint)) throw new InvalidDataException("Redirected checkout.");
-        using var lease = File.Open(path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        using var lease = Lease(path + ".lock");
         string Run(string cwd, params string[] args) => Exec(git, cwd, args);
         string Git(params string[] args) => Run(path, args);
         if (!Directory.Exists(path))

@@ -112,7 +112,7 @@ public partial class MainWindow
         try
         {
             var latest = await Operations.Latest();
-            var checkout = DeploymentCheckout.Location(root);
+            var checkout = DeploymentCheckout.Location();
             if (!Directory.Exists(checkout)) checkout = root;
             var version = current;
             var line = await Task.Run(() =>

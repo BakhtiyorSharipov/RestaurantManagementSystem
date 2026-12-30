@@ -89,11 +89,15 @@ public sealed class ManagerUpdateTests : IDisposable
             Git("-C", "origin", "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false", "commit", "-m", "fixture");
             return build with { Sha = Git("-C", "origin", "rev-parse", "HEAD") };
         }
-        var path = DeploymentCheckout.Location(FileAt("dev"));
+        var path = FileAt("checkout");
         string Sync(BuildInfo b) => DeploymentCheckout.Sync("git", path, FileAt("origin").Replace('\\','/'), b);
         var first = Commit();
         Assert.Throws<InvalidDataException>(() => Sync(first with { Status = "pending" }));
         Assert.Equal(path, Sync(first));
+        Assert.False(File.Exists(path + ".lock"));
+        using (DeploymentCheckout.Lease(path + ".lock"))
+            Assert.Throws<IOException>(() => Sync(first)); // A concurrent deployment holds the lock.
+        Assert.False(File.Exists(path + ".lock"));
         File.WriteAllText(FileAt("origin/scripts/test"), "two");
         var second = Commit();
         Assert.Throws<InvalidDataException>(() => Sync(build));

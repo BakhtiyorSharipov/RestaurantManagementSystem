@@ -6,7 +6,7 @@ Use a disposable Windows x64 VM with Docker Desktop, WSL 2 and test data. Keep r
 
 The developer machine uses the repository and D:\RMS-Logs and D:\RMS-Backups. A restaurant installation uses its own Agent. Do not migrate installed restaurant tasks with Staging Manager.
 
-1. Put the published single-file RMS-Staging-Manager.exe in a stable, user-controlled folder. Select the main master checkout. Use the same Windows account as the tasks.
+1. Put the published single-file RMS-Staging-Manager.exe in its own stable, user-controlled folder, such as `D:\RMS-Staging-Manager`. Scheduled deployment keeps its `checkout` clone there. Select the main master checkout. Use the same Windows account as the tasks.
 2. Export the three disposable tasks in Task Scheduler. Check the account, working directory, triggers, missed-run behavior, repetition, time limits and enabled state.
 3. Pause one job and wait for running work to finish. Check any legacy hash warning before continuing. Choose **Use native…** and confirm the executable, task, options and pin. Cancel once and verify the action is unchanged.
 4. Confirm migration. Compare the XML with the old definition in %LOCALAPPDATA%\RMS\TaskHistory. Check the task remains disabled, with its triggers and account preserved. Only the executable and arguments should change apart from registration metadata. Enable only the test job when ready.

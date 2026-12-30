@@ -119,7 +119,7 @@ internal static class ManagerUpdate
             // Never starve automatic deployment if the Manager download is unavailable.
             var attempt = Preference(root, Executable) + ".attempt";
             if (!UpdateAttempt.Due(attempt, build.Sha, DateTime.UtcNow)) return false;
-            using var lease = File.Open(Executable + ".update-lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            using var lease = DeploymentCheckout.Lease(Executable + ".update-lock");
             File.WriteAllText(attempt, build.Sha);
         }
         var folder = Path.Combine(Path.GetDirectoryName(Executable)!, ".rms-staging-updater");
@@ -186,7 +186,7 @@ internal static class ManagerUpdate
                 if (!process.WaitForExit(30000)) return 2;
             }
             catch (ArgumentException) { /* Parent already exited. */ }
-            using var lease = File.Open(target + ".update-lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            using var lease = DeploymentCheckout.Lease(target + ".update-lock");
             reopen = interactive;
             var build = await Operations.Latest();
             var records = Records.Read(Dashboard.Version(root));
