@@ -7,7 +7,8 @@ namespace Rms.Staging;
 
 internal record ManagerArtifact(long Id, long Size, string Hash)
 {
-    private const int Limit = 128 * 1024 * 1024;
+    private const int ArchiveLimit = 128 * 1024 * 1024;
+    private const int ExecutableLimit = 160 * 1024 * 1024;
     internal static ManagerArtifact Select(BuildInfo build, string body)
     {
         if (!build.Ready || !BuildInfo.ValidSha(build.Sha)) throw new InvalidDataException();
@@ -20,7 +21,7 @@ internal record ManagerArtifact(long Id, long Size, string Hash)
         var digest = file.GetProperty("digest").GetString() ?? "";
         var id = file.GetProperty("id").GetInt64();
         var size = file.GetProperty("size_in_bytes").GetInt64();
-        if (id <= 0 || size is <= 0 or > Limit || file.GetProperty("expired").GetBoolean() ||
+        if (id <= 0 || size is <= 0 or > ArchiveLimit || file.GetProperty("expired").GetBoolean() ||
             run.GetProperty("id").GetInt64() != build.Run || run.GetProperty("head_sha").GetString() != build.Sha ||
             run.GetProperty("head_branch").GetString() != "master" ||
             run.GetProperty("head_repository_id").GetInt64() != run.GetProperty("repository_id").GetInt64() ||
@@ -36,7 +37,7 @@ internal record ManagerArtifact(long Id, long Size, string Hash)
         data.Position = 0;
         using var zip = new ZipArchive(data, ZipArchiveMode.Read, true);
         if (zip.Entries.Count != 1 || zip.Entries[0].FullName != "RMS-Staging-Manager.exe" ||
-            zip.Entries[0].Length is <= 0 or > Limit) throw new InvalidDataException("Unexpected Manager package.");
+            zip.Entries[0].Length is <= 0 or > ExecutableLimit) throw new InvalidDataException("Unexpected Manager package.");
         using var input = zip.Entries[0].Open();
         using var output = new FileStream(target, FileMode.CreateNew, FileAccess.Write, FileShare.None);
         var buffer = new byte[81920];
