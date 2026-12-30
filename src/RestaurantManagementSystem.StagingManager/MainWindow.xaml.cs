@@ -15,6 +15,7 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         this.root = RootLabel.Text = root;
+        ShowRunner();
         tasks = new(root);
         Loaded += RefreshClick;
         Loaded += CheckCi;

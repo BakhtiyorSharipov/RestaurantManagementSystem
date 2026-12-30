@@ -158,7 +158,7 @@ internal record NativeJob(Job Id, string Options, string Pin)
         return new(job, mode, hash);
     }
 
-    internal static string Digest(string root, string exe, Job id, string options)
+    internal static string Digest(string root, string exe, Job id, string options, string? runnerBytes = null)
     {
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         hash.AppendData(Encoding.UTF8.GetBytes($"{root}\0{exe}\0{id}\0{options}\0"));
@@ -168,7 +168,7 @@ internal record NativeJob(Job Id, string Options, string Pin)
             using var stream = File.OpenRead(path);
             hash.AppendData(SHA256.HashData(stream));
         }
-        Add(exe);
+        Add(runnerBytes ?? exe);
         var production = "";
         if (id == Job.Backup)
         {
@@ -179,7 +179,12 @@ internal record NativeJob(Job Id, string Options, string Pin)
             production = Convert.ToHexString(SHA256.HashData(stream));
             hash.AppendData(Convert.FromHexString(production));
         }
-        if (id == Job.Staging || options.EndsWith("-Rotate", StringComparison.Ordinal) ||
+        if (id == Job.Staging)
+        {
+            // Scheduled releases read only the dedicated checkout, verified against the embedded file.
+            hash.AppendData("isolated-master-v1"u8);
+        }
+        else if (options.EndsWith("-Rotate", StringComparison.Ordinal) ||
             (id == Job.Images && options != "Production")) Add(Path.Combine(root, "docker-compose.staging.yml"));
         return production + Convert.ToHexString(hash.GetHashAndReset());
     }

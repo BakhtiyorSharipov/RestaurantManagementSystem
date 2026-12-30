@@ -129,6 +129,13 @@ public sealed class StageLifecycleTests : IDockerCommands, IDisposable
             case "compose" when a[1] == "version": return "2.25.1";
             case "compose":
                 Assert.Equal("rms-staging", a[2]);
+                if (a[5] == "--project-directory")
+                {
+                    Assert.Equal(Env, a[4]);
+                    Assert.Equal(Root, a[6]);
+                    Assert.Equal(Path.Combine(Root, "isolated", "docker-compose.staging.yml"), a[8]);
+                    a = [.. a.Take(5), .. a.Skip(7)];
+                }
                 if (a[7] == "config") return "";
                 if (a[7] == "images") return "rms-staging-api-1 x\nrms-staging-client-1 x\nrms-staging-db-1 x";
                 writes.Add(a);
@@ -169,6 +176,25 @@ public sealed class StageLifecycleTests : IDockerCommands, IDisposable
         }
         writes.Add(a);
         return "";
+    }
+
+    [Fact]
+    public async Task IsolatedDeploymentLeavesFeatureBranchAndDatabaseProjectInPlace()
+    {
+        var source = Directory.CreateDirectory(Path.Combine(Root, "isolated")).FullName;
+        foreach (var name in new[] { ".git", "scripts", "src" })
+            Directory.Move(Path.Combine(Root, name), Path.Combine(source, name));
+        File.Move(Path.Combine(Root, "docker-compose.staging.yml"), Path.Combine(source, "docker-compose.staging.yml"));
+        Directory.CreateDirectory(Path.Combine(Root, ".git"));
+        var head = Path.Combine(Root, ".git", "HEAD");
+        File.WriteAllText(head, "ref: refs/heads/feature");
+        var stage = new Stage(this, Current) { Source = source };
+        var token = await stage.ReleaseAsync(null, Build, null, Latest);
+        await stage.ReleaseAsync(null, Build, token, Latest);
+        Assert.Equal("ref: refs/heads/feature", File.ReadAllText(head));
+        Assert.Contains("RMS_VERSION=" + Next, File.ReadAllText(Env));
+        Assert.False(File.Exists(Path.Combine(source, ".env.staging")));
+        Assert.Equal(Build.Sha, Records.Read(Next, Logs).Commit);
     }
 
     private async Task Deploy()

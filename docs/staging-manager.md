@@ -8,6 +8,16 @@ To launch from source with the .NET 10 SDK, run this in the repository root.
 dotnet run --project src/RestaurantManagementSystem.StagingManager -- --root "$PWD"
 ```
 
+## Scheduled deployment and Manager updates
+
+The first upgrade from an older build still needs a manual handoff. Record which schedules are enabled, pause the three jobs, wait for idle, save the previous executable and replace it at the **same registered path** with the verified CI artifact. From the master checkout use **Schedules → Repair** for each native task, review its scope and then restore only the previously enabled jobs. Keep using the same Windows account.
+
+- The scheduled Staging job uses Git for Windows in Program Files. On its first eligible deployment it creates the sibling clone shown under **Schedules**. It fast-forwards master only to the successful CI commit. A changed origin, local edits, ignored files, a rejected build or a different remote head blocks deployment. Keep this clone solely for Manager.
+- The original folder remains the Compose project directory and keeps the single local .env.staging. Deployment updates its RMS_VERSION. No secrets are copied to the clone. The developer branch can stay checked out during a scheduled Staging release. Manual actions, backup and retention still require master.
+- **Check for Manager update** reviews a successful master artifact. **Turn on automatic updates** opts this account, executable and checkout into automatic updates during the Staging poll. Leave the dashboard closed for background updates. Both paths require GitHub CLI in Program Files signed in to github.com with read access to Actions. Verify all three native schedules before updating.
+- Manager checks the run, repository, commit, ZIP digest, file list and executable revision. The worker saves task XML and the prior executable under .rms-staging-updater beside Manager. It preserves the registered path, options, triggers and enabled states. A failed replacement check triggers rollback. Concurrent edits block overwriting a changed definition. Check **Schedules → Staging deployment → History** and review the saved files if recovery is incomplete or the PC lost power.
+- An automatic attempt defers deployment until the next poll. A failed attempt waits six hours before retrying the same build. A different successful commit is eligible immediately. The Manager artifact comes from developer CI and uses GitHub artifact checksums. Production signing and restaurant updates remain separate.
+
 ## Daily use
 
 - **Pause all** before leaving the development PC idle. Confirm the list and check that all three rows show Paused. Running jobs can finish. Pausing persists across restarts, including the local Production backup. For ongoing Production data, leave backups enabled and use the individual Staging control.
@@ -53,9 +63,9 @@ A confirmed deployment writes pending.json before changing tags or services. An 
 
 ## Controls and troubleshooting
 
-**Review hashes** appears on an idle recognized task with changed pins. Check the task name and changed files before confirming. The Manager checks the launcher and files again, updates that existing task only, preserves the trigger and paused state, then verifies the saved command. Enabling a paused task remains separate. Changes to local Production docker-compose.yml require separate manual review. No local Production configuration is bundled.
+**Review hashes** appears on an idle recognized legacy task with changed pins. Check the task name and changed files before confirming. The Manager checks the launcher and files again, updates that existing task only, preserves the trigger and paused state, then verifies the saved command. Enabling a paused task remains separate. Changes to local Production docker-compose.yml require separate manual review. No local Production configuration is bundled.
 
-An unavailable row means the task is missing, inaccessible or fails ownership or launcher checks. Verify the selected checkout, signed-in user and installed task version. Group controls require all three tasks. Changed or missing pinned files permit pausing but block re-enabling that task. Review changes on master before using the corresponding repository task installer to refresh approvals.
+A missing task offers **Create** and starts paused. An unavailable row means the task is inaccessible or fails ownership or launcher checks. Verify the selected checkout, signed-in user and installed task version. Group controls require all three tasks. Changed or missing pinned files permit pausing but block re-enabling that task. Review changes on master before using the corresponding repository task installer to refresh approvals.
 
 If a batch fails, the tool attempts to restore the previous flags. Inspect every row after refresh. If necessary check the same three names in Windows Task Scheduler. To print a read-only snapshot from the repository, run the following.
 

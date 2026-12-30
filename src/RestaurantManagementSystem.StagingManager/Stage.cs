@@ -18,6 +18,7 @@ internal sealed partial class Stage(string root, string current, IDockerCommands
     private const string Postgres = "postgres:16-alpine";
     private static readonly string[] Apps = ["api", "client"];
     private static readonly string[] Files = ["database.dump", "uploads.tar.gz", "images.txt"];
+    internal string Source { get => field ?? root; init; }
     private string Env => Path.Combine(root, ".env.staging");
     private string Pending => Path.Combine(Logs, "pending.json");
     private static void Need(bool ok, string message = "Staging verification failed. Refresh and inspect the local records.")
@@ -46,15 +47,17 @@ internal sealed partial class Stage(string root, string current, IDockerCommands
     }
     private string Run(params string[] args) => docker.Run(args);
     private string Compose(string version, params string[] args) =>
-        docker.Run(["compose", "--project-name", "rms-staging", "--env-file", Env, "-f", Path.Combine(root, "docker-compose.staging.yml"), .. args], version);
+        docker.Run(["compose", "--project-name", "rms-staging", "--env-file", Env,
+            .. (Source == root ? Array.Empty<string>() : new[] { "--project-directory", root }),
+            "-f", Path.Combine(Source, "docker-compose.staging.yml"), .. args], version);
 
     private void Check()
     {
-        OperationsPolicy.CheckRoot(root);
-        OperationsPolicy.VerifiedHash(root, "docker-compose.staging.yml");
+        OperationsPolicy.CheckRoot(Source);
+        OperationsPolicy.VerifiedHash(Source, "docker-compose.staging.yml");
         Safe(Logs);
-        Safe(Path.Combine(root, ".git", "HEAD"));
-        Safe(Path.Combine(root, "docker-compose.staging.yml"));
+        Safe(Path.Combine(Source, ".git", "HEAD"));
+        Safe(Path.Combine(Source, "docker-compose.staging.yml"));
         Safe(Env);
         Need(!Path.Exists(Pending), "Incomplete deployment. Inspect Staging before retrying.");
         Need(File.ReadLines(Env).Single(x => x.StartsWith("RMS_VERSION=", StringComparison.Ordinal)) == "RMS_VERSION=" + current);

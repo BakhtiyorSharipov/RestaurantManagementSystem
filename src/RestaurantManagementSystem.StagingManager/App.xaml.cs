@@ -7,6 +7,18 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        if (e.Args is ["--apply-update", var pid, var sha, var mode, var digest] && int.TryParse(pid, out var parent) &&
+            mode is "interactive" or "scheduled")
+        {
+            Shutdown(Task.Run(() => ManagerUpdate.Apply(Environment.CurrentDirectory, parent, sha, mode == "interactive", digest)).GetAwaiter().GetResult());
+            return;
+        }
+        if (e.Args is ["--verify-tasks", var directory])
+        {
+            var snapshot = new WindowsTasks(directory).Snapshot();
+            Shutdown(snapshot.All(r => r.Native && r.Available && r.Warning == "") ? 0 : 2);
+            return;
+        }
         if (e.Args is ["--scheduled", ..])
         {
             Shutdown(Task.Run(() => ScheduledRunner.Run(e.Args)).GetAwaiter().GetResult());

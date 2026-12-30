@@ -30,3 +30,13 @@ The developer machine uses the repository and D:\RMS-Logs and D:\RMS-Backups. A 
 - On a disposable developer checkout with no jobs, cancel Create once, then create each job. Check the current account, limited privileges, timing, rotation and image scope. All new jobs must be paused. Enable each separately.
 - Pause a native job. Disable its single trigger with a custom start time. Repair must preserve the time. Remove the trigger and check that Repair previews the default schedule. Both repairs must leave the job paused. An unknown action or changed account must block repair.
 - Check History after a verified run. The view shows the latest 12 entries per job from %LOCALAPPDATA%\RMS\ScheduleRuns. Up to 50 are retained. Use Windows Task Scheduler for failures before identity verification. History is informational and does not authorize maintenance.
+
+## Isolated checkout and self-update drill
+
+Use a disposable developer VM with three native tasks, one paused, and a test restaurant. Compare task XML and hashes before and after each drill.
+
+1. Leave edits on a feature branch. Deliver a passing master commit and wait for a scheduled deployment. Compare branch, edits, database ID and upload hashes. Check the clone revision, release receipt and Compose project directory.
+2. Add a scratch file inside the dedicated clone. Confirm the next eligible deployment stops with an explanation in History and retains the scratch file. Resolve the edit before retrying.
+3. Cancel a manual Manager update. Confirm no task changed. Then complete one and verify the reopened build, pins, times and enabled states. Check that a damaged artifact and a changed local Production Compose file block installation.
+4. Opt into automatic updates and close the dashboard. Verify the next successful build updates Manager and a later poll deploys Staging. Inspect History and the backup folder. Disable automatic updates and confirm the preference survives restart.
+5. In a fixture force the new runner check to fail. Verify that the old executable and task definitions return. Do not use live task registration for fault injection.
