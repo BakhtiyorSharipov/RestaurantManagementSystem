@@ -158,6 +158,34 @@ public sealed class ManagerUpdateTests : IDisposable
         Assert.Throws<InvalidDataException>(() => Extract(Artifact()));
     }
 
+    [Theory]
+    [InlineData(140_249_917, true)] // Observed Windows artifact from PR 49.
+    [InlineData(160 * 1024 * 1024 + 1, false)]
+    public void ExecutableSizeIsCheckedSeparatelyFromZipSize(int size, bool accepted)
+    {
+        using var data = new MemoryStream();
+        using (var zip = new ZipArchive(data, ZipArchiveMode.Create, true))
+        using (var stream = zip.CreateEntry("RMS-Staging-Manager.exe", CompressionLevel.Fastest).Open())
+        {
+            var block = new byte[65536];
+            for (int left = size; left > 0; left -= block.Length)
+                stream.Write(block, 0, Math.Min(left, block.Length));
+        }
+        var artifact = new ManagerArtifact(1, data.Length, Convert.ToHexString(SHA256.HashData(data.ToArray())));
+        data.Position = 0;
+        var path = FileAt("manager");
+        if (accepted)
+        {
+            artifact.Extract(data, path);
+            Assert.Equal(size, new FileInfo(path).Length);
+        }
+        else
+        {
+            Assert.Throws<InvalidDataException>(() => artifact.Extract(data, path));
+            Assert.False(File.Exists(path));
+        }
+    }
+
     [Fact]
     public void RetryDelayAllowsDeploymentAfterFailedUpgrade()
     {

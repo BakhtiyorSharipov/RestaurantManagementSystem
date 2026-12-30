@@ -129,7 +129,13 @@ jobs:
             throw 'Unexpected Manager package layout.'
           }
       - name: Publish developer Staging Manager
-        run: dotnet publish src/RestaurantManagementSystem.StagingManager -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o staging-manager
+        run: dotnet publish src/RestaurantManagementSystem.StagingManager -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o staging-manager
+      - name: Check compatibility with installed Staging updaters
+        shell: pwsh
+        run: |
+          $manager = Get-Item staging-manager/RMS-Staging-Manager.exe
+          if ($manager.Length -le 0 -or $manager.Length -gt 128MB) { throw "Manager exceeds the original updater limit." }
+          if (!$manager.VersionInfo.ProductVersion.EndsWith("+$env:GITHUB_SHA")) { throw "Unexpected Manager revision." }
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'push' && github.ref == 'refs/heads/master'
         with:
