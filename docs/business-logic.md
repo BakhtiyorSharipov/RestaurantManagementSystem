@@ -1,0 +1,183 @@
+# Business logic
+
+This page describes how the restaurant application behaves today. It is derived from the code, not from plans. "Not enforced" marks a rule the code does not check. Source paths are relative to `src/`.
+
+Planned changes from the pre-release audit (2026-12-31) are listed at the end. They are not yet implemented.
+
+## Roles
+
+Defined in `RestaurantManagementSystem.Domain/Enums/EmployeeRole.cs`:
+
+| Role | Purpose |
+|---|---|
+| SystemAdmin | Full access, including role changes. No screen creates one today (see Known gaps). |
+| Admin | Restaurant owner or manager. Manages menu, staff (Cashier/Cook only), expenses, reports and settings. |
+| Cashier | Takes orders and payments. Sees only orders they created. |
+| Cook | Kitchen screen: starts and finishes preparation. |
+
+The API enforces roles with `[Authorize(Roles = ...)]` on every controller (`RestaurantManagementSystem.API/Controllers/V1`), and most handlers check again. Frontend route guards only hide screens.
+
+### Permissions (`/api/v1/...`)
+
+| Feature | SystemAdmin | Admin | Cashier | Cook | Anonymous |
+|---|---|---|---|---|---|
+| Login | | | | | yes |
+| Own profile, change own password | yes | yes | yes | yes | |
+| Employees: list, view, create, update, deactivate, reactivate, reset password | all | Cashier/Cook only | | | |
+| Change an employee's role | yes | | | | |
+| Categories and products: view | yes (incl. inactive, with cost) | yes | active only, cost hidden | active only, cost hidden | |
+| Categories and products: create, edit, deactivate, reactivate | yes | yes | | | |
+| Orders: create, payment method, confirm payment, complete, cancel, view, list | yes | yes | own orders only | | |
+| Kitchen list, start preparing, mark ready | yes | yes | | yes | |
+| Hall list (order numbers and status) | | | | | yes |
+| Expense categories and expenses | yes | yes | | | |
+| Dashboard and reports | yes | yes | | | |
+| Settings: view | | | | | yes |
+| Settings: update | yes | yes | | | |
+
+Nobody can deactivate themselves or reset their own password through the reset endpoint (they use change password). The last active SystemAdmin cannot be deactivated.
+
+## Menu
+
+- **Category:** name 1–100 characters, unique ignoring case. Can be deactivated and reactivated, never deleted.
+- **Product:**
+  - Belongs to one category. Name 1–150 characters; duplicate names are allowed.
+  - `Price > 0` and `UnitCost >= 0`, stored as `numeric(18,2)`.
+  - `SendToKitchen` decides whether the item appears on the kitchen screen.
+  - Optional image: JPEG, PNG or WebP, at most 5 MB. MIME type, extension and file signature are all checked, and the file is stored under a random name in `/uploads/products/`.
+- **Product option:**
+  - Name 1–150 characters, with type `Remove` (for example "no onion") or `Extra` (for example "extra cheese").
+  - `AdditionalPrice >= 0`; it must be `0` for `Remove`.
+  - Name and type are unique per product.
+  - Editing a product with "replace options" deletes and recreates its options, so option IDs change.
+- Cashier and Cook only see active products in active categories. Ordering checks that the product is active, but **not enforced:** that its category is active.
+
+## Orders
+
+### Creating an order (`CreateOrderCommandHandler`)
+
+- Order types: `DineIn`, `Takeaway`, `Delivery`. A delivery address is required for `Delivery`.
+- At least one item. `Quantity > 0`. **Not enforced:** an upper limit on quantity, and the lengths of customer fields (database limits apply: name 150, phone 30, address 500, instructions 500).
+- Each selected option must belong to the product and be active. Selecting the same option twice is rejected.
+- **Price snapshot:** each order item stores the product name, unit price, unit cost and selected options as they were at order time. Later menu changes do not alter existing orders.
+
+### Pricing
+
+```
+unit price = product price + sum of selected Extra option prices   (Remove options cost 0)
+line total = unit price × quantity
+order total = sum of line totals
+payment amount = order total
+cost of goods = sum of (product unit cost × quantity)               (options carry no cost)
+```
+
+There is no tax, discount, service charge or rounding step. Money is stored as `numeric(18,2)`.
+
+### Order number
+
+- `generate_daily_order_number(date)` in PostgreSQL increments a per-day counter atomically (migration `AddOrderCounter`).
+- Numbers start at 1 each business day. The business day is the calendar date in **Asia/Dushanbe** (UTC+5).
+- The number is unique together with the business date.
+- A failed order can leave a gap in the sequence.
+
+### Status flow
+
+```
+PendingPayment ──confirm payment──► Paid ──start──► Preparing ──ready──► Ready ──complete──► Completed
+       │                  └── no kitchen items ──────────────────────────► Ready
+       └──────────── cancel (from any state except Completed / Cancelled) ───────────► Cancelled
+```
+
+| Step | Who | Rule |
+|---|---|---|
+| Create | SystemAdmin, Admin, Cashier | Creates the order, its items and a Pending payment without a method, in one save |
+| Set payment method (Cash or QR) | Same, Cashier own orders only | Order must be PendingPayment. The method can be changed until payment is confirmed |
+| Confirm payment | Same | A method must be set. Payment becomes Succeeded; `PaidAtUtc`, `ConfirmedBy` and `ConfirmedAtUtc` are recorded. The transaction reference is optional, including for QR. Goes to Paid, or straight to Ready when no item is sent to the kitchen |
+| Start preparing | SystemAdmin, Admin, Cook | Paid → Preparing. The order must have kitchen items |
+| Mark ready | SystemAdmin, Admin, Cook | Preparing → Ready |
+| Complete | SystemAdmin, Admin, Cashier (own) | Ready → Completed. Records `CompletedAtUtc`. Only completed orders count as revenue |
+| Cancel | SystemAdmin, Admin, Cashier (own) | Allowed from PendingPayment, Paid, Preparing and Ready. Reason optional (max 500). **The payment stays Succeeded; no refund is recorded** |
+
+## Kitchen, hall and realtime updates
+
+- **Kitchen screen:** orders in Paid, Preparing or Ready that have kitchen items. Only kitchen items are shown, oldest first. **Not enforced:** a date limit, so a paid order that is never completed stays on the screen.
+- **Hall screen:** public, no login. Shows today's order numbers and statuses in Paid, Preparing or Ready.
+- **SignalR hub `/hubs/restaurant`:** anonymous connections are allowed.
+  - Groups are assigned when a connection starts: everyone joins `hall`; a Cashier joins `cashier:{employeeId}`; Cook, Admin and SystemAdmin join `kitchen`.
+
+| Event | Sent to | When |
+|---|---|---|
+| `KitchenOrderPaid` | kitchen | Payment confirmed for an order with kitchen items (order number, type, items with options, paid time) |
+| `KitchenOrderStatusChanged` | kitchen | Start preparing, mark ready, complete; on cancel only if the order was paid and has kitchen items |
+| `CashierOrderReady` | the cashier who created the order | Mark ready, or payment confirmed for an order without kitchen items |
+| `HallOrderStatusChanged` | hall | Confirm payment, start, ready, complete, cancel (order number and status only) |
+
+Events are sent after the database save. A failed send is logged and does not undo the change.
+
+## Expenses
+
+- Expense category: name 1–100, unique ignoring case. It can be deactivated, never deleted.
+- Expense: an active category, `Amount > 0` with at most 2 decimals, description up to 500.
+- **The expense date is the moment it is recorded.** There is no way to back-date, edit or delete an expense.
+- The list can be filtered by text, category, author, amount range and date range (start inclusive, end exclusive). Pages hold up to 100 rows.
+
+## Dashboard and reports
+
+All periods are calculated in **Asia/Dushanbe** time and converted to a half-open UTC range `[start, end)`.
+
+- **Dashboard periods:** today; this week (starting Monday); this month.
+- **Report range:** `FromDate`–`ToDate`, both inclusive. `FromDate` must not be after `ToDate`, and there is no maximum length.
+
+| Figure | Formula |
+|---|---|
+| Revenue | Sum of totals of **Completed** orders whose `CompletedAtUtc` is in the period. Reports sum the Succeeded payment amounts of those orders |
+| Cost of goods | Sum of item unit cost × quantity for those orders |
+| Gross profit | Revenue − cost of goods |
+| Expenses | Sum of expenses recorded in the period |
+| Net profit | Revenue − cost of goods − expenses |
+| Average order value | Revenue ÷ completed orders (rounded to 2 decimals in reports) |
+| Completion rate | Completed ÷ (completed + cancelled) × 100, using orders completed or cancelled in the period |
+| Top products | Quantity and revenue per product, ordered by quantity and then revenue. Dashboard limit 1–50 (default 10), report limit 1–100 (default 10) |
+| Revenue by category | Uses the product's **current** category, not the category at order time |
+| Sales trend | Hourly buckets for today, daily buckets for week and month |
+
+Paid orders that are never completed and cancelled orders are not revenue. A paid order that is later cancelled is shown only in the cancelled count.
+
+## Settings
+
+- A single settings record is created on first start: name "Restaurant", colours `#171717` / `#FACC15` / `#FFFFFF`, clock on, weather off.
+- Update rules:
+  - Name is required (max 150). Phone max 30. Address max 300.
+  - Primary and accent colours use the format `#RRGGBB`.
+  - A weather location (max 150) is required when weather is on.
+  - A logo upload replaces the old logo.
+- **Not supported:** changing the background colour or removing the logo.
+- Weather is the only feature that uses the internet (open-meteo.com). It is off by default.
+
+## Accounts and sign-in
+
+- **First owner:**
+  - Created once by Setup with `--seed-owner`, which reads the password from standard input (14–64 characters from `A–Z a–z 0–9 . _ ! @ % + -`).
+  - Username `admin`, role **Admin**.
+  - The API refuses to start with an empty employee table and no owner password.
+- **Passwords:**
+  - Stored with the ASP.NET Identity password hasher.
+  - At least 8 characters for new accounts, password changes and resets.
+  - A password change needs the current password, and the new password must differ from it.
+- **Tokens:**
+  - HS256 JWT with role and `token_version` claims. Admin and SystemAdmin tokens last 30 minutes; Cashier and Cook tokens last 12 hours. No clock skew is allowed.
+  - Every request checks that the employee is still active and that the token version matches.
+  - The version increases on password change, password reset, role change and deactivation, which immediately signs out that employee's other sessions.
+  - Realtime connections are checked only when they start.
+- **Login:** the username is case-sensitive and the account must be active. **Not enforced:** rate limiting or lockout after failed attempts.
+
+## Known gaps (audit 2026-12-31)
+
+These rules are planned or under discussion, and not yet in the code:
+
+1. Concurrent changes to the same order (for example cancel and mark ready at once) are not detected. A row version is planned.
+2. Cancelling after payment should require a reason, be limited to Admin, and record a refund that reports show.
+3. There is no supported way to create a SystemAdmin or recover a forgotten owner password without editing the database.
+4. Revenue counts only completed orders, and the kitchen screen has no date limit, so forgotten orders stay on screen and out of revenue.
+5. Login has no attempt limit, and a wrong password returns 403 instead of 401.
+6. Some input limits are looser than the database limits (customer fields, employee full name, transaction reference). Data that breaks them returns a generic server error instead of a validation message.
