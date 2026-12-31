@@ -1,4 +1,4 @@
-using System.Formats.Tar;
+﻿using System.Formats.Tar;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -169,7 +169,8 @@ public sealed class KitMaintenanceTests : IDisposable
         }
     }
 
-    private Lifecycle Ops(Fake fake) => new(Root, Root, fake, _ => { }) { Probe = _ => { }, Space = _ => { } };
+    private Lifecycle Ops(Fake fake, Action<string>? space = null) =>
+        new(Root, Root, fake, _ => { }) { Probe = _ => { }, Space = space ?? (_ => { }) };
     private void Create()
     {
         Directory.CreateDirectory(Root);
@@ -393,10 +394,8 @@ public sealed class KitMaintenanceTests : IDisposable
         else Assert.Contains("start " + Client, fake.Calls);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void ResumeAndRetirePreserveBackupAndUnrecognizedFiles(bool native)
+    [Fact]
+    public void ResumeAndRetirePreserveBackupAndUnrecognizedFiles()
     {
         var fake = new Fake(Root);
         var ops = Ops(fake);
@@ -411,9 +410,7 @@ public sealed class KitMaintenanceTests : IDisposable
         Add("src/RestaurantManagementSystem.Infrastructure/Migrations/20260101000000_Test.cs");
         Add("docs/manager.md");
         Add("docs/windows-install.md");
-        if (native) Add(RestaurantSchedule.FormatFile, "native-v2");
-        else foreach (var name in "windows-kit install-restaurant restaurant-tasks environment backup backup-policy nightly-backup staging-retention restore deploy production-release update rollback rollback-policy image-policy image-retention".Split(' '))
-            Add($"scripts/{name}.ps1");
+        Add(RestaurantSchedule.FormatFile, "native-v2");
         Add("Manager/RMS-Agent.exe");
         Add("Manager/unknown.txt");
         var pin = RestaurantSchedule.InstalledPin(Root);
@@ -462,8 +459,12 @@ public sealed class KitMaintenanceTests : IDisposable
         var copies = BackupStore.List(dest.FullName);
         Assert.Equal(4, copies.Length);
         File.AppendAllText(Path.Combine(copies[0].Folder, "database.dump"), "damage");
-        Assert.Throws<InvalidDataException>(() => drive.Execute("Copy", true));
-        Assert.Equal(4, dest.GetDirectories().Length);
+        Assert.Throws<InvalidDataException>(() => drive.Execute("Verify", true));
+        // A damaged copy must not stop new copies. It leaves the history but stays on the drive for review.
+        Ops(fake).Backup(Old, "Manual");
+        Assert.StartsWith("Verified 2", drive.Execute("Copy", true));
+        Assert.StartsWith("Verified 4 copies", drive.Execute("Verify", true));
+        Assert.Equal(5, dest.GetDirectories().Length);
         Assert.StartsWith("Disabled", drive.Execute("Disable", true));
     }
 
@@ -488,6 +489,51 @@ public sealed class KitMaintenanceTests : IDisposable
         Assert.Equal(5, all.Count(x => x.Kind == "Nightly"));
         Assert.Equal(3, all.Count(x => x.Kind == "PreRelease"));
         Assert.Single(all, x => x.Kind == "Manual");
+    }
+
+    void Published(string id, string kind)
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(Records.Backups, id));
+        foreach (var file in new[] { "database.dump", "uploads.tar.gz", "images.txt" })
+            File.WriteAllText(Path.Combine(folder.FullName, file), "content");
+        BackupStore.Publish(folder.FullName, kind);
+    }
+
+    [Fact]
+    public void DamagedOlderBackupIsKeptAndDoesNotStopTheNightlyBackup()
+    {
+        var fake = Existing();
+        var ops = Ops(fake);
+        for (int i = 1; i <= 7; i++) Published($"2026-01-{i:D2}_02-00-00-000", "Nightly");
+        File.AppendAllText(Path.Combine(Records.Backups, "2026-01-03_02-00-00-000", "database.dump"), "damage");
+        var result = ops.NightlyCore(DateTime.Today.AddHours(3), _ => { });
+        Assert.Contains("Damaged backup folder kept for review: 2026-01-03_02-00-00-000", result);
+        Assert.True(Directory.Exists(Path.Combine(Records.Backups, "2026-01-03_02-00-00-000")));
+        Assert.Equal(5, BackupStore.List(Records.Backups, new List<string>()).Count(x => x.Kind == "Nightly"));
+        var log = Path.Combine(Records.Logs, $"backup-{DateTime.Today:yyyy-MM-dd}.log");
+        Assert.StartsWith("Backup recorded, but a damaged", ProductionRecords.NightlyEvent(log));
+    }
+
+    [Fact]
+    public void ClockGoingBackwardsNeverExpiresTheNewBackup()
+    {
+        var fake = Existing();
+        var ops = Ops(fake);
+        for (int i = 1; i <= 6; i++) Published($"2099-01-{i:D2}_02-00-00-000", "Nightly");
+        var result = ops.NightlyCore(DateTime.Today.AddHours(3), _ => { });
+        Assert.Contains("Rotation skipped", result);
+        Assert.Equal(7, BackupStore.List(Records.Backups).Count(x => x.Kind == "Nightly"));
+    }
+
+    [Fact]
+    public void LowDiskSpaceIsNamedInTheNightlyLog()
+    {
+        var fake = Existing();
+        var log = Path.Combine(Records.Logs, $"backup-{DateTime.Today:yyyy-MM-dd}.log");
+        Assert.ThrowsAny<Exception>(() => Ops(fake, space: _ => throw new IOException("Less than 10 GiB free on D:\\"))
+            .NightlyCore(DateTime.Today.AddHours(3), _ => { }));
+        Assert.Contains("(Less than 10 GiB free on D:\\)", File.ReadAllText(log));
+        Assert.StartsWith("The backup drive needs at least 10 GiB free", ProductionRecords.NightlyEvent(log));
     }
 
     [Fact]

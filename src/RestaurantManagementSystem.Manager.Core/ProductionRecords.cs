@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -147,21 +147,32 @@ public sealed class ProductionRecords(string storage)
         using var stream = File.Open(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
         stream.Position = Math.Max(0, stream.Length - 65536);
         using var reader = new StreamReader(stream);
-        var line = reader.ReadToEnd().Split('\n').TakeLast(61).LastOrDefault(s =>
+        var lines = reader.ReadToEnd().Split('\n').TakeLast(61).ToArray();
+        var index = Array.FindLastIndex(lines, s =>
             s.StartsWith("Nightly maintenance failed") || s.StartsWith("Nightly backup recorded") ||
             s.StartsWith("Validated nightly backup already exists"));
-        if (line == null) return null;
-        if (!line.StartsWith("Nightly maintenance failed")) return "Nightly backup recorded";
+        if (index < 0) return null;
+        var line = lines[index];
+        if (!line.StartsWith("Nightly maintenance failed"))
+        {
+            // Warnings are written just before the recorded line of the same run.
+            var warnings = lines.Take(index).Reverse().TakeWhile(s => s.StartsWith("Nightly warning: ")).ToArray();
+            return warnings.Any(s => s.Contains("Damaged backup folder"))
+                ? "Backup recorded, but a damaged older backup folder was found. Preserve it and check Backup history."
+                : warnings.Any(s => s.Contains("Rotation skipped"))
+                    ? "Backup recorded. Old backups were kept because the PC date and time look wrong. Check the clock."
+                    : "Nightly backup recorded";
+        }
         return line switch
         {
             _ when line.Contains("USB") => "Check the external backup drive and verify copies in Backup history.",
-            _ when line.Contains("Docker engine unavailable") => "Docker is unavailable. Check Docker Desktop and the signed-in account.",
-            _ when line.Contains("rms-db") => "Check the Production database.",
-            _ when line.Contains("rms-api") => "Check the Production API.",
-            _ when line.Contains("Production release pending") => "Review the pending Production release.",
-            _ when line.Contains("Less than 10 GiB") => "The backup drive needs at least 10 GiB free.",
-            _ when Regex.IsMatch(line, "checksum mismatch|Invalid backup receipt|Unexpected backup contents") =>
-                "Backup validation failed. Preserve the files and investigate.",
+            _ when line.Contains("Docker engine unavailable") || line.Contains("(Engine)") =>
+                "Docker is unavailable. Check Docker Desktop and the signed-in account.",
+            _ when line.Contains("Less than 10 GiB") => "The backup drive needs at least 10 GiB free. Delete unneeded files or copy old backups to USB.",
+            _ when line.Contains("(Pending)") => "An update did not finish. Open Manager to resolve the interrupted update.",
+            _ when Regex.IsMatch(line, @"\((Container|Health|Exited|Start|Volume|Identity)\)") =>
+                "A restaurant service is not healthy. Open Manager Overview and use Recover, then retry the backup.",
+            _ when line.Contains("Backup validation failed") => "Backup validation failed. Preserve the files and investigate.",
             _ => "Nightly maintenance failed. Check the local backup log and Windows task."
         };
     }

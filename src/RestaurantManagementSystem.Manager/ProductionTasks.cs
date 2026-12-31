@@ -33,11 +33,8 @@ internal sealed class ProductionTasks(string root, ProductionRecords records)
                 arguments != job.Arguments(pin ?? RestaurantSchedule.InstalledPin(root))) throw new InvalidDataException();
             return;
         }
-        var shell = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
-        if (!shell.Equals(executable, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException();
-        // Developer image jobs may include Staging. Keep their historical status read-only here.
-        if (!job.Backup && root is not (@"C:\RMS" or @"D:\RMS")) return;
-        BackupLauncher.Validate(root, arguments, !job.Backup);
+        // Only Agent tasks are recognised. Script launchers from retired kits are never run or kept.
+        throw new InvalidDataException();
     }
 
     private dynamic Read(bool backup)
@@ -86,11 +83,7 @@ internal sealed class ProductionTasks(string root, ProductionRecords records)
         var job = new RestaurantSchedule(ScheduledJob.Backup);
         dynamic task = Connect().GetFolder(@"\").GetTask(job.Name);
         Validate(task,directory,job,null);
-        if ((string)task.Definition.Actions[1].Path == Path.Combine(directory,"Manager",AgentRegistration.FileName))
-            return true;
-        var legacy = Path.Combine(directory,"scripts","nightly-backup.ps1");
-        ProductionRecords.Regular(legacy);
-        return File.ReadAllText(legacy).Contains("Invoke-ExternalBackup -Mode Nightly");
+        return true;
     }
 
     internal static void AssertEmpty()

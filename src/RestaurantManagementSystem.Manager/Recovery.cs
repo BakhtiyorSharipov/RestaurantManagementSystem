@@ -21,14 +21,15 @@ public partial class ManagerUpgrade
         Regular(_root);
         Regular(Path.Combine(_root, "scripts"));
         Regular(manifest);
+        if (!File.Exists(Path.Combine(_root, RestaurantSchedule.FormatFile)))
+            throw new SetupProblem(RestaurantSchedule.Unsupported);
         using var receipt = System.Text.Json.JsonDocument.Parse(await File.ReadAllBytesAsync(manifest));
         var original = receipt.RootElement.GetProperty("version").GetString();
         var originalVersion = ReleasePolicy.ParseVersion(original);
-        if (originalVersion == null || originalVersion < new Version(1,0,20) || originalVersion > installed)
+        if (originalVersion == null || originalVersion > installed)
             throw new SetupProblem("Unsupported original version. Preserve the restaurant and review installation records.");
+        // Updates change only the running version, never the installed kit files, so always compare with the original kit.
         if (originalVersion != VersionNumber) kit = await client.ReadOriginalKitAsync(originalVersion);
-        if (installed.ToString() != original && installed != VersionNumber)
-            throw new SetupProblem("The restaurant has changed releases. Use Manager to update to the current release before recovery.");
         foreach (var dir in new[] { _root + "-Logs", _root + "-Backups" })
         {
             Regular(dir);
@@ -50,10 +51,7 @@ public partial class ManagerUpgrade
             using var stream = entry.Open();
             using var buffer = new MemoryStream();
             await stream.CopyToAsync(buffer);
-            var expected = buffer.ToArray();
-            if (_root == @"C:\RMS" && path.EndsWith(".ps1"))
-                expected = Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(expected).TrimStart('\uFEFF').Replace(@"D:\RMS", @"C:\RMS"));
-            if (!Same(path, expected))
+            if (!Same(path, buffer.ToArray()))
                 throw new SetupProblem($"Installed kit mismatch in {entry.Name}. Stop and review the original files.");
         }
         return RestaurantSchedule.PackagePin(kit, _root);

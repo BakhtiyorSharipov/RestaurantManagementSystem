@@ -1,4 +1,4 @@
-using Rms.Staging;
+﻿using Rms.Staging;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -112,35 +112,21 @@ public class NativeMaintenanceTests
         Assert.Empty(docker.Writes);
     }
 
-    // Only the frozen 1.0.20-1.0.26 restaurant launcher is recognised. Developer checkout launchers are retired.
-    [Theory]
-    [InlineData(@"C:\RMS", false)]
-    [InlineData(@"D:\RMS", false)]
-    [InlineData(@"D:\RMS", true)]
-    public void MatchOnlyReviewedBackupLaunchers(string root, bool checkout)
+    // Kits from before the native release are never inventoried, so no script can be pinned, kept or run.
+    [Fact]
+    public void RejectInstallationsWithoutTheNativeKitMarker()
     {
-        var config = new JsonObject
+        var root = Directory.CreateTempSubdirectory();
+        try
         {
-            ["root"] = root,
-            ["hashes"] = new JsonObject { [@"scripts\nightly-backup.ps1"] = new string('B', 64) }
-        };
-        if (checkout) config["retention"] = true;
-        var code = BackupLauncher.Template().Replace(@"D:\RMS", root).Replace("__JOB__", "backup")
-            .Replace("__KIT__", config.ToJsonString());
-        Assert.Contains("& .\\scripts\\nightly-backup.ps1 -Apply -WithRetention -ScheduledAt '02:00'", code);
-        string Encode(string text) => BackupLauncher.Prefix + Convert.ToBase64String(Encoding.Unicode.GetBytes(text));
-        if (checkout)
-        {
-            Assert.Throws<InvalidDataException>(() => BackupLauncher.Validate(root, Encode(code)));
-            return;
+            File.WriteAllText(Path.Combine(root.FullName, "docker-compose.yml"), "services: {}");
+            Directory.CreateDirectory(Path.Combine(root.FullName, "docs"));
+            File.WriteAllText(Path.Combine(root.FullName, "docs", "windows-install.md"), "");
+            File.WriteAllText(Path.Combine(root.FullName, "docs", "manager.md"), "");
+            var error = Assert.Throws<InvalidDataException>(() => RestaurantSchedule.InstalledPin(root.FullName));
+            Assert.Equal(RestaurantSchedule.Unsupported, error.Message);
         }
-        BackupLauncher.Validate(root, Encode(code));
-        var images = "# RMS-Retention-v2 Production\n" + code.Replace("if ('backup' -eq", "if ('images' -eq");
-        BackupLauncher.Validate(root, Encode(images), images: true);
-        Assert.Throws<InvalidDataException>(() => BackupLauncher.Validate(root, Encode(code), images: true));
-        Assert.Throws<InvalidDataException>(() => BackupLauncher.Validate(root, Encode(images)));
-        Assert.Throws<InvalidDataException>(() => BackupLauncher.Validate("different", Encode(code)));
-        Assert.Throws<InvalidDataException>(() => BackupLauncher.Validate(root, Encode(code + "\nexit")));
+        finally { root.Delete(true); }
     }
 
     [Fact]

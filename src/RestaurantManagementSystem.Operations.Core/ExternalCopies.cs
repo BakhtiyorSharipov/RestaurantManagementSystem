@@ -1,4 +1,4 @@
-using System.Runtime.Versioning;
+﻿using System.Runtime.Versioning;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -90,11 +90,18 @@ public sealed class ExternalCopies(string storage, Func<string, string> identify
         if (mode == "Configure" && state.copies.Length == 0) Directory.CreateDirectory(target);
         BackupStore.Folder(target);
         if (mode == "Status") return "Connected | " + summary;
+        // Verify reports any damaged copy. A new copy skips damaged ones: they leave the history but stay on the drive.
+        var tolerant = mode is "Copy" or "Nightly";
         var history = state.copies.Select(x =>
         {
-            var item = BackupStore.Verify(Path.Combine(target, x.id));
-            return item.Hash == x.hash ? item : throw new InvalidDataException();
-        }).ToArray();
+            try
+            {
+                var item = BackupStore.Verify(Path.Combine(target, x.id));
+                return item.Hash == x.hash ? item : throw new InvalidDataException();
+            }
+            catch (Exception error) when (tolerant && error is IOException or InvalidDataException or JsonException
+                or KeyNotFoundException or UnauthorizedAccessException) { return null; }
+        }).OfType<BackupSnapshot>().ToArray();
         if (mode == "Configure")
         {
             BackupStore.Write(file, JsonSerializer.Serialize(state), true);
@@ -102,7 +109,7 @@ public sealed class ExternalCopies(string storage, Func<string, string> identify
         }
         if (mode == "Verify") return history.Length == 0 ? "No copies yet." : $"Verified {history.Length} copies | {summary}";
         var local = Path.Combine(storage + "-Backups", "Production");
-        if (mode == "Copy") source = BackupStore.List(local).First();
+        if (mode == "Copy") source = BackupStore.List(local, new List<string>()).First();
         if (mode is not ("Copy" or "Nightly") || source == null || Path.GetDirectoryName(source.Folder) != local)
             throw new InvalidDataException();
         Connected();

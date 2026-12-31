@@ -81,13 +81,10 @@ public static class ManagerFiles
             Path.Combine(root, "docker-compose.yml") })
             Regular(item);
         var marker = Path.Combine(root, "scripts", "kit-format.txt");
-        if (File.Exists(marker))
-        {
-            Regular(marker);
-            Regular(Path.Combine(root, "scripts", "restaurant-release.json"));
-            if (File.ReadAllText(marker) != "native-v2") throw new InvalidDataException("Unsupported restaurant kit.");
-        }
-        else Regular(Path.Combine(root, "scripts", "deploy.ps1"));
+        if (!File.Exists(marker)) throw new InvalidDataException(RestaurantManagementSystem.Operations.Core.RestaurantSchedule.Unsupported);
+        Regular(marker);
+        Regular(Path.Combine(root, "scripts", "restaurant-release.json"));
+        if (File.ReadAllText(marker) != "native-v2") throw new InvalidDataException("Unsupported restaurant kit.");
         Regular(folder, repair);
         Regular(exe, repair);
         Regular(exe + ".sha256", true);

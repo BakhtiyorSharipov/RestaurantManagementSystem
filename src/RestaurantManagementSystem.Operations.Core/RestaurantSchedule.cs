@@ -26,11 +26,9 @@ public sealed record RestaurantSchedule(ScheduledJob Job)
     };
 
     public const string FormatFile = "scripts/kit-format.txt";
-    private static readonly string[] LegacyScripts = ["windows-kit", "install-restaurant", "restaurant-tasks", "environment",
-            "backup", "backup-policy", "nightly-backup", "staging-retention", "restore", "deploy",
-            "production-release", "update", "rollback", "rollback-policy", "image-policy", "image-retention"];
+    public const string Unsupported = "This installation predates the native release and is not supported. Copy its backups, remove it and install fresh.";
 
-    // Match Get-KitFiles. Include paths as well as content so swapping scripts invalidates the pin.
+    // Include paths as well as content so swapping files invalidates the pin.
     private static string Digest(SortedDictionary<string,string> files)
     {
         var text = string.Join("\n", files.Select(pair => $"{pair.Value}  {pair.Key}"));
@@ -76,14 +74,7 @@ public sealed record RestaurantSchedule(ScheduledJob Job)
         foreach (var entry in zip.Entries.Where(e => e.Name.Length > 0))
         {
             using var stream = entry.Open();
-            var name = entry.FullName.Replace('\\', '/');
-            if (root == @"C:\RMS" && name.EndsWith(".ps1", StringComparison.Ordinal))
-            {
-                using var reader = new StreamReader(stream);
-                var text = reader.ReadToEnd().Replace(@"D:\RMS", @"C:\RMS");
-                files.Add(name, Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text))));
-            }
-            else files.Add(name, Convert.ToHexString(SHA256.HashData(stream)));
+            files.Add(entry.FullName.Replace('\\', '/'), Convert.ToHexString(SHA256.HashData(stream)));
         }
         return Digest(files);
     }
@@ -109,13 +100,9 @@ public sealed record RestaurantSchedule(ScheduledJob Job)
         Add("docker-compose.yml");
         Add("docs/windows-install.md");
         Add("docs/manager.md");
-        var marker = Path.Combine(root, FormatFile);
-        if (File.Exists(marker))
-        {
-            if (!File.ReadAllBytes(Add(FormatFile)).AsSpan().SequenceEqual("native-v2"u8))
-                throw new InvalidDataException("Unknown restaurant kit format.");
-        }
-        else foreach (var script in LegacyScripts) Add($"scripts/{script}.ps1");
+        if (!File.Exists(Path.Combine(root, FormatFile))) throw new InvalidDataException(Unsupported);
+        if (!File.ReadAllBytes(Add(FormatFile)).AsSpan().SequenceEqual("native-v2"u8))
+            throw new InvalidDataException("Unknown restaurant kit format.");
         using var manifest = JsonDocument.Parse(File.ReadAllBytes(Add("scripts/restaurant-release.json")));
         var migrations = manifest.RootElement.GetProperty("migrations");
         if (migrations.GetArrayLength() == 0) throw new InvalidDataException();

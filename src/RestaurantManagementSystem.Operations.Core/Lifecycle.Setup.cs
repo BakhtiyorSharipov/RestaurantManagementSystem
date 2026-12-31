@@ -175,8 +175,7 @@ public sealed partial class Lifecycle
         {
             BackupStore.Folder(manager);
             foreach (var file in new[] { "RMS-Manager.exe", "RMS-Manager.exe.previous", "RMS-Manager-Update.exe",
-                "RMS-Agent.exe", "RMS-Agent.exe.previous", "RMS-Agent.exe.sha256", "maintenance.ps1",
-                "maintenance.ps1.previous", "RMS-Manager.exe.sha256" })
+                "RMS-Agent.exe", "RMS-Agent.exe.previous", "RMS-Agent.exe.sha256", "RMS-Manager.exe.sha256" })
                 if (File.Exists(Path.Combine(manager, file))) paths.Add("Manager/" + file);
         }
         foreach (var relative in paths)

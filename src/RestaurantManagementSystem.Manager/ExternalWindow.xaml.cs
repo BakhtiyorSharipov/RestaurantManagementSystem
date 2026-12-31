@@ -55,7 +55,7 @@ public partial class ExternalWindow : Window
         try
         {
             var storage = _root.Equals(@"C:\RMS",StringComparison.OrdinalIgnoreCase) ? @"C:\RMS" : @"D:\RMS";
-            // An upgrade can preserve a legacy PowerShell task which predates automatic USB support.
+            // USB copies run inside the verified nightly Agent task.
             if (!offline && mode == "Configure" && !ProductionTasks.SupportsNightlyCopies(_root))
             {
                 Result.Text = "Check the installed nightly task. Manual offline copies remain available.";

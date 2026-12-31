@@ -1,4 +1,4 @@
-using RestaurantManagementSystem.Manager.Core;
+﻿using RestaurantManagementSystem.Manager.Core;
 using RestaurantManagementSystem.Operations.Core;
 
 namespace RestaurantManagementSystem.Manager.Tests;
@@ -170,7 +170,8 @@ public sealed class AgentTests
         {
             var root = Path.Combine(temp.FullName,"RMS");
             var scripts = Directory.CreateDirectory(Path.Combine(root,"scripts")).FullName;
-            File.WriteAllText(Path.Combine(scripts, "deploy.ps1"), "fixture");
+            File.WriteAllText(Path.Combine(scripts, "kit-format.txt"), "native-v2");
+            File.WriteAllText(Path.Combine(scripts, "restaurant-release.json"), "{}");
             File.WriteAllText(Path.Combine(root, "docker-compose.yml"), "fixture");
             File.WriteAllText(Path.Combine(root, ".env"), "RMS_VERSION=1.0.26");
             var manager = Path.Combine(root, "Manager", "RMS-Manager.exe");

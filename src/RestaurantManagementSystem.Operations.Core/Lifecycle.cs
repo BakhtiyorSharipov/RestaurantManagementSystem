@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -129,7 +129,10 @@ public sealed partial class Lifecycle(string root, string storage, IDockerComman
         return value;
     }
     internal Action<string> Space { get; init; } = path =>
-        Require(new DriveInfo(Path.GetPathRoot(path)!).AvailableFreeSpace >= 10L << 30);
+    {
+        var drive = new DriveInfo(Path.GetPathRoot(path)!);
+        if (drive.AvailableFreeSpace < 10L << 30) throw new IOException($"Less than 10 GiB free on {drive.Name}");
+    };
     internal Action<string?> Probe { get; init; } = Frontend;
     public void Engine()
     {

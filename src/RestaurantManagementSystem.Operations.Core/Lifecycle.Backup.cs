@@ -1,4 +1,4 @@
-using System.Formats.Tar;
+﻿using System.Formats.Tar;
 using System.Globalization;
 using System.IO.Compression;
 using System.Runtime.Versioning;
@@ -168,9 +168,10 @@ public sealed partial class Lifecycle
         }
         if (File.Exists(log)) BackupStore.Regular(log);
         var failure = "Local checks failed";
+        var damaged = new List<string>();
         try
         {
-            var item = BackupStore.List(Backups).FirstOrDefault(x => x.Kind == "Nightly" && x.Id.StartsWith(today + "_", StringComparison.Ordinal));
+            var item = BackupStore.List(Backups, damaged).FirstOrDefault(x => x.Kind == "Nightly" && x.Id.StartsWith(today + "_", StringComparison.Ordinal));
             if (item == null)
             {
                 failure = "Docker engine unavailable";
@@ -189,15 +190,27 @@ public sealed partial class Lifecycle
             failure = "USB backup incomplete";
             external(item);
             failure = "Backup validation failed";
-            if (rotate) BackupStore.Rotate(Backups);
+            var notes = new List<string>();
+            if (rotate && !BackupStore.Rotate(Backups, item.Id, new List<string>()))
+                notes.Add("Rotation skipped: a newer backup exists. Check the PC date and time");
             rotateStaging?.Invoke();
+            foreach (var folder in damaged.Distinct()) notes.Add($"Damaged backup folder kept for review: {folder}");
             BackupStore.Write(marker, item.Id + mode, true);
+            foreach (var note in notes) File.AppendAllText(log, $"Nightly warning: {note}\n");
             File.AppendAllText(log, $"Nightly backup recorded: {item.Id}\n");
-            return "Nightly backup recorded " + item.Id;
+            return "Nightly backup recorded " + item.Id + (notes.Count > 0 ? ". " + string.Join(". ", notes) : "");
         }
-        catch
+        catch (Exception error)
         {
-            File.AppendAllText(log, $"Nightly maintenance failed: {failure}\n");
+            var detail = error switch
+            {
+                OperationFailure f => f.Reason.ToString(),
+                IOException or InvalidDataException or TimeoutException => LocalCommands.Summary(error.Message),
+                _ => ""
+            };
+            // InvalidDataException's default text carries no information.
+            if (detail.StartsWith("Exception of type", StringComparison.Ordinal)) detail = "";
+            File.AppendAllText(log, $"Nightly maintenance failed: {failure}" + (detail.Length > 0 ? $" ({detail})" : "") + "\n");
             throw;
         }
     }

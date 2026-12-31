@@ -16,7 +16,7 @@ public static class DockerPaths
 
     public static void PrepareProcess()
     {
-        // Only this process and its children, including Windows PowerShell, inherit the fallback.
+        // Docker finds its credential helpers on PATH. Only this process and its children inherit the fallback.
         var cli = Current().Cli;
         if (cli == null) return;
         var folder = Path.GetDirectoryName(cli)!;
