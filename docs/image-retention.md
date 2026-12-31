@@ -1,20 +1,20 @@
 # Local Docker image retention
 
-The optional RMS-Image-Retention Windows task runs daily at 03:00 local time
-while the Docker Desktop user is signed in. It requests a missed run when
-available and three scheduler retries 15 minutes apart. Temporary Docker
-or maintenance failures also retry inside the task after 30, 90 and 180
-seconds. Each pass releases both locks before waiting, then checks fresh
-inventory and receipts. Manual previews never sleep or write reports.
+The optional image retention task runs daily at 03:00 local time while the
+Docker Desktop user is signed in. Restaurant PCs name it
+RMS-Restaurant-Image-Retention; the developer PC names it RMS-Image-Retention.
+It requests a missed run when available, and Task Scheduler restarts a failed
+run up to three times, 15 minutes apart. There is no retry inside a run.
+Manual previews never write reports.
 
-After the Staging updater or a receipt-based Production deployment records
-a verified release and releases its lock, it requests the existing v2
-scheduled task. The registered scope applies to each run. On a laptop using
-Both, either release requests a check of both environments. Disabled, busy,
-wrong-folder and out-of-scope tasks are skipped. A failed cleanup
-cannot roll back a successful deployment. Preview, rollback and no-op checks
-do not request cleanup. Fresh Windows setups only register the image task
-when image retention was selected.
+On the developer PC, a successful scheduled Staging deployment also starts the
+RMS-Image-Retention task once, if it is enabled and idle, so the version two
+releases back is removed right away instead of at 03:00. The task's registered
+scope, pin and pause state still apply. A failed cleanup cannot roll back a
+successful deployment. With scope Both, each environment is checked on its own:
+a Production problem is reported but does not stop the Staging cleanup.
+Fresh restaurant setups only register the image task when image retention was
+selected.
 
 ## Where the job runs
 

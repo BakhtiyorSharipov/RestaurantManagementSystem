@@ -10,8 +10,8 @@ public class RestaurantScheduleTests
     private static readonly string Pin = new('B', 64);
 
     [Theory]
-    [InlineData(ScheduledJob.Backup, "RMS-Production-Backup", "--nightly", "02", @"C:\RMS")]
-    [InlineData(ScheduledJob.Images, "RMS-Image-Retention", "--retention", "03", @"D:\RMS")]
+    [InlineData(ScheduledJob.Backup, "RMS-Restaurant-Backup", "--nightly", "02", @"C:\RMS")]
+    [InlineData(ScheduledJob.Images, "RMS-Restaurant-Image-Retention", "--retention", "03", @"D:\RMS")]
     public void CreatesLimitedInteractiveDefinitions(ScheduledJob kind, string name, string verb, string hour, string root)
     {
         var job = new RestaurantSchedule(kind);

@@ -11,7 +11,8 @@ public enum ScheduledJob { Backup, Images }
 public sealed record RestaurantSchedule(ScheduledJob Job)
 {
     public bool Backup => Job == ScheduledJob.Backup;
-    public string Name => Backup ? "RMS-Production-Backup" : "RMS-Image-Retention";
+    // Distinct from the developer Staging Manager tasks, so both can run on one PC.
+    public string Name => Backup ? "RMS-Restaurant-Backup" : "RMS-Restaurant-Image-Retention";
     public int Hour => Backup ? 2 : 3;
     public string Command => Backup ? "--nightly" : "--retention";
     public string Arguments(string pin) => Regex.IsMatch(pin, @"\A[A-F0-9]{64}\z")

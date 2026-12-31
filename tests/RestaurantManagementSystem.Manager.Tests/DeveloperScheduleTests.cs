@@ -1,9 +1,18 @@
-using Rms.Staging;
+﻿using Rms.Staging;
 
 namespace RestaurantManagementSystem.Manager.Tests;
 
 public class DeveloperScheduleTests
 {
+    // Setup refuses to replace existing tasks, so a developer PC must be able to host a restaurant install.
+    [Fact]
+    public void DeveloperAndRestaurantTasksNeverShareNames()
+    {
+        var restaurant = Enum.GetValues<RestaurantManagementSystem.Operations.Core.ScheduledJob>()
+            .Select(job => new RestaurantManagementSystem.Operations.Core.RestaurantSchedule(job).Name);
+        Assert.Empty(Schedule.All.Select(s => s.Name).Intersect(restaurant, StringComparer.OrdinalIgnoreCase));
+    }
+
     [Fact]
     public void AllDefinitionsStartPausedAndUseOnlyTheReviewedRunner()
     {

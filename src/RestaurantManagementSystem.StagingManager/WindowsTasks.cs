@@ -1,4 +1,4 @@
-global using System.IO;
+﻿global using System.IO;
 using System.Security.Principal;
 using System.Security.Cryptography;
 using System.Text;
@@ -174,6 +174,17 @@ internal sealed partial class WindowsTasks(string root, string? registeredRunner
         if (saved.Row.Enabled || !saved.Row.Native || saved.Row.Warning != "" ||
             (string)check.Actions[1].Arguments != approved.Arguments)
             throw new InvalidDataException("Review the saved task in Task Scheduler.");
+    }
+
+    // Start the image task once if it is enabled and idle. It verifies its own pin, so a stale task only records a failure.
+    internal void RequestRetention()
+    {
+        try
+        {
+            dynamic task = Folder().GetTask(Schedule.All.Single(j => j.Id == Job.Images).Name);
+            if ((bool)task.Enabled && (int)task.State == 3) task.Run(null);
+        }
+        catch { /* Cleanup is optional after a verified deployment. The 03:00 run remains. */ }
     }
 
     public DateTime? StagingStart()

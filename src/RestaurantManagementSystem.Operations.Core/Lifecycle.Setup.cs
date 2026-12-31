@@ -51,8 +51,7 @@ public sealed partial class Lifecycle
         Prepare(plan, false);
         if (!apply) return;
         var images = Prepare(plan, true);
-        foreach (var dependency in new[] { "postgres:16-alpine", "alpine:3.21" })
-            if (Run("image", "ls", "-q", dependency) == "") Run("pull", dependency);
+        if (Run("image", "ls", "-q", HelperImage) == "") Run("pull", HelperImage);
         preflight();
         Empty();
         report("Creating private restaurant folders…");

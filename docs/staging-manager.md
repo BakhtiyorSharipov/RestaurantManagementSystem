@@ -12,6 +12,8 @@ dotnet run --project src/RestaurantManagementSystem.StagingManager -- --root "$P
 
 ## Scheduled deployment and Manager updates
 
+Requirements: a `D:` drive (Staging backups and logs live in `D:\RMS-Backups` and `D:\RMS-Logs`), and Git for Windows and GitHub CLI installed for all users in Program Files. Per-user or PATH-only installs are ignored on purpose, so a program planted on PATH cannot be run. The developer tasks are named RMS-Staging-Update, RMS-Production-Backup and RMS-Image-Retention; restaurant installs use RMS-Restaurant-Backup and RMS-Restaurant-Image-Retention, so both can exist on one PC.
+
 The first upgrade from an older build still needs a manual handoff. Record which schedules are enabled, pause the three jobs, wait for idle, save the previous executable and replace it at the **same registered path** with the verified CI artifact. From the master checkout use **Schedules → Repair** for each native task, review its scope and then restore only the previously enabled jobs. Keep using the same Windows account. Builds up to aa1984f always reject the downloaded ZIP as failing integrity verification, so they also need this manual handoff once.
 
 - The scheduled Staging job uses Git for Windows in Program Files. On its first eligible deployment it creates a `checkout` clone in the Manager's folder, shown under **Schedules**. Keep Manager in its own folder, such as `D:\RMS-Staging-Manager`, so the clone, update work folder and short-lived lock files stay out of your projects. Lock files remove themselves when released. It fast-forwards master only to the successful CI commit. A changed origin, local edits, ignored files, a rejected build or a different remote head blocks deployment. Keep this clone solely for Manager.

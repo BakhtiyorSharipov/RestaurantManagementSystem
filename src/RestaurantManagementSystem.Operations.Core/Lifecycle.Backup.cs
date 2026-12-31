@@ -9,9 +9,12 @@ namespace RestaurantManagementSystem.Operations.Core;
 public sealed partial class Lifecycle
 {
     private string VolumeHelper(bool restore) =>
-        Id(Run("create", "--pull=never", "--network", "none", "--mount",
+        Id(Run("create", "--pull=never", "--network", "none", "--entrypoint", "sleep", "--mount",
             $"type=volume,source={Uploads},target=/files" + (restore ? "" : ",readonly"),
-            "alpine:3.21", "sleep", "3600"));
+            HelperImage, "3600"));
+
+    // The database image already has tar, gzip and sha256sum, so no extra image is needed.
+    public const string HelperImage = "postgres:16-alpine";
 
     private void CheckTransfer(string id, string path, string expected) =>
         Require(Run("exec", id, "sha256sum", path).Split(' ')[0].ToUpperInvariant() == expected);
