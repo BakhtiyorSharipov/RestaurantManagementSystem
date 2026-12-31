@@ -152,6 +152,15 @@ public partial class MainWindow : Window
         if (action == Operation.Status) RefreshStartup();
     }
 
+    private async void ResetOwner(object sender, RoutedEventArgs e)
+    {
+        var vm = (ReleasesViewModel)DataContext;
+        if (vm.Busy || !vm.CanBackup) return;
+        var password = OwnerPasswordWindow.Ask(this);
+        if (password == null) return;
+        await vm.MaintainAsync(Operation.ResetOwner, password);
+    }
+
     private async void UpdateNow(object sender, RoutedEventArgs e) =>
         await ((ReleasesViewModel)DataContext).UpdateAsync();
 

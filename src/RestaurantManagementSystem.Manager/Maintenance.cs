@@ -5,7 +5,7 @@ using RestaurantManagementSystem.Manager.Core;
 
 namespace RestaurantManagementSystem.Manager;
 
-internal enum Operation { Status, Logs, Backup, Enable, Disable, EnableImages, DisableImages, Recover, Restart, Rollback, Resolve }
+internal enum Operation { Status, Logs, Backup, Enable, Disable, EnableImages, DisableImages, Recover, Restart, Rollback, Resolve, ResetOwner }
 
 public sealed record Dashboard
 {
@@ -66,10 +66,10 @@ internal sealed class Maintenance
         if (records.Pending) throw new OperationFailure(Failure.Pending);
     }
 
-    public static Task<Dashboard> RunAsync(string root, Operation action, Version version, string previous) =>
-        Task.Run(() => new Maintenance(root, version).ExecuteAsync(action, previous));
+    public static Task<Dashboard> RunAsync(string root, Operation action, Version version, string previous, string? secret = null) =>
+        Task.Run(() => new Maintenance(root, version).ExecuteAsync(action, previous, secret));
 
-    private async Task<Dashboard> ExecuteAsync(Operation action, string previous)
+    private async Task<Dashboard> ExecuteAsync(Operation action, string previous, string? secret)
     {
         try
         {
@@ -110,6 +110,12 @@ internal sealed class Maintenance
                     CheckWrite();
                     new KitMaintenance(root, records).Backup(version);
                 }
+                else if (action == Operation.ResetOwner)
+                {
+                    await control.ReadAsync(Service.Database, default);
+                    CheckWrite();
+                    new KitMaintenance(root, records).ResetOwner(version, secret ?? "");
+                }
                 else if (action is Operation.Restart or Operation.Recover)
                 {
                     using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(4));
@@ -118,6 +124,10 @@ internal sealed class Maintenance
                 else throw new InvalidOperationException();
             });
             return new() { Result = action.ToString() };
+        }
+        catch (NotSupportedException)
+        {
+            throw new RecoveryProblem("This restaurant version cannot reset the owner password yet. It becomes available after the next restaurant update.");
         }
         catch (OperationFailure ex)
         {

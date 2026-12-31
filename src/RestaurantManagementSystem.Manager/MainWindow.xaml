@@ -163,6 +163,16 @@
                             </DockPanel>
                         </StackPanel>
                     </Border>
+                    <Border Style="{StaticResource Card}" Margin="4,12,4,4">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="Reset owner password…" Click="ResetOwner" IsEnabled="{Binding CanBackup}" VerticalAlignment="Center"/>
+                            <StackPanel Margin="0,0,16,0">
+                                <TextBlock Text="Owner account" FontWeight="SemiBold" FontSize="17"/>
+                                <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap"
+                                           Text="If the owner forgot the admin password, set a new one here. All devices are signed out."/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
                     <Border Margin="4,12,4,0" Background="#FFF1D9" Padding="16,10" CornerRadius="8">
                         <Border.Style>
                             <Style TargetType="Border">

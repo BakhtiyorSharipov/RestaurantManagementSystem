@@ -48,7 +48,7 @@ public sealed partial class ReleasesViewModel
             : $"Checked {DateTime.Now:t}   ·   Production {_installed}";
     }
 
-    internal async Task MaintainAsync(Operation action)
+    internal async Task MaintainAsync(Operation action, string? secret = null)
     {
         if (_busy || _closed.IsCancellationRequested) return;
         var allowed = action switch
@@ -64,6 +64,7 @@ public sealed partial class ReleasesViewModel
             Operation.Enable => CanEnable,
             Operation.Disable => CanDisable,
             Operation.Resolve => CanResolve,
+            Operation.ResetOwner => CanBackup,
             _ => false
         };
         if (!allowed) return;
@@ -78,6 +79,7 @@ public sealed partial class ReleasesViewModel
             Operation.Logs => "Reading recent events…",
             Operation.Status => "Checking services, backups and schedule…",
             Operation.Resolve => "Checking the interrupted update, the database and the saved backup…",
+            Operation.ResetOwner => "Setting the new owner password…",
             _ => "Updating the scheduled task…"
         };
         Refresh();
@@ -96,7 +98,7 @@ public sealed partial class ReleasesViewModel
                 }
                 if (action == Operation.Recover && (await SignIn.WaitForDocker(Root, _installed!, false)).Pending)
                     throw new InvalidOperationException();
-                var result = await Maintenance.RunAsync(Root, action, _installed!, Panel.Previous);
+                var result = await Maintenance.RunAsync(Root, action, _installed!, Panel.Previous, secret);
                 if (action == Operation.Logs)
                 {
                     LogText = string.Join(Environment.NewLine, result.Events);
@@ -115,6 +117,7 @@ public sealed partial class ReleasesViewModel
                         "Enable" => "Nightly backups enabled",
                         "Disable" => "Nightly backups disabled",
                         "Cancelled" => "Rollback cancelled",
+                        "ResetOwner" => "Owner password changed. All devices were signed out. Sign in as admin with the new password",
                         "ResolveFinished" => "Interrupted update finished and verified",
                         "ResolveReverted" => "Interrupted update reverted. The previous version is running",
                         _ => "Rollback verified"

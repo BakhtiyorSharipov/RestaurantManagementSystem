@@ -41,7 +41,7 @@ public sealed class KitMaintenanceTests : IDisposable
         public string Schema = Initial, Active = Old;
         public bool FailSwitch, FailMigration, Foreign, Missing, BadHash;
         public string? Owner, MigrateTo;
-        public bool SharedNetwork, InUse, MissingPrior;
+        public bool SharedNetwork, InUse, MissingPrior, OwnerReset = true;
         public readonly HashSet<string> Pulled = [], Removed = [];
         public static string Ghcr(string id) => "ghcr.io/bakhtiyorsharipov/rms-api@" + id;
         private byte[] uploads = Archive();
@@ -81,6 +81,7 @@ public sealed class KitMaintenanceTests : IDisposable
                 if (cmd.Contains("efbundle") && FailMigration) throw new IOException();
                 if (cmd.Contains("efbundle") && MigrateTo != null) Schema = MigrateTo;
                 if (cmd.EndsWith("--seed-owner")) Owner = input;
+                if (cmd.EndsWith("--reset-owner")) Owner = "reset:" + input;
                 if (args.Contains("up") && !cmd.EndsWith(" db"))
                 {
                     Active = version!;
@@ -140,6 +141,8 @@ public sealed class KitMaintenanceTests : IDisposable
             if (args is ["image", "ls", "--format", _]) return string.Join('\n', tags.Keys);
             if (args is ["ps", "-aq", "--no-trunc", "--filter", var filter]) return filter.EndsWith("postgres_data") ? Db : Api;
             if (args[0] == "tag") tags[args[2]] = Image(args[1]);
+            if (args is ["image", "inspect", "--format", var label, _] && label.Contains(Lifecycle.OwnerResetLabel))
+                return OwnerReset ? "1" : "<no value>";
             if (args is ["image", "inspect", "--format", var format, var target] && format.StartsWith("{{json .RepoTags}}"))
             {
                 // The expired 1.0.0 image keeps plain tags until both are removed. Stray images only have a pulled copy.
@@ -417,6 +420,30 @@ public sealed class KitMaintenanceTests : IDisposable
         File.AppendAllText(Path.Combine(backup.Folder, "database.dump"), "damage");
         Assert.Throws<InvalidDataException>(() => Ops(fake).ResolvePending());
         Assert.True(Records.Pending);
+    }
+
+    [Fact]
+    public void OwnerResetSendsThePasswordOnlyThroughStdin()
+    {
+        var fake = Existing();
+        const string password = "New.Owner-Pass2027";
+        Ops(fake).ResetOwner(Old, password);
+        Assert.Equal("reset:" + password, fake.Owner);
+        Assert.DoesNotContain(fake.Calls, c => c.Contains(password));
+        Assert.Single(fake.Calls, c => c.EndsWith("--pull never api --reset-owner"));
+    }
+
+    [Theory]
+    [InlineData(false, "New.Owner-Pass2027")]
+    [InlineData(true, "short")]
+    [InlineData(true, "has space in password")]
+    public void OwnerResetNeverRunsOnOlderImagesOrWithWeakPasswords(bool supported, string password)
+    {
+        var fake = Existing();
+        fake.OwnerReset = supported;
+        Assert.ThrowsAny<Exception>(() => Ops(fake).ResetOwner(Old, password));
+        Assert.DoesNotContain(fake.Calls, c => c.Contains("--reset-owner"));
+        Assert.Null(fake.Owner);
     }
 
     [Fact]
