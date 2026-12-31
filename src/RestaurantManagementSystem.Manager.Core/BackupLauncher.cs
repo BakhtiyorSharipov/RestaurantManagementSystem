@@ -8,7 +8,8 @@ public static class BackupLauncher
 {
     public const string Prefix = "-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -EncodedCommand ";
 
-    // Parse task text as data only. Match both installer and developer launchers in full.
+    // Restaurant kits 1.0.20-1.0.26 registered PowerShell tasks. Recognise only that exact launcher, frozen
+    // from the retired restaurant-tasks.ps1, so Setup can replace them with Agent tasks. Parse task text as data only.
     public static void Validate(string root, string arguments, bool images = false)
     {
         if (!arguments.StartsWith(Prefix, StringComparison.Ordinal)) throw new InvalidDataException();
@@ -20,26 +21,20 @@ public static class BackupLauncher
         using var json = JsonDocument.Parse(raw.Replace("''", "'"), new JsonDocumentOptions { AllowDuplicateProperties = false });
         var config = json.RootElement;
         if (!root.Equals(config.GetProperty("root").GetString(), StringComparison.OrdinalIgnoreCase) ||
+            config.TryGetProperty("retention", out _) ||
             !Regex.IsMatch(config.GetProperty("hashes").GetProperty(@"scripts\nightly-backup.ps1").GetString() ?? "",
                 @"\A[a-fA-F0-9]{64}\z")) throw new InvalidDataException();
-        var checkout = config.TryGetProperty("retention", out var retention);
-        using var source = typeof(BackupLauncher).Assembly.GetManifestResourceStream(checkout ? "checkout.template" : "restaurant.template")!;
-        using var reader = new StreamReader(source);
-        var template = reader.ReadToEnd().ReplaceLineEndings("\n").Split("$launcher = @'\n")[1].Split("\n'@")[0];
-        if (checkout && images) throw new InvalidDataException();
-        if (checkout)
-        {
-            _ = retention.GetBoolean();
-            var time = Regex.Match(code, @"-ScheduledAt '([01]\d:[0-5]\d|2[0-3]:[0-5]\d)'$");
-            if (!time.Success) throw new InvalidDataException();
-            template = template.Replace("__AT__", time.Groups[1].Value).Replace("__CONFIG__", raw);
-        }
-        else
-        {
-            if (root.Equals(@"C:\RMS", StringComparison.OrdinalIgnoreCase)) template = template.Replace(@"D:\RMS", @"C:\RMS");
-            if (images) template = "# RMS-Retention-v2 Production\n" + template;
-            template = template.Replace("__JOB__", images ? "images" : "backup").Replace("__KIT__", raw);
-        }
+        var template = Template();
+        if (root.Equals(@"C:\RMS", StringComparison.OrdinalIgnoreCase)) template = template.Replace(@"D:\RMS", @"C:\RMS");
+        if (images) template = "# RMS-Retention-v2 Production\n" + template;
+        template = template.Replace("__JOB__", images ? "images" : "backup").Replace("__KIT__", raw);
         if (template != code) throw new InvalidDataException();
+    }
+
+    public static string Template()
+    {
+        using var source = typeof(BackupLauncher).Assembly.GetManifestResourceStream("restaurant.template")!;
+        using var reader = new StreamReader(source);
+        return reader.ReadToEnd().ReplaceLineEndings("\n").TrimEnd('\n');
     }
 }

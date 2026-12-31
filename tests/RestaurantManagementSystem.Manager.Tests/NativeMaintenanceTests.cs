@@ -112,10 +112,11 @@ public class NativeMaintenanceTests
         Assert.Empty(docker.Writes);
     }
 
+    // Only the frozen 1.0.20-1.0.26 restaurant launcher is recognised. Developer checkout launchers are retired.
     [Theory]
     [InlineData(@"C:\RMS", false)]
     [InlineData(@"D:\RMS", false)]
-    [InlineData(@"D:\Developer", true)]
+    [InlineData(@"D:\RMS", true)]
     public void MatchOnlyReviewedBackupLaunchers(string root, bool checkout)
     {
         var config = new JsonObject
@@ -124,20 +125,20 @@ public class NativeMaintenanceTests
             ["hashes"] = new JsonObject { [@"scripts\nightly-backup.ps1"] = new string('B', 64) }
         };
         if (checkout) config["retention"] = true;
-        using var stream = typeof(BackupLauncher).Assembly.GetManifestResourceStream(checkout ? "checkout.template" : "restaurant.template")!;
-        using var reader = new StreamReader(stream);
-        var code = reader.ReadToEnd().ReplaceLineEndings("\n").Split("$launcher = @'\n")[1].Split("\n'@")[0]
-            .Replace(@"D:\RMS", root).Replace("__JOB__", "backup").Replace("__AT__", "02:00")
-            .Replace(checkout ? "__CONFIG__" : "__KIT__", config.ToJsonString());
+        var code = BackupLauncher.Template().Replace(@"D:\RMS", root).Replace("__JOB__", "backup")
+            .Replace("__KIT__", config.ToJsonString());
+        Assert.Contains("& .\\scripts\\nightly-backup.ps1 -Apply -WithRetention -ScheduledAt '02:00'", code);
         string Encode(string text) => BackupLauncher.Prefix + Convert.ToBase64String(Encoding.Unicode.GetBytes(text));
-        BackupLauncher.Validate(root, Encode(code));
-        if (!checkout)
+        if (checkout)
         {
-            var images = "# RMS-Retention-v2 Production\n" + code.Replace("if ('backup' -eq", "if ('images' -eq");
-            BackupLauncher.Validate(root, Encode(images), images: true);
-            Assert.Throws<InvalidDataException>(() => BackupLauncher.Validate(root, Encode(code), images: true));
-            Assert.Throws<InvalidDataException>(() => BackupLauncher.Validate(root, Encode(images)));
+            Assert.Throws<InvalidDataException>(() => BackupLauncher.Validate(root, Encode(code)));
+            return;
         }
+        BackupLauncher.Validate(root, Encode(code));
+        var images = "# RMS-Retention-v2 Production\n" + code.Replace("if ('backup' -eq", "if ('images' -eq");
+        BackupLauncher.Validate(root, Encode(images), images: true);
+        Assert.Throws<InvalidDataException>(() => BackupLauncher.Validate(root, Encode(code), images: true));
+        Assert.Throws<InvalidDataException>(() => BackupLauncher.Validate(root, Encode(images)));
         Assert.Throws<InvalidDataException>(() => BackupLauncher.Validate("different", Encode(code)));
         Assert.Throws<InvalidDataException>(() => BackupLauncher.Validate(root, Encode(code + "\nexit")));
     }

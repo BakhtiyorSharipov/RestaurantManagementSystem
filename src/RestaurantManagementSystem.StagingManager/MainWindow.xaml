@@ -194,11 +194,6 @@
         <DockPanel>
          <Button DockPanel.Dock="Right" Content="History" Click="HistoryClick" VerticalAlignment="Center"/>
          <Button DockPanel.Dock="Right" Content="{Binding NativeLabel}" Click="NativeClick" IsEnabled="{Binding CanMigrate}" VerticalAlignment="Center"/>
-         <Button DockPanel.Dock="Right" Content="Review hashes" VerticalAlignment="Center" Click="ReviewClick">
-          <Button.Style><Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-           <Style.Triggers><DataTrigger Binding="{Binding CanReview}" Value="False"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers>
-          </Style></Button.Style>
-         </Button>
          <Button DockPanel.Dock="Right" MinWidth="102" Content="{Binding Toggle}" IsEnabled="{Binding CanToggle}" Click="ToggleClick" VerticalAlignment="Center"/>
          <StackPanel>
           <WrapPanel><TextBlock Text="{Binding Job.Title}" FontWeight="SemiBold" FontSize="17" Margin="0,0,14,0"/>

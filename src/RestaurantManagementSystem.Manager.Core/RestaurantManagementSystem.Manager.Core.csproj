@@ -6,8 +6,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../RestaurantManagementSystem.Operations.Core/RestaurantManagementSystem.Operations.Core.csproj" />
-    <EmbeddedResource Include="../../scripts/restaurant-tasks.ps1" LogicalName="restaurant.template" />
-    <EmbeddedResource Include="../../scripts/install-nightly-backup.ps1" LogicalName="checkout.template" />
+    <EmbeddedResource Include="LegacyRestaurantLauncher.txt" LogicalName="restaurant.template" />
     <PackageReference Include="Sigstore" Version="1.2.0" />
   </ItemGroup>
 </Project>

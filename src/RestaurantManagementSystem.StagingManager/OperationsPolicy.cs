@@ -39,14 +39,7 @@ internal static class OperationsPolicy
     internal static string VerifiedHash(string root, string name)
     {
         name = name.Replace('\\','/');
-        var resource = name switch
-        {
-            "scripts/install-staging-task.ps1" => "Staging.template",
-            "scripts/install-image-retention.ps1" => "Images.template",
-            "scripts/install-nightly-backup.ps1" => "Backup.template",
-            _ => "approved/" + name
-        };
-        using var input = typeof(OperationsPolicy).Assembly.GetManifestResourceStream(resource)
+        using var input = typeof(OperationsPolicy).Assembly.GetManifestResourceStream("approved/" + name)
             ?? throw new InvalidDataException("Unknown task file.");
         var path = Path.Combine(root,name);
         if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
@@ -71,7 +64,7 @@ internal static class OperationsPolicy
     // so any checked-out branch is allowed. A changed tracked Compose file still fails its pin.
     internal static void CheckWorkspace(string root)
     {
-        if (root.StartsWith(@"\\") || (File.GetAttributes(Path.Combine(root,"scripts")) & FileAttributes.ReparsePoint) != 0 ||
+        if (root.StartsWith(@"\\") || (File.GetAttributes(root) & FileAttributes.ReparsePoint) != 0 ||
             !File.Exists(Path.Combine(root,".git","HEAD")))
             throw new InvalidDataException("Select your main local master checkout.");
     }
@@ -81,37 +74,6 @@ internal static class OperationsPolicy
     {
         var token = output.Trim();
         return Regex.IsMatch(token, @"\A[A-Za-z0-9_]{20,255}\z") ? token : null;
-    }
-
-    internal static (string Arguments, string[] Files) RefreshPlan(Schedule job, string root, string arguments)
-    {
-        job.Check(root,arguments);
-        var body = Encoding.Unicode.GetString(Convert.FromBase64String(arguments[Schedule.Prefix.Length..]));
-        var match = Regex.Match(body,@"(?m)^\$(?:task|settings|config) = '(.+)' \| ConvertFrom-Json\r?$").Groups[1];
-        using var doc = JsonDocument.Parse(match.Value.Replace("''","'"));
-        var changes = new List<string>();
-        var updated = match.Value;
-        foreach (var pin in doc.RootElement.GetProperty("hashes").EnumerateObject())
-        {
-            var before = pin.Value.GetString()!;
-            // The developer's Production compose file is local-only. Never reapprove it here.
-            if (job.Id == Job.Backup && pin.Name == "docker-compose.yml")
-            {
-                using var local = File.OpenRead(Path.Combine(root,pin.Name));
-                if (Convert.ToHexString(SHA256.HashData(local)) != before)
-                    throw new InvalidDataException("Review local Production compose changes separately.");
-                continue;
-            }
-            var after = VerifiedHash(root,pin.Name);
-            if (after == before) continue;
-            if (updated.Split(before).Length != 2) throw new InvalidDataException("Ambiguous task pins.");
-            updated = updated.Replace(before,after);
-            changes.Add($"{pin.Name}    {before[..8]} → {after[..8]}");
-        }
-        var next = body.Remove(match.Index,match.Length).Insert(match.Index,updated);
-        var result = Schedule.Prefix + Convert.ToBase64String(Encoding.Unicode.GetBytes(next));
-        if (job.Check(root,result) != "") throw new InvalidDataException("Task files changed during review.");
-        return (result,changes.ToArray());
     }
 
     // Never show transcript headers, encoded launchers, environment data or raw stack traces.

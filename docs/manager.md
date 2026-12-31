@@ -138,7 +138,7 @@ the path shown under System health. The application targets Production only.
   the next scheduled check. The last nightly timestamp uses the newest
   recorded Nightly receipt. Manual backups and pre-release backups are separate.
   Updated tasks check for a missing backup every 15 minutes after the scheduled
-  time. Existing tasks need [re-registration](nightly-backups.md) to adopt this.
+  time. Older PowerShell tasks adopt this after Setup **Resume** replaces them.
 - **Logs** shows recent release and rollback records, nightly outcomes and
   up to 20 alerts per service from the last 200 Docker log lines. It displays
   times and categories only. For further investigation inspect the original
@@ -154,16 +154,6 @@ the path shown under System health. The application targets Production only.
 If an action cannot be confirmed, refresh and investigate before retrying.
 During maintenance keep the PC powered on. A pending release blocks further
 changes until reviewed. Do not remove pending records to bypass this check.
-
-### Development laptop after merge
-
-The Staging task pins the shared deploy.ps1. After merging changes to that
-file, review the updated master checkout and refresh the task from there
-when ready to resume automatic Staging deployment.
-
-~~~powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\install-staging-task.ps1 -Apply -Replace
-~~~
 
 ## Check a release
 
@@ -189,7 +179,7 @@ repository will require a dedicated distribution strategy.
 Use the native Manager on an existing restaurant installation or checkout.
 The signed release manifest controls image selection and expected schema.
 The Manager updates API and client images only. It does not replace itself,
-the kit scripts, Compose configuration or credentials.
+Compose configuration or credentials.
 
 1. Close the restaurant and finish orders. Start Docker Desktop, ensure internet
    access and check the configured version and folder. Choose **Check for updates**.
@@ -238,7 +228,6 @@ foreach ($name in 'release.json','RMS-Windows.zip') {
 }
 ~~~
 
-The legacy PowerShell installer and updater still rely on manual verification.
 No release asset is automatically applied. Protect the production branch and
 review changes to its workflow before merging.
 

@@ -180,7 +180,7 @@ public partial class MainWindow
             var plan = await Task.Run(() => tasks.PreviewNative(row, options));
             var timing = row.Trigger == TriggerRepair.Enable ? "Enable existing trigger and preserve timing" :
                 row.Missing || row.Trigger == TriggerRepair.Create ? NativeDefinition.Timing(plan.Id, plan.Options) : "Preserve existing timing";
-            var change = row.Missing ? "Create" : row.Native ? "Repair" : "Migrate";
+            var change = row.Missing ? "Create" : "Repair";
             var message = $"{change} {row.Job.Name}? It will stay paused.\n{timing}\n\n" +
                 $"Runner: {Environment.ProcessPath}\nRepository: {root}\nOptions: {plan.Options}\nPin: {plan.Pin}\n\n" +
                 (row.Missing ? "" : "The previous definition will be saved in %LOCALAPPDATA%\\RMS\\TaskHistory. ") +
@@ -191,28 +191,6 @@ public partial class MainWindow
             Feedback.Text = row.Job.Title + " verified and paused.";
         }
         catch (Exception ex) { MessageBox.Show(this, ex.Message, "Check native task registration"); }
-        finally { await UnlockPanel(); }
-    }
-
-    private async void ReviewClick(object sender, RoutedEventArgs e)
-    {
-        if (busy || ((FrameworkElement)sender).DataContext is not Row row || !row.CanReview) return;
-        LockPanel();
-        try
-        {
-            var review = await Task.Run(() => tasks.Preview(row));
-            var prompt = $"Refresh only {row.Job.Name} in {root}?\n\n{string.Join("\n",review.Changes)}\n\n" +
-                $"Keep current timing and {row.State} state. Enabled tasks may run when due. Approve only reviewed changes.";
-            if (MessageBox.Show(this,prompt,"Refresh approved hashes",MessageBoxButton.YesNo,
-                MessageBoxImage.Warning,MessageBoxResult.No) != MessageBoxResult.Yes) return;
-            await Task.Run(() => tasks.Approve(review));
-            Feedback.Text = row.Job.Title + " hashes refreshed and verified.";
-        }
-        catch (Exception ex)
-        {
-            MessageBox.Show(this,ex is InvalidDataException ? ex.Message : "Inspect task permissions and master files. Refresh to verify state.",
-                "Hash refresh incomplete");
-        }
         finally { await UnlockPanel(); }
     }
 

@@ -10,14 +10,16 @@ internal record Row(Schedule Job, string State, string Details, string Warning, 
     public string Toggle => Enabled ? "Pause" : "Enable";
     public bool Available => Identity != null;
     public bool CanToggle => Available && (Enabled || Warning.Length == 0);
-    public string NativeLabel => Missing ? "Create…" : Native ? "Repair…" : "Use native…";
-    public bool CanMigrate => Missing || Available && !Enabled && !State.Contains("Running") && (Native ? Warning.Length > 0 : Warning.Length == 0);
-    public bool CanReview => !Native && Available && Warning.Length > 0 && !State.Contains("Running");
+    public string NativeLabel => Missing ? "Create…" : "Repair…";
+    public bool CanMigrate => Missing || Available && !Enabled && !State.Contains("Running") && Warning.Length > 0;
     public string Color => Enabled ? "#00765D" : "#915116";
 }
 
 internal sealed partial class WindowsTasks(string root, string? registeredRunner = null)
 {
+    // PowerShell tasks from before 8.11 are no longer migrated. Delete them, then Create a native task.
+    internal const string Legacy = "Legacy PowerShell task. Delete it in Task Scheduler, then refresh and Create…";
+
     private sealed class Entry(Job id, dynamic task, string identity, string warning) : ISchedule
     {
         public Job Id => id;
@@ -54,23 +56,18 @@ internal sealed partial class WindowsTasks(string root, string? registeredRunner
               new NTAccount(account).Translate(typeof(SecurityIdentifier)).Equals(user.User)))
             throw new InvalidDataException();
         dynamic action = def.Actions[1];
-        var shell = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
-        var native = !shell.Equals((string)action.Path,StringComparison.OrdinalIgnoreCase);
+        if (((string)action.Path).EndsWith("powershell.exe", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException(Legacy);
         if ((int)action.Type != 0 ||
             !root.Equals((string)action.WorkingDirectory,StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException();
         string args = action.Arguments;
-        string warning;
-        if (native)
-        {
-            string path = action.Path;
-            var plan = NativeJob.Parse(args.Split(' '));
-            if (plan.Id != job.Id || !string.Equals(path, registeredRunner ?? Environment.ProcessPath, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException();
-            warning = plan.Pin == NativeJob.Digest(root, path, plan.Id, plan.Options) ? "" : "Native runner or Compose changed. Pause and review.";
-        }
-        else warning = job.Check(root,args);
-        var trigger = native ? NativeDefinition.Inspect((object)def) : TriggerRepair.None;
+        string path = action.Path;
+        var plan = NativeJob.Parse(args.Split(' '));
+        if (plan.Id != job.Id || !string.Equals(path, registeredRunner ?? Environment.ProcessPath, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException();
+        var warning = plan.Pin == NativeJob.Digest(root, path, plan.Id, plan.Options) ? "" : "Native runner or Compose changed. Pause and review.";
+        var trigger = NativeDefinition.Inspect((object)def);
         if (trigger != TriggerRepair.None)
             warning = ((trigger == TriggerRepair.Create ? "Missing" : "Disabled") + " trigger. Pause and repair. " + warning).TrimEnd();
         bool enabled = task.Enabled;
@@ -79,7 +76,7 @@ internal sealed partial class WindowsTasks(string root, string? registeredRunner
         int result = task.LastTaskResult;
         var history = last.Year < 2000 || result == 267011 ? "No runs recorded" :
             $"Last {last:g} · {ScheduleResult.Describe(result)}";
-        if (result is 1 or 2 && native)
+        if (result is 1 or 2)
         {
             try
             {
@@ -91,7 +88,7 @@ internal sealed partial class WindowsTasks(string root, string? registeredRunner
         var state = enabled ? "Enabled" : "Paused";
         if ((int)task.State is 2 or 4 || (int)task.GetInstances(0).Count > 0) state += " · Running";
         if (enabled && next.Year >= 2000) history += $"    Next {next:g}";
-        return (new Entry(job.Id, task, key, warning), new Row(job,state,(native ? "Native · " : "Legacy · ") + history,warning,enabled,key,native,false,trigger), def);
+        return (new Entry(job.Id, task, key, warning), new Row(job,state,"Native · " + history,warning,enabled,key,true,false,trigger), def);
     }
 
     internal void VerifyRunning(NativeJob plan)
@@ -132,13 +129,8 @@ internal sealed partial class WindowsTasks(string root, string? registeredRunner
             if (observed.Row.Identity != row.Identity) throw new InvalidDataException("Task changed during review.");
             dynamic def = observed.Definition;
             string args = def.Actions[1].Arguments;
-            if (current.Native)
-            {
-                original = NativeJob.Parse(args.Split(' '));
-                mode = original.Options;
-            }
-            else if (row.Job.Check(root, args, out mode) != "")
-                throw new InvalidDataException("Check the original task pins.");
+            original = NativeJob.Parse(args.Split(' '));
+            mode = original.Options;
         }
         var digest = NativeJob.Digest(root, exe, row.Job.Id, mode);
         if (row.Job.Id == Job.Backup && original != null && original.Pin[..64] != digest[..64])
@@ -170,7 +162,7 @@ internal sealed partial class WindowsTasks(string root, string? registeredRunner
             Directory.CreateDirectory(folder);
             var path = Path.Combine(folder, $"{row.Job.Name}-{Guid.NewGuid():N}.xml");
             File.WriteAllText(path, (string)def.XmlText, Encoding.Unicode);
-            if (row.Native) NativeDefinition.Repair((object)def, approved, row.Trigger, DateTime.Now);
+            NativeDefinition.Repair((object)def, approved, row.Trigger, DateTime.Now);
             def.Actions[1].Path = Environment.ProcessPath!;
             def.Actions[1].Arguments = approved.Arguments;
             def.Settings.Enabled = false;
@@ -182,40 +174,6 @@ internal sealed partial class WindowsTasks(string root, string? registeredRunner
         if (saved.Row.Enabled || !saved.Row.Native || saved.Row.Warning != "" ||
             (string)check.Actions[1].Arguments != approved.Arguments)
             throw new InvalidDataException("Review the saved task in Task Scheduler.");
-    }
-
-    internal record Approval(Row Original, string Arguments, string[] Changes);
-
-    private (Approval Plan, object Definition) Review(Row row)
-    {
-        OperationsPolicy.CheckRoot(root);
-        var current = Read(row.Job);
-        if (!current.Row.CanReview || current.Row.Identity != row.Identity)
-            throw new InvalidDataException("Task changed or busy. Refresh first.");
-        dynamic def = current.Definition;
-        string args = def.Actions[1].Arguments;
-        var plan = OperationsPolicy.RefreshPlan(row.Job,root,args);
-        if (plan.Files.Length == 0) throw new InvalidDataException("No changes to approve.");
-        return (new Approval(row,plan.Arguments,plan.Files), current.Definition);
-    }
-
-    public Approval Preview(Row row) => Review(row).Plan;
-
-    public void Approve(Approval approved)
-    {
-        var (plan, definition) = Review(approved.Original);
-        if (approved.Arguments != plan.Arguments) throw new InvalidDataException("Files changed during review.");
-        var row = plan.Original;
-        dynamic def = definition;
-        def.Actions[1].Arguments = plan.Arguments;
-        // TASK_UPDATE | TASK_IGNORE_REGISTRATION_TRIGGERS, TASK_LOGON_INTERACTIVE_TOKEN.
-        // Keep the registered definition, principal, triggers, options and enabled flag.
-        Folder().RegisterTaskDefinition(row.Job.Name,def,4 | 32,def.Principal.UserId,null,3,null);
-        var check = Read(row.Job);
-        dynamic saved = check.Definition;
-        if ((string)saved.Actions[1].Arguments != approved.Arguments ||
-            check.Row.Enabled != row.Enabled || check.Row.Warning != "")
-            throw new InvalidDataException("Task verification failed. Inspect the task in Windows.");
     }
 
     public DateTime? StagingStart()
@@ -231,7 +189,7 @@ internal sealed partial class WindowsTasks(string root, string? registeredRunner
         {
             if (ex.HResult == unchecked((int)0x80070002))
                 return new Row(job,"Missing","Create a paused task for this Windows account.","",false,null,Missing:true);
-            var message =
+            var message = ex.Message == Legacy ? Legacy :
                 $"Check account, repository and task definition ({ex.GetType().Name})";
             return new Row(job,"Unavailable",message,"",false,null);
         }
