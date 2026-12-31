@@ -49,7 +49,21 @@ internal static class SignIn
     private static extern uint PowerGetActiveScheme(IntPtr root, out IntPtr plan);
     [DllImport("powrprof.dll")]
     private static extern uint PowerReadACValueIndex(IntPtr root, ref Guid plan, ref Guid group, ref Guid setting, out uint seconds);
-    internal static string SleepStatus()
+    internal static string SleepStatus() => PowerStatus() + " " + SignInStatus();
+
+    // Docker Desktop and the Agent run per user, so nothing starts at the lock screen after a restart.
+    internal static string SignInStatus()
+    {
+        try
+        {
+            using var key = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon");
+            if (key?.GetValue("AutoAdminLogon") as string == "1") return "Windows signs in automatically after a restart.";
+        }
+        catch (Exception e) when (e is System.Security.SecurityException or UnauthorizedAccessException or IOException) { }
+        return "After a Windows restart, the restaurant starts only when this account signs in. Sign in after every restart, including Windows Update restarts.";
+    }
+
+    private static string PowerStatus()
     {
         const string unknown = "Check plugged-in sleep and lid settings in Windows.";
         if (PowerGetActiveScheme(IntPtr.Zero, out var ptr) != 0) return unknown;
