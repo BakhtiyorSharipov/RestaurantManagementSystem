@@ -42,6 +42,8 @@ public sealed class KitMaintenanceTests : IDisposable
         public bool FailSwitch, FailMigration, Foreign, Missing, BadHash;
         public string? Owner, MigrateTo;
         public bool SharedNetwork, InUse, MissingPrior;
+        public readonly HashSet<string> Pulled = [], Removed = [];
+        public static string Ghcr(string id) => "ghcr.io/bakhtiyorsharipov/rms-api@" + id;
         private byte[] uploads = Archive();
         private readonly Dictionary<string, string> tags = [];
         private static string Image(string key) => "sha256:" + new string(key.EndsWith(Old) ? '1' : key.EndsWith("1.0.0") ? '0' : '2', 64);
@@ -138,6 +140,20 @@ public sealed class KitMaintenanceTests : IDisposable
             if (args is ["image", "ls", "--format", _]) return string.Join('\n', tags.Keys);
             if (args is ["ps", "-aq", "--no-trunc", "--filter", var filter]) return filter.EndsWith("postgres_data") ? Db : Api;
             if (args[0] == "tag") tags[args[2]] = Image(args[1]);
+            if (args is ["image", "inspect", "--format", var format, var target] && format.StartsWith("{{json .RepoTags}}"))
+            {
+                // The expired 1.0.0 image keeps plain tags until both are removed. Stray images only have a pulled copy.
+                var plain = target.EndsWith(new string('0', 64))
+                    ? new[] { "rms-api:1.0.0", "rms-client:1.0.0" }.Where(t => !Removed.Contains(t)).ToArray()
+                    : Pulled.Contains(target) ? [] : ["rms-api:live"];
+                string[] refs = Pulled.Contains(target) && !Removed.Contains(Ghcr(target)) ? [Ghcr(target)] : [];
+                return JsonSerializer.Serialize(plain.Concat(refs)) + "|" + JsonSerializer.Serialize(refs);
+            }
+            if (args is ["image", "inspect", "--format", "{{.Created}}", var built])
+                return built.EndsWith(new string('9', 64)) ? DateTimeOffset.UtcNow.ToString("O") : "2026-12-01T00:00:00Z";
+            if (args is ["image", "ls", "--no-trunc", "--format", _])
+                return string.Join('\n', Pulled.Select(id => "ghcr.io/bakhtiyorsharipov/rms-api\t" + id));
+            if (args is ["image", "rm", "--no-prune", var reference]) Removed.Add(reference);
             if (args is ["image", "inspect", "--format", ..]) return tags.GetValueOrDefault(args[^1], Image(args[^1]));
             if (args[0] == "create") return new string('f', 64);
             if (args[0] == "cp" && args[2].EndsWith(":/tmp/uploads.tgz")) uploads = File.ReadAllBytes(args[1]);
@@ -230,6 +246,44 @@ public sealed class KitMaintenanceTests : IDisposable
         Assert.All(removals, x => Assert.Matches(@"^image rm --no-prune rms-(api|client):1\.0\.0$", x));
         Assert.DoesNotContain(fake.Calls, x => x.Contains("staging") || x.Contains("prune -"));
     }
+
+    // The Agent sweep removes the expired image's pulled copy and an old untagged leftover,
+    // but keeps a recent build that a deployment may still tag, and anything a container uses.
+    [Theory]
+    [InlineData(true, false, 4)]
+    [InlineData(false, false, 3)]
+    [InlineData(true, true, 0)]
+    public void RetentionFreesPulledCopies(bool sweep, bool busy, int count)
+    {
+        var fake = Existing();
+        var ops = Ops(fake);
+        Assert.True(ops.Deploy(Old, Next, Plan(Next)));
+        var expired = "sha256:" + new string('0', 64);
+        var stray = "sha256:" + new string('8', 64);
+        var recent = "sha256:" + new string('9', 64);
+        File.WriteAllText(Path.Combine(Records.Logs, "release-1.0.0.json"), JsonSerializer.Serialize(new
+        {
+            version = "1.0.0", environment = "Production", images = new { api = expired, client = expired }
+        }));
+        fake.Pulled.UnionWith([expired, stray, recent]);
+        fake.InUse = busy;
+        fake.Calls.Clear();
+        ops.RetainImages(Next, sweep);
+        var removals = fake.Calls.Where(x => x.StartsWith("image rm")).Select(x => x.Split(' ')[^1]).ToArray();
+        Assert.Equal(count, removals.Length);
+        if (busy) return;
+        Assert.Equal(["rms-api:1.0.0", "rms-client:1.0.0", Fake.Ghcr(expired)], removals.Take(3));
+        Assert.Equal(sweep, removals.Contains(Fake.Ghcr(stray)));
+        Assert.DoesNotContain(Fake.Ghcr(recent), removals);
+    }
+
+    [Theory]
+    [InlineData("Error response from daemon: Get \"https://ghcr.io/v2/\": net/http: TLS handshake timeout\n",
+        "Error response from daemon: Get \"https://ghcr.io/v2/\": net/http: TLS handshake timeout")]
+    [InlineData("pulling\nlogin failed: token=abc123 rejected", "login failed: token=[redacted] rejected")]
+    [InlineData("", "")]
+    public void DockerErrorSummaryKeepsLastLineWithoutSecrets(string error, string expected) =>
+        Assert.Equal(expected, LocalCommands.Summary(error));
 
     [Fact]
     public void CustomNightlyHonorsTimeAndRunsRotationOnce()

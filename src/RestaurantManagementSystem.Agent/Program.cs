@@ -86,7 +86,7 @@ internal sealed class Program(string root, string manager, DesktopProbes docker)
                     throw new InvalidDataException();
                 var lifecycle = new Lifecycle(root, root, new LocalCommands(cli, root), _ => { });
                 if (schedule.Backup) lifecycle.Nightly();
-                else lifecycle.RetainImages(site.Version);
+                else lifecycle.RetainImages(site.Version, sweepPulled: true);
                 return Task.CompletedTask;
             });
             return 0;

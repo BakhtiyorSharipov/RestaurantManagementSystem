@@ -76,10 +76,26 @@ internal static class OperationsPolicy
         return Regex.IsMatch(token, @"\A[A-Za-z0-9_]{20,255}\z") ? token : null;
     }
 
+    // Record why a deployment stopped. Messages are our own checks or a filtered Docker error line.
+    internal static string FailureLine(Exception error)
+    {
+        var reason = error switch
+        {
+            IOException or InvalidDataException or TimeoutException or System.Net.Http.HttpRequestException => error.Message,
+            _ => error.GetType().Name
+        };
+        reason = Regex.Replace(reason.ReplaceLineEndings(" "), @"(?i)\b(password|passwd|token|secret|authorization|bearer|apikey)\b\S*", "$1=[redacted]").Trim();
+        if (reason.Length > 240) reason = reason[..240];
+        return "Native Staging operation failed: " + (reason.Length > 0 ? reason : error.GetType().Name);
+    }
+
     // Never show transcript headers, encoded launchers, environment data or raw stack traces.
     internal static string? Progress(string line)
     {
         line = line.Trim();
+        if (line.StartsWith("Native Staging operation failed", StringComparison.Ordinal))
+            return line.Length <= 360 && !Regex.IsMatch(line, @"(?i)password|token|secret|authorization|apikey|connectionstring|bearer|\.env")
+                ? line : "Native Staging operation failed.";
         if (line.Length > 360 || Regex.IsMatch(line,@"(?i)password|token|secret|authorization|apikey|connectionstring|encodedcommand|bearer|://|\.env")) return null;
         if (Regex.IsMatch(line,@"^(\[[1-5]/5\] |Pulling Staging |Both pulls completed|Validated backup: |Staging deployment verified: |Staging \d+\.\d+\.\d+ (already runs|->)|Skipping rolled-back commit|No update\.|Waiting for CI|\[(api|client)\] (Elapsed|Pull completed)|Back up Staging|Staging \(rms-staging\))"))
             return line;
@@ -97,7 +113,6 @@ internal static class OperationsPolicy
         if (line.Contains("Missing or ambiguous")) return "Check published image manifests for this commit.";
         if (line.Contains("Unexpected GitHub")) return "GitHub response failed repository or commit validation.";
         if (line.Contains("Master changed")) return "Master changed. Refresh and retry.";
-        if (line=="Native Staging operation failed.") return line;
         if (line.StartsWith("PS>TerminatingError") || line.StartsWith(">> TerminatingError")) return "PowerShell error. Inspect the local Staging transcript.";
         return null;
     }
