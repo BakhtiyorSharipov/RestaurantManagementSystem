@@ -1,4 +1,4 @@
-using RestaurantManagementSystem.Operations.Core;
+﻿using RestaurantManagementSystem.Operations.Core;
 using Microsoft.Win32;
 using System.Diagnostics;
 using System.IO;
@@ -112,7 +112,7 @@ internal static class SignIn
             var version = ReleasePolicy.InstalledVersion(root);
             if (version == null) return false;
             var state = await WaitForDocker(root, version, true);
-            if (state.Pending) StartupProblem = "A Production release is pending. Review the release records before starting services.";
+            if (state.Pending) StartupProblem = "An update did not finish. Open Manager and choose Resolve interrupted update on Overview first.";
             return !state.Pending && Healthy(state);
         }
         catch (FileNotFoundException) { StartupProblem = "Docker Desktop or an installation file is missing. Open Docker Desktop from Start and refresh Manager."; return false; }

@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
 using System.Windows;
@@ -112,7 +112,7 @@ public partial class ManagerUpgrade : Window
                 if (Process.GetProcessesByName("RMS-Manager").Length != 0)
                     throw new SetupProblem("Close the running RMS Manager, then retry.");
                 if (System.IO.Path.Exists(System.IO.Path.Combine(_root + "-Logs", "Production", "pending-release.json")))
-                    throw new SetupProblem("A Production release is pending. Review the release records before repairing Manager.");
+                    throw new SetupProblem("An update did not finish. Open Manager and choose Resolve interrupted update on Overview first.");
                 ManagerFiles.Validate(_root, repair);
                 if (ReleasePolicy.InstalledVersion(_root) > VersionNumber ||
                     (File.Exists(Target) && (LocalVersion() > VersionNumber || (!repair && LocalVersion() == VersionNumber))))

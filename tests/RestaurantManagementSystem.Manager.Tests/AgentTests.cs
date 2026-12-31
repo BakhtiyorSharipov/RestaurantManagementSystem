@@ -121,6 +121,16 @@ public sealed class AgentTests
     }
 
     [Fact]
+    public async Task LongPendingUpdateAsksForResolutionOnce()
+    {
+        var ticks = AgentSupervisor.InterruptedAfterTicks + 5;
+        var host = new Simulation(Enumerable.Repeat(true, 1).ToArray()) { Pending = ticks };
+        await host.Run();
+        Assert.Single(host.Events, e => e == new AgentEvent(AgentState.Attention, Failure.Pending));
+        Assert.Contains(new AgentEvent(AgentState.Ready), host.Events);
+    }
+
+    [Fact]
     public async Task DeferDuringDeploymentAndRecheck()
     {
         var host = new Simulation(false, false) { Pending = 1, Busy = 1 };

@@ -1,11 +1,11 @@
-using System.IO;
+﻿using System.IO;
 using System.Text.RegularExpressions;
 using RestaurantManagementSystem.Operations.Core;
 using RestaurantManagementSystem.Manager.Core;
 
 namespace RestaurantManagementSystem.Manager;
 
-internal enum Operation { Status, Logs, Backup, Enable, Disable, EnableImages, DisableImages, Recover, Restart, Rollback }
+internal enum Operation { Status, Logs, Backup, Enable, Disable, EnableImages, DisableImages, Recover, Restart, Rollback, Resolve }
 
 public sealed record Dashboard
 {
@@ -83,6 +83,17 @@ internal sealed class Maintenance
                 await new KitMaintenance(root, records).RollbackAsync(version, previous);
                 return new() { Result = "Rollback" };
             }
+            if (action == Operation.Resolve)
+            {
+                var outcome = "";
+                await MaintenanceGate.RunAsync(site, _ =>
+                {
+                    if (!records.Pending) throw new InvalidDataException();
+                    outcome = new KitMaintenance(root, records).ResolvePending();
+                    return Task.CompletedTask;
+                });
+                return new() { Result = "Resolve" + outcome };
+            }
             await MaintenanceGate.RunAsync(site, async _ =>
             {
                 CheckWrite();
@@ -112,7 +123,8 @@ internal sealed class Maintenance
         {
             throw new RecoveryProblem(ex.Reason switch
             {
-                Failure.Busy or Failure.Interrupted or Failure.Pending => "Maintenance is active, interrupted or pending. Review Production records.",
+                Failure.Pending => "An update did not finish. Use Resolve interrupted update on Overview.",
+                Failure.Busy or Failure.Interrupted => "Maintenance is active or was interrupted. Wait a minute and refresh.",
                 Failure.Version => "The configured release changed or is ambiguous. Check RMS_VERSION and refresh.",
                 Failure.Volume => "Unexpected database or uploads volume. Preserve all volumes and verify the installation.",
                 Failure.Identity => "Check container ownership, installation folder and release version.",

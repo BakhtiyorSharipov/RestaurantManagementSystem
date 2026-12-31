@@ -1,4 +1,4 @@
-using RestaurantManagementSystem.Manager.Core;
+﻿using RestaurantManagementSystem.Manager.Core;
 
 namespace RestaurantManagementSystem.Manager;
 
@@ -23,6 +23,9 @@ public sealed partial class ReleasesViewModel
     public bool CanDisableImages => Ready && Panel.RetentionEnabled == true;
     public bool CanEnable => Ready && Panel.Schedule == "Disabled";
     public bool CanDisable => Ready && Panel.Schedule == "Enabled";
+    // An interrupted update blocks every other action until it is finished or reverted.
+    public bool Interrupted => Panel.Pending;
+    public bool CanResolve => Idle && Panel.Pending;
 
     private void InvalidateDashboard()
     {
@@ -41,7 +44,7 @@ public sealed partial class ReleasesViewModel
         }
         Panel = await Maintenance.RunAsync(Root, Operation.Status, _installed, "");
         _observed = _installed;
-        Activity = Panel.Pending ? "Pending deployment. Inspect the Production records before continuing."
+        Activity = Panel.Pending ? "An update did not finish. Use Resolve interrupted update on Overview."
             : $"Checked {DateTime.Now:t}   ·   Production {_installed}";
     }
 
@@ -60,6 +63,7 @@ public sealed partial class ReleasesViewModel
             Operation.DisableImages => CanDisableImages,
             Operation.Enable => CanEnable,
             Operation.Disable => CanDisable,
+            Operation.Resolve => CanResolve,
             _ => false
         };
         if (!allowed) return;
@@ -73,6 +77,7 @@ public sealed partial class ReleasesViewModel
             Operation.Rollback => "Checking rollback evidence and creating a backup…",
             Operation.Logs => "Reading recent events…",
             Operation.Status => "Checking services, backups and schedule…",
+            Operation.Resolve => "Checking the interrupted update, the database and the saved backup…",
             _ => "Updating the scheduled task…"
         };
         Refresh();
@@ -110,6 +115,8 @@ public sealed partial class ReleasesViewModel
                         "Enable" => "Nightly backups enabled",
                         "Disable" => "Nightly backups disabled",
                         "Cancelled" => "Rollback cancelled",
+                        "ResolveFinished" => "Interrupted update finished and verified",
+                        "ResolveReverted" => "Interrupted update reverted. The previous version is running",
                         _ => "Rollback verified"
                     };
                     Activity = $"{message}   ·   {Activity}";

@@ -39,6 +39,8 @@ public sealed class AgentSupervisor(IAgentHost host, Func<TimeSpan, Cancellation
         var failedRecovery = false;
         // Slow disks and WSL cold starts can exceed one engine wait. Retry those before asking for attention.
         var slowStarts = 0;
+        // A normal update holds the pending marker for minutes. Much longer means it was interrupted.
+        var pendingTicks = 0;
         try
         {
             while (true)
@@ -47,6 +49,7 @@ public sealed class AgentSupervisor(IAgentHost host, Func<TimeSpan, Cancellation
                 try
                 {
                     var site = Production(host.Current());
+                    pendingTicks = 0;
                     if (await host.ReadyAsync(site, token))
                     {
                         misses = 0;
@@ -67,7 +70,9 @@ public sealed class AgentSupervisor(IAgentHost host, Func<TimeSpan, Cancellation
                 {
                     // Never race an update. Re-read the release on the next tick.
                     misses = 0;
-                    Report(AgentState.Deferred, e.Reason);
+                    if (e.Reason == Failure.Pending && ++pendingTicks == InterruptedAfterTicks)
+                        Report(AgentState.Attention, Failure.Pending);
+                    else Report(AgentState.Deferred, e.Reason);
                 }
                 catch (OperationFailure e) when (e.Reason is Failure.Timeout or Failure.Engine && ++slowStarts < SlowStartAttempts)
                 {
@@ -99,6 +104,7 @@ public sealed class AgentSupervisor(IAgentHost host, Func<TimeSpan, Cancellation
     }
 
     public const int SlowStartAttempts = 3;
+    public const int InterruptedAfterTicks = 20; // one tick a minute
     public const int EngineChecks = 120; // 5 seconds apart: up to 10 minutes per attempt
 
     private async Task RestoreAsync(Restaurant site, CancellationToken token)

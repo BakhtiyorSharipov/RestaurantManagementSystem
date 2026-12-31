@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using System.Text.RegularExpressions;
 
 namespace RestaurantManagementSystem.Operations.Core;
@@ -162,7 +162,7 @@ public sealed partial class Lifecycle
             Require(Unchanged());
             BackupStore.Write(Env, Regex.Replace(original, @"(?m)^RMS_VERSION=[0-9.]+(?=\r?$)", "RMS_VERSION=" + to), true);
         }
-        catch (Exception error) when (error is IOException or InvalidDataException or OperationFailure or HttpRequestException)
+        catch (Exception error) when (error is IOException or InvalidDataException or OperationFailure or HttpRequestException or TimeoutException)
         {
             // Never replay an uncertain Docker command or restore a database automatically.
             if (before != after || !Unchanged() || History(db) != before) throw;
@@ -172,5 +172,69 @@ public sealed partial class Lifecycle
         }
         File.Move(Pending, receipt);
         return true;
+    }
+
+    // Caller owns the Production maintenance gate. Finishes or reverts an update interrupted by a power cut,
+    // crash or timeout. The database is never downgraded: once migrations ran, only finishing is possible.
+    public string ResolvePending()
+    {
+        BackupStore.Folder(Logs);
+        BackupStore.Regular(Pending);
+        var record = Json(File.ReadAllText(Pending));
+        Require(record.GetProperty("environment").GetString() == "Production");
+        var rollback = record.TryGetProperty("from", out _);
+        var from = record.GetProperty(rollback ? "from" : "previous").GetString()!;
+        var to = record.GetProperty(rollback ? "to" : "version").GetString()!;
+        _ = new Restaurant(Deployment.Production, from);
+        _ = new Restaurant(Deployment.Production, to);
+        Dictionary<string, string> Pair(string name) => record.GetProperty(name).EnumerateObject()
+            .ToDictionary(p => p.Name, p => p.Value.GetString()!);
+        var target = Pair("images");
+        var old = Pair("previousImages");
+        var before = Normalize(record.GetProperty(rollback ? "migrations" : "migrationsBefore").GetString()!);
+        string? recorded = rollback ? before :
+            record.GetProperty("migrationsAfter").ValueKind == JsonValueKind.String
+                ? Normalize(record.GetProperty("migrationsAfter").GetString()!) : null;
+        // The backup taken before the update must still be intact: it is the way back if anything goes wrong.
+        BackupStore.Verify(record.GetProperty("backup").GetString()!);
+        var receipt = Path.Combine(Logs, rollback ? $"rollback-{from}.json" : $"release-{to}.json");
+        Require(!Path.Exists(receipt));
+        BackupStore.Regular(Env);
+        var env = File.ReadAllText(Env);
+        var configured = Regex.Matches(env, @"(?m)^RMS_VERSION=([0-9.]+)\r?$");
+        Require(configured.Count == 1 && configured[0].Groups[1].Value is var running && (running == from || running == to));
+        var version = configured[0].Groups[1].Value;
+        Engine();
+        Model(from);
+        Model(to);
+        report("Starting the database and reading its migration history…");
+        Compose(version, "up", "-d", "--no-deps", "--no-build", "--pull", "never", "--wait", "--wait-timeout", "150", "db");
+        var db = Inspect(version, Service.Database);
+        var history = Normalize(History(db));
+        if (version == to)
+        {
+            // Power was lost after the switch was recorded in .env: verify and keep the new release.
+            report("Checking the updated release…");
+            Switch(to, target, db, History(db));
+            File.Move(Pending, receipt);
+            return "Finished";
+        }
+        if (history == before)
+        {
+            // The database was not changed, so restoring the previous applications is safe.
+            report("Restoring the previous release…");
+            Switch(from, old, db, History(db));
+            File.Move(Pending, Path.Combine(Logs, $"failed-{Guid.NewGuid():N}.json"));
+            return "Reverted";
+        }
+        Require(!rollback && history.StartsWith(before, StringComparison.Ordinal) && (recorded == null || recorded == history));
+        report("Database already updated. Finishing the update…");
+        Switch(to, target, db, History(db));
+        var finished = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Pending))!.AsObject();
+        finished["migrationsAfter"] = History(db);
+        BackupStore.Write(Pending, finished.ToJsonString(), true);
+        BackupStore.Write(Env, Regex.Replace(env, @"(?m)^RMS_VERSION=[0-9.]+(?=\r?$)", "RMS_VERSION=" + to), true);
+        File.Move(Pending, receipt);
+        return "Finished";
     }
 }

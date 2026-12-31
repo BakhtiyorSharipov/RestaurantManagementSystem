@@ -1,4 +1,4 @@
-using RestaurantManagementSystem.Operations.Core;
+﻿using RestaurantManagementSystem.Operations.Core;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
@@ -125,7 +125,7 @@ public partial class ManagerUpgrade
             {
                 if (Process.GetProcessesByName("RMS-Manager").Length != 0 ||
                     File.Exists(_root + @"-Logs\Production\pending-release.json"))
-                    throw new SetupProblem("Close Manager and check pending releases before resuming.");
+                    throw new SetupProblem(File.Exists(_root + @"-Logs\Production\pending-release.json") ? "An update did not finish. Open Manager and choose Resolve interrupted update on Overview first." : "Close Manager before resuming.");
                 ManagerFiles.InstallPair(_root, bytes, SetupKit.AgentBytes());
                 ProductionTasks.Configure(_root, pin, BackupTask.IsChecked == true, ImageTask.IsChecked == true, true);
                 kit.CreateShortcuts(Target);

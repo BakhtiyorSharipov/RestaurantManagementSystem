@@ -152,6 +152,8 @@ internal sealed class Program(string root, string manager, DesktopProbes docker)
         try { AgentJournal.Write(root, update); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException) { }
         if (update.State == AgentState.Attention)
-            _ = Task.Run(() => Warn($"Restaurant recovery needs attention ({update.Error}). Check Docker Desktop and open Manager → Logs. Automatic starts pause until it is healthy again."));
+            _ = Task.Run(() => Warn(update.Error == Failure.Pending
+                ? "A restaurant update did not finish, for example after a power cut. Open Restaurant System Manager and choose Resolve interrupted update on Overview."
+                : $"Restaurant recovery needs attention ({update.Error}). Check Docker Desktop and open Manager → Logs. Automatic starts pause until it is healthy again."));
     }
 }

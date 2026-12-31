@@ -1,4 +1,4 @@
-using RestaurantManagementSystem.Operations.Core;
+﻿using RestaurantManagementSystem.Operations.Core;
 using System.IO;
 using System.Net.Http;
 using System.Windows;
@@ -142,6 +142,7 @@ public partial class MainWindow : Window
             Operation.Recover => "Start Docker Desktop if needed and start stopped Production services, including the database? Docker may also resume other containers under its restart policies.",
             Operation.Restart => "Restart the Production API and frontend? Stop taking orders first. The database will keep running.",
             Operation.Backup => $"Create a manual Production backup in {vm.BackupPath}? Manual backups are kept until you remove them.",
+            Operation.Resolve => "Finish or undo the update that was interrupted? Stop taking orders first. If the database was already updated, the update is finished. Otherwise the previous version is restored. The database is never downgraded, and the backup taken before the update is checked first.",
             Operation.Rollback => $"Roll back Production at {vm.Root} to {vm.Panel.Previous}? Stop taking orders first. A backup will be created. Only the application versions change.",
             _ => null
         };

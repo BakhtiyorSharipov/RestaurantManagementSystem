@@ -339,6 +339,64 @@ public sealed class KitMaintenanceTests : IDisposable
         Assert.DoesNotContain(fake.Calls, c => c.Contains(" up "));
     }
 
+    // Power cut before migrations: the database is unchanged, so the previous version comes back.
+    [Fact]
+    public void InterruptedUpdateBeforeMigrationsIsReverted()
+    {
+        var fake = Existing();
+        fake.FailMigration = true;
+        Assert.Throws<IOException>(() => Ops(fake).Deploy(Old, Next, Plan(Next)));
+        fake.FailMigration = false;
+        Assert.Equal("Reverted", Ops(fake).ResolvePending());
+        Assert.False(Records.Pending);
+        Assert.Equal(Old, fake.Active);
+        Assert.Equal(Old, ReleasePolicy.InstalledVersion(Root)!.ToString());
+        Assert.Single(Directory.GetFiles(Records.Logs, "failed-*.json"));
+    }
+
+    // Power cut after migrations: the database must never be downgraded, so the update is finished.
+    [Fact]
+    public void InterruptedUpdateAfterMigrationsIsFinished()
+    {
+        var fake = Existing();
+        fake.MigrateTo = Initial + "\n20260102000000_Next";
+        Assert.Throws<InvalidDataException>(() => Ops(fake).Deploy(Old, Next, Plan(Next)));
+        Assert.True(Records.Pending);
+        Assert.Equal(Old, fake.Active);
+        Assert.Equal("Finished", Ops(fake).ResolvePending());
+        Assert.False(Records.Pending);
+        Assert.Equal(Next, fake.Active);
+        Assert.Equal(Next, ReleasePolicy.InstalledVersion(Root)!.ToString());
+        using var receipt = JsonDocument.Parse(File.ReadAllText(Path.Combine(Records.Logs, $"release-{Next}.json")));
+        Assert.Contains("20260102000000_Next", receipt.RootElement.GetProperty("migrationsAfter").GetString());
+    }
+
+    // Power cut after .env was switched but before the receipt was written.
+    [Fact]
+    public void InterruptedUpdateAfterSwitchIsVerifiedAndKept()
+    {
+        var fake = Existing();
+        Assert.True(Ops(fake).Deploy(Old, Next, Plan(Next)));
+        var receipt = Path.Combine(Records.Logs, $"release-{Next}.json");
+        File.Move(receipt, Path.Combine(Records.Logs, "pending-release.json"));
+        Assert.Equal("Finished", Ops(fake).ResolvePending());
+        Assert.True(File.Exists(receipt));
+        Assert.Equal(Next, fake.Active);
+    }
+
+    [Fact]
+    public void InterruptedUpdateIsNotResolvedWhenThePreUpdateBackupIsDamaged()
+    {
+        var fake = Existing();
+        fake.FailMigration = true;
+        Assert.Throws<IOException>(() => Ops(fake).Deploy(Old, Next, Plan(Next)));
+        fake.FailMigration = false;
+        var backup = BackupStore.List(Records.Backups).Single(x => x.Kind == "PreRelease");
+        File.AppendAllText(Path.Combine(backup.Folder, "database.dump"), "damage");
+        Assert.Throws<InvalidDataException>(() => Ops(fake).ResolvePending());
+        Assert.True(Records.Pending);
+    }
+
     [Fact]
     public void ForeignIdentityAndTransferMismatchBlockChanges()
     {

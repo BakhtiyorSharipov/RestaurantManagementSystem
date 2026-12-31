@@ -1,4 +1,4 @@
-using System.ComponentModel;
+﻿using System.ComponentModel;
 using System.IO;
 using System.Windows.Input;
 using RestaurantManagementSystem.Manager.Core;
@@ -131,7 +131,7 @@ public sealed partial class ReleasesViewModel : INotifyPropertyChanged
             UpdateOutcome.Changed => ("BLOCKED", "#995200", "Check for updates again", "The local version changed or the same signed release could not be verified."),
             UpdateOutcome.Cancelled => ("CANCELLED", "#46576B", "Update cancelled", "No changes were applied. Check again when ready."),
             UpdateOutcome.RolledBack => ("ROLLED BACK", "#995200", "Previous applications restored", $@"Review {StorageRoot}-Logs\Production and verify services before retrying. The database was not restored."),
-            _ => ("STOPPED", "#AE312C", "Update could not be confirmed", $@"Check Docker, disk space and the installation files. Inspect {StorageRoot}-Logs\Production for a pending release before retrying.")
+            _ => ("STOPPED", "#AE312C", "Update could not be confirmed", "Check Docker, disk space and the installation files. If Overview shows an unfinished update, resolve it before retrying.")
         };
         Updating = _busy = false;
         Refresh();
