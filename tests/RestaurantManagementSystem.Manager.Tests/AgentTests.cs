@@ -84,12 +84,23 @@ public sealed class AgentTests
     }
 
     [Fact]
-    public async Task TimeoutDoesNotLoopLaunch()
+    public async Task TimeoutRetriesABoundedNumberOfTimes()
     {
-        var host = new Simulation(false, false, false, false) { Offline = 100 };
+        var host = new Simulation(false, false, false, false, false) { Offline = 10_000 };
         await host.Run();
-        Assert.Equal((1,36,0), (host.Starts, host.Waits, host.Repairs));
+        var attempts = AgentSupervisor.SlowStartAttempts;
+        Assert.Equal((attempts, attempts * AgentSupervisor.EngineChecks, 0), (host.Starts, host.Waits, host.Repairs));
         Assert.Contains(new AgentEvent(AgentState.Attention, Failure.Timeout), host.Events);
+    }
+
+    [Fact]
+    public async Task VerySlowDockerStartRecoversOnTheNextAttemptWithoutAttention()
+    {
+        var host = new Simulation(false, false, true) { Offline = AgentSupervisor.EngineChecks + 10 };
+        await host.Run();
+        Assert.Equal((2, 1), (host.Starts, host.Repairs));
+        Assert.DoesNotContain(host.Events, e => e.State == AgentState.Attention);
+        Assert.Contains(new AgentEvent(AgentState.Ready), host.Events);
     }
 
     [Fact]

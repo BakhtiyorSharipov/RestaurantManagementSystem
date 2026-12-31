@@ -21,7 +21,7 @@ public sealed class LocalCommands(string cli, string folder) : IDockerCommands
     internal static string Summary(string error)
     {
         var line = error.Split('\n').Select(l => l.Trim()).LastOrDefault(l => l.Length > 0) ?? "";
-        line = Regex.Replace(line, @"(?i)\b(password|passwd|token|secret|authorization|bearer|apikey)\b\S*", "$1=[redacted]");
+        line = Regex.Replace(line, @"(?i)(password|passwd|token|secret|authorization|bearer|apikey)\S*", "$1=[redacted]");
         return line.Length > 240 ? line[..240] : line;
     }
 

@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Runtime.InteropServices;
 using RestaurantManagementSystem.Manager.Core;
 using RestaurantManagementSystem.Operations.Core;
@@ -152,6 +152,6 @@ internal sealed class Program(string root, string manager, DesktopProbes docker)
         try { AgentJournal.Write(root, update); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException) { }
         if (update.State == AgentState.Attention)
-            _ = Task.Run(() => Warn($"Restaurant recovery needs attention ({update.Error}). Check Docker Desktop and open Manager → Logs. No further automatic starts until healthy."));
+            _ = Task.Run(() => Warn($"Restaurant recovery needs attention ({update.Error}). Check Docker Desktop and open Manager → Logs. Automatic starts pause until it is healthy again."));
     }
 }

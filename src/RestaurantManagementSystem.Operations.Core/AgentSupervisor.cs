@@ -1,4 +1,4 @@
-namespace RestaurantManagementSystem.Operations.Core;
+﻿namespace RestaurantManagementSystem.Operations.Core;
 
 public sealed class AgentDisabledException : Exception;
 public enum AgentState { Starting, LaunchingDocker, WaitingForDocker, CheckingServices, Recovering, Ready, Deferred, Attention, Stopped }
@@ -37,6 +37,8 @@ public sealed class AgentSupervisor(IAgentHost host, Func<TimeSpan, Cancellation
         var first = true;
         var misses = 0;
         var failedRecovery = false;
+        // Slow disks and WSL cold starts can exceed one engine wait. Retry those before asking for attention.
+        var slowStarts = 0;
         try
         {
             while (true)
@@ -48,6 +50,7 @@ public sealed class AgentSupervisor(IAgentHost host, Func<TimeSpan, Cancellation
                     if (await host.ReadyAsync(site, token))
                     {
                         misses = 0;
+                        slowStarts = 0;
                         failedRecovery = false;
                         first = false;
                         Report(AgentState.Ready);
@@ -66,12 +69,22 @@ public sealed class AgentSupervisor(IAgentHost host, Func<TimeSpan, Cancellation
                     misses = 0;
                     Report(AgentState.Deferred, e.Reason);
                 }
+                catch (OperationFailure e) when (e.Reason is Failure.Timeout or Failure.Engine && ++slowStarts < SlowStartAttempts)
+                {
+                    first = true;
+                    Report(AgentState.WaitingForDocker, e.Reason);
+                }
                 catch (OperationFailure e)
                 {
                     failedRecovery = true;
                     Report(AgentState.Attention, e.Reason);
                 }
                 catch (AgentDisabledException) { break; }
+                catch (OperationCanceledException) when (!token.IsCancellationRequested && ++slowStarts < SlowStartAttempts)
+                {
+                    first = true;
+                    Report(AgentState.WaitingForDocker, Failure.Timeout);
+                }
                 catch (OperationCanceledException) when (!token.IsCancellationRequested)
                 {
                     failedRecovery = true;
@@ -84,6 +97,9 @@ public sealed class AgentSupervisor(IAgentHost host, Func<TimeSpan, Cancellation
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         finally { Report(AgentState.Stopped); }
     }
+
+    public const int SlowStartAttempts = 3;
+    public const int EngineChecks = 120; // 5 seconds apart: up to 10 minutes per attempt
 
     private async Task RestoreAsync(Restaurant site, CancellationToken token)
     {
@@ -100,9 +116,9 @@ public sealed class AgentSupervisor(IAgentHost host, Func<TimeSpan, Cancellation
     {
         Production(site);
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
-        deadline.CancelAfter(TimeSpan.FromMinutes(3));
+        deadline.CancelAfter(TimeSpan.FromSeconds(5 * EngineChecks + 60));
         var ct = deadline.Token;
-        for (var i = 0; i < 36; i++)
+        for (var i = 0; i < EngineChecks; i++)
         {
             ct.ThrowIfCancellationRequested();
             if (Production(host.Current()).Version != site.Version) throw new OperationFailure(Failure.Version);

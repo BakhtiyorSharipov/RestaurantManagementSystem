@@ -283,6 +283,7 @@ public sealed class KitMaintenanceTests : IDisposable
         "Error response from daemon: Get \"https://ghcr.io/v2/\": net/http: TLS handshake timeout")]
     [InlineData("pulling\nlogin failed: token=abc123 rejected", "login failed: token=[redacted] rejected")]
     [InlineData("", "")]
+    [InlineData("invalid POSTGRES_PASSWORD=abc JWT_SECRET=xyz", "invalid POSTGRES_PASSWORD=[redacted] JWT_SECRET=[redacted]")]
     public void DockerErrorSummaryKeepsLastLineWithoutSecrets(string error, string expected) =>
         Assert.Equal(expected, LocalCommands.Summary(error));
 
