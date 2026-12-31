@@ -6,7 +6,7 @@ The .NET 10 operations library is shared by Manager and Agent. Existing schedule
 
 Windows Setup uses Task Scheduler COM with create-only registration under the current interactive account. Resume checks both names before adding selected missing tasks. An unexpected action, account, working directory or busy task stops recovery. The backup trigger starts at 02:00 local time and checks every 15 minutes for one day. The retention trigger starts at 03:00 with three retries 15 minutes apart. Both allow battery operation and ignore overlapping runs.
 
-Scheduled Agent commands run independently of the sign-in monitor. Each action carries the digest of the signed installation kit with the selected drive substitution. Keep RestaurantSchedule and Get-KitFiles in sync when changing the archive. The Agent checks its local integrity marker, pending release state and kit digest before running the native nightly backup or invoking the pinned image retention script. The standalone ZIP installer keeps its PowerShell registration path. Setup removal still unregisters tasks within its existing post-backup removal sequence.
+Scheduled Agent commands run independently of the sign-in monitor. Each action carries the digest of the signed installation kit with the selected drive substitution. Keep RestaurantSchedule and ProductionKit in sync when changing the archive. The Agent checks its local integrity marker, pending release state and kit digest before running the native nightly backup or image retention. Setup removal still unregisters tasks within its existing post-backup removal sequence.
 
 CI and Setup limit transient image download failures to three attempts with 5 and 10 second delays. CI can repeat a local image build on a BuildKit registry transport failure. Publishing, database migrations, seeding and service startup are outside these retry loops. Run the shell fixture with bash tests/docker-download.sh.
 
@@ -14,7 +14,7 @@ CI and Setup limit transient image download failures to three attempts with 5 an
 
 The Windows wizard, Manager and Agent share the native lifecycle code. They use the Docker Desktop Linux context, a dedicated thread for the Production mutex, and fixed Compose project and volume names. The initial owner password travels through standard input. Setup verifies a successful login over loopback. Restore accepts only trusted, verified backup files on an empty server, checks archive entries and transferred bytes, imports the database in one transaction and validates schema compatibility before migrations. Resume verifies the active installation without creating accounts.
 
-Native manual and nightly backups retain the version 1 receipt format. Nightly jobs reuse a verified same-day backup after an interrupted USB copy. USB configuration uses the Windows storage provider. Rotation checks tracked files before removing expired copies. Legacy tasks keep their original commands. The ZIP fallback, LAN firewall helper and scheduled image retention still use PowerShell.
+Native manual and nightly backups retain the version 1 receipt format. Nightly jobs reuse a verified same-day backup after an interrupted USB copy. USB configuration uses the Windows storage provider. Rotation checks tracked files before removing expired copies. Tasks from 1.0.20-1.0.26 kits keep their original commands until Setup Resume replaces them with Agent tasks. The repository ships no PowerShell.
 
 Update and rollback require approval. The pre-release backup precedes any migration. The pending receipt blocks further writes on uncertainty. A failed application switch can restore the former image pair only with unchanged schema, configuration, image IDs and database identity. No automatic database restore occurs.
 
@@ -22,7 +22,7 @@ Before pilot use, exercise a disposable Windows machine with Docker Desktop. Tes
 
 ## Integration contract
 
-- Construct a Restaurant from an explicit deployment and the configured numeric version. Keep the project, image, volume, port and mutex mappings aligned with both Compose files and scripts/environment.ps1.
+- Construct a Restaurant from an explicit deployment and the configured numeric version. Keep the project, image, volume, port and mutex mappings aligned with both Compose files.
 - Supply DesktopProbes with the absolute docker.exe path resolved by the host from Docker Desktop. It targets the local Windows Docker Desktop Linux pipe. Missing CLI, engine failure and unsupported platform are distinct outcomes. Never pass raw inspect output to a logger.
 - Use DockerHealth.CheckAsync for a point-in-time snapshot. Default to one attempt for refresh. Startup can request up to ten engine attempts with capped backoff and a caller cancellation token. This check never launches Docker or restarts services. Database and API readiness come from container health checks. Frontend readiness requires HTTP 200 on the selected loopback port without redirects.
 - Consume Diagnostic events for structured reporting. The host owns display, log persistence and retention. Keep per-service error codes visible even when the other services are healthy.

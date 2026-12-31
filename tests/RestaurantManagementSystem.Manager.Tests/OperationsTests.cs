@@ -66,27 +66,15 @@ public class OperationsTests : IDisposable
     }
 
     [Fact]
-    public void HashRefreshRequiresMatchingReviewedFilesAndPreservesLauncher()
+    public void ApprovesOnlyTheEmbeddedStagingCompose()
     {
-        var job = Schedule.All.Single(j => j.Id == Job.Staging);
+        using (var source = typeof(OperationsPolicy).Assembly.GetManifestResourceStream("approved/docker-compose.staging.yml")!)
+        using (var dest = File.Create(Path.Combine(folder,"docker-compose.staging.yml"))) source.CopyTo(dest);
+        Assert.Matches("^[A-F0-9]{64}$",OperationsPolicy.VerifiedHash(folder,"docker-compose.staging.yml"));
         Directory.CreateDirectory(Path.Combine(folder,"scripts"));
-        var hashes = new Dictionary<string,string>();
-        foreach (var file in new[]{"scripts/update-staging.ps1","scripts/deploy.ps1","scripts/environment.ps1",
-            "scripts/backup.ps1","scripts/image-policy.ps1","docker-compose.staging.yml"})
-        {
-            using var source = typeof(OperationsPolicy).Assembly.GetManifestResourceStream("approved/"+file)!;
-            using (var dest = File.Create(Path.Combine(folder,file))) source.CopyTo(dest);
-            hashes[file.Replace('/','\\')] = OperationsPolicy.VerifiedHash(folder,file);
-        }
-        var original = hashes[@"scripts\deploy.ps1"];
-        hashes[@"scripts\deploy.ps1"] = new string('0',64);
-        var body = job.Template().Replace("__SETTINGS__",JsonSerializer.Serialize(new {root=folder,hashes}));
-        var args = Schedule.Prefix + Convert.ToBase64String(Encoding.Unicode.GetBytes(body));
-        var plan = OperationsPolicy.RefreshPlan(job,folder,args);
-        Assert.Single(plan.Files);
-        Assert.Equal(body.Replace(new string('0',64),original),
-            Encoding.Unicode.GetString(Convert.FromBase64String(plan.Arguments[Schedule.Prefix.Length..])));
-        File.AppendAllText(Path.Combine(folder,"scripts","deploy.ps1"),"unexpected");
-        Assert.Throws<InvalidDataException>(()=>OperationsPolicy.RefreshPlan(job,folder,args));
+        File.WriteAllText(Path.Combine(folder,"scripts","deploy.ps1"),"retired");
+        Assert.Throws<InvalidDataException>(()=>OperationsPolicy.VerifiedHash(folder,"scripts/deploy.ps1"));
+        File.AppendAllText(Path.Combine(folder,"docker-compose.staging.yml"),"# unexpected\n");
+        Assert.Throws<InvalidDataException>(()=>OperationsPolicy.VerifiedHash(folder,"docker-compose.staging.yml"));
     }
 }

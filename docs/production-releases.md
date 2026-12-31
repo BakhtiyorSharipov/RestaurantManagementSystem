@@ -27,9 +27,8 @@ No personal token, .env, database, uploads or local backup paths belong in a PR.
 ## Promote a version
 
 1. Merge the feature PR into master. Wait for its push CI run to finish.
-2. Sync the laptop to master. If scheduled Staging deployment is disabled,
-   follow [Staging updates](staging-updates.md) to preview and manually deploy
-   the exact commit to Staging. No scheduler refresh is required for this change.
+2. Wait for Staging to deploy the commit. If scheduled Staging deployment is
+   paused, use **Deploy now** in [Staging Manager](staging-manager.md).
 3. Test login, orders, payment, kitchen and hall views, uploads and backups.
    Check the migration plan, especially when skipping earlier versions.
 4. In Staging Manager open **Releases** and click **Prepare Production release**.
@@ -68,49 +67,14 @@ the artifacts are available. A full rerun rebuilds the kit from the same
 commit. An existing published version must never be overwritten. Fix code
 through master and promote a newer tested version if necessary.
 
-## Preview on an existing restaurant PC
+## Update a restaurant PC
 
-Verify the downloaded files as described in [Manager verification](manager.md).
-The existing PowerShell updater does not enforce Sigstore signatures itself.
-Save the verified release.json at D:\release.json. Replace the example version
-with the release number. Use the restaurant's installed scripts, existing
-Production Compose file and .env. The update requires registry access.
-
-~~~powershell
-Set-Location D:\RMS
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\update.ps1 -Version 1.0.9 -ReleaseFile D:\release.json
-~~~
-
-The default preview and -Apply -WhatIf are read-only. They check Production
-identity, disk space, health, volumes, migration history and remote image
-metadata. Both images must identify the same commit and the expected
-repository. Registry access is required even with cached images.
-
-## Apply during a closed maintenance window
-
-Stop taking orders and confirm there is a recent recoverable backup. Run this
-only after checking the preview and reviewing migration compatibility.
-
-~~~powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\update.ps1 -Version 1.0.9 -ReleaseFile D:\release.json -Apply
-~~~
-
-Review the version and answer the interactive Production confirmation. The
-deployer pulls both digests, verifies the local image identities, prepares
-versioned Production tags and records a mandatory pre-release backup. It runs
-the migration bundle, switches the API and frontend and verifies health. It
-updates only RMS_VERSION in the local Production .env after verification.
-Never automate the confirmation. A live release can interrupt service.
-
-Check the exit code, release receipt, API health, login, menu images and the
-cashier, kitchen and hall screens before reopening.
-
-~~~powershell
-$LASTEXITCODE
-Get-Content D:\RMS-Logs\Production\release-1.0.9.json
-docker ps --filter name=rms- --format 'table {{.Names}}\t{{.Image}}\t{{.Status}}'
-(Invoke-WebRequest http://localhost:8080 -UseBasicParsing).StatusCode
-~~~
+Use Manager **Software updates** on the restaurant PC during closed hours. See
+[Update an existing site](manager.md#update-an-existing-site). Installations
+from 1.0.20-1.0.26 first run the verified new RMS-Setup.exe and choose
+**Resume** so their tasks move to the Agent. Check the release receipt in
+D:\RMS-Logs\Production, API health, login, menu images and the cashier,
+kitchen and hall screens before reopening.
 
 ## If anything fails
 
@@ -122,8 +86,8 @@ docker ps --filter name=rms- --format 'table {{.Names}}\t{{.Image}}\t{{.Status}}
 - Check actual containers, service health, RMS_VERSION and EF migration history.
   Automatic application rollback is conditional on unchanged migration history
   and known deployment state. Database changes are never automatically undone.
-- Keep the restaurant closed if state is uncertain. Use restore.ps1 with the
-  previous revision and backup ID to validate a separate recovery sandbox.
+- Keep the restaurant closed if state is uncertain. Test the backup in an
+  isolated recovery sandbox before deciding.
   Preserve the marker as an incident record outside its active path only after
   a responsible operator has reconciled the live state. Never blindly retry
   migrations or restore over the active database.

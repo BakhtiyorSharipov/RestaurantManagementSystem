@@ -1,6 +1,6 @@
 # Install a new Windows restaurant server
 
-> **Native kit**. New releases contain a scripts/kit-format.txt marker and release manifest. Use the verified RMS-Setup.exe for installation and Resume, Manager for updates and backups, and the installed Agent for scheduled work. Instructions below that run PowerShell scripts from the kit apply only to older packages. Never copy those scripts into a native installation.
+> **Native kit**. New releases contain a scripts/kit-format.txt marker and release manifest. Use the verified RMS-Setup.exe for installation and Resume, Manager for updates and backups, and the installed Agent for scheduled work. The repository no longer contains PowerShell installers. Installations from 1.0.20-1.0.26 keep their own installed scripts until Setup Resume replaces their tasks with Agent tasks. Never copy scripts into a native installation.
 
 Use one dedicated x64 PC per restaurant. Check the approved version in
 scripts\restaurant-release.json. No developer checkout, Rider, Git, Node or .NET SDK is needed.
@@ -160,7 +160,7 @@ Preserve data and backups. Use verified Setup for missing Agent files.
    a profile change. Review old rules, then rescan links and update bookmarks.
    Confirm a guest device cannot reach the site before using real data.
 
-## ZIP fallback on D drive
+## Prepare and verify a test PC
 
 ### 1. Prepare the friend's test laptop
 
@@ -190,7 +190,7 @@ and reboot if requested.
    Start it as the Windows account that will operate the restaurant. Enable
    startup on sign-in. Keep this account signed in and disable sleep during
    operation and overnight maintenance. Verify that Docker starts after reboot.
-2. Use Windows PowerShell 5.1, a fixed NTFS D drive and at least 10 GiB free on
+2. Use a fixed NTFS D drive and at least 10 GiB free on
    both C and D. Have internet access to Docker Hub and GHCR during installation.
    If the packages are private, sign in to GHCR with read-only package access.
    The kit contains no registry credentials.
@@ -215,61 +215,23 @@ docker volume ls --filter name=restaurantmanagementsystem
 Expect linux/amd64, Compose 2.20 or newer, Buildx and no existing RMS containers
 or volumes. Do not proceed on your development laptop.
 
-## 2. Download and preview
+## 2. Download, verify and install
 
-On your own computer open the repository's
-[Production releases](https://github.com/BakhtiyorSharipov/RestaurantManagementSystem/releases).
-Select the approved version and download **RMS-Windows.zip**, **checksums.txt**
-and **checksums.sigstore.json**. Verify the signed checksums on your own PC
-before transferring the kit. With Cosign 3 installed, run the following command
-from the folder containing those files.
-
-~~~powershell
-cosign verify-blob --bundle checksums.sigstore.json --certificate-identity "https://github.com/BakhtiyorSharipov/RestaurantManagementSystem/.github/workflows/production.yml@refs/heads/production" --certificate-oidc-issuer https://token.actions.githubusercontent.com checksums.txt
-~~~
-
-Stop if the signature is missing or verification fails.
-Compare the output of `Get-FileHash .\RMS-Windows.zip` with its SHA-256 entry
-before extracting. Stop if it differs. Use only the trusted release page.
-Transfer only this ZIP to the test laptop. Extract All to a new
-folder such as Downloads\RMS-Setup. Do not extract to D:\RMS. Open that folder
-in Explorer, type powershell in the address bar and press Enter.
-
-~~~powershell
-Test-Path .\scripts\install-restaurant.ps1
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\install-restaurant.ps1
-$LASTEXITCODE
-~~~
-
-Expect True, the fresh Production plan and exit code 0. Stop on any error.
-The preview checks registry metadata and does not create an installation.
-
-## 3. Install
-
-Run this command once. Omit -Apply for a read-only preflight.
-
-~~~powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\install-restaurant.ps1 -Apply
-$LASTEXITCODE
-~~~
-
-Enter a unique admin password twice at the masked prompts. Use 14 to 64 letters,
-digits or the characters ._!@%+-. Save it in a password manager. Setup generates
-separate random PostgreSQL and JWT secrets. The protected D:\RMS\.env contains
-service secrets. The owner password is passed over stdin and is absent
-from the installed .env. Limit local admin and Docker access. Never share
-the installed folder. Only the original CI kit is suitable for another site.
+Follow [Guided installation for a fresh PC](#guided-installation-for-a-fresh-pc)
+with the verified RMS-Setup.exe and choose D:\RMS. Native kits contain no
+PowerShell installer, so there is no ZIP command-line fallback. Use a unique
+admin password of 14 to 64 letters, digits or the characters ._!@%+- and save
+it in a password manager. Setup generates separate random PostgreSQL and JWT
+secrets in the protected D:\RMS\.env. Never share the installed folder.
 
 Setup creates the Production project, applies EF migrations before API startup,
 checks image identities, migration IDs, frontend and admin login, then makes a
-validated backup and registers daily tasks for this account. The first installation
-has no previous version. Automatic rollback becomes possible after a compatible
-managed upgrade.
+validated backup and registers the Agent tasks for this account. The first
+installation has no previous version. Rollback becomes possible after a
+compatible managed upgrade. If setup stops, go to step 5. Never rerun fresh
+setup over an installation; use **Resume**.
 
-Wait for the installation verified message and exit code 0. If either is missing,
-go to step 6. Do not run the command again after files have been installed.
-
-## 4. Verify the server
+## 3. Verify the server
 
 ~~~powershell
 Set-Location D:\RMS
@@ -300,7 +262,7 @@ check for database.dump, uploads.tar.gz, images.txt and rms-backup.json.
 - Reboot, sign in, then test LAN use without internet. Recheck the first scheduled
   backup the next morning. A signed-out account cannot run these interactive tasks.
 
-## 5. Test restart and offline operation before using a real restaurant
+## 4. Test restart and offline operation before using a real restaurant
 
 1. Create a test product with an image and a test order. Record their names and
    order number. Test the cashier, kitchen and hall from another device on the
@@ -326,7 +288,7 @@ Check the run times, result 0 and a verified backup for the expected date.
 Before a real installation, rehearse an isolated restore. Use the original ZIP
 on the next PC and choose a different admin password. Never clone the test PC.
 
-## 6. Troubleshooting
+## 5. Troubleshooting
 
 | Symptom | Next action |
 |---|---|
@@ -367,33 +329,18 @@ docker inspect --format '{{.State.Health.Status}}' rms-api
 docker start rms-client
 ~~~
 
-Repeat step 4. For a failed later upgrade, preview the prior version with
-the rollback command below. Fresh installs have no rollback target. Never use
+Repeat step 3. For a failed later upgrade, use **Roll back** in Manager.
+Fresh installs have no rollback target. Never use
 Docker factory reset, volume pruning or Compose down with volumes as a repair.
 
-## 7. Maintenance
+## 6. Maintenance
 
-From D:\RMS preview a newer tested release using the approved release.json
-downloaded from the same release page. Verify its SHA-256 before use.
-Replace X.Y.Z with the release version without the leading v.
-
-~~~powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\update.ps1 -Version X.Y.Z -ReleaseFile D:\release.json
-~~~
-
-Add -Apply during closed hours after reviewing the preview. Keep matching migration
-files for recovery checks after schema changes. Preview rollback with
-.\scripts\rollback.ps1 -Environment Production. The tasks verify the installed
-files before running. Editing the pinned kit pauses maintenance until reviewed
-tasks are registered again.
-
-If setup stops, keep the directories and volumes. Check Docker Desktop, the
-reported step, docker ps -a and Get-ScheduledTask -TaskName RMS-*.
-Before installation files exist, fix the cause and repeat the command.
-After partial installation, inspect the running services and backup records
-before completing any missing steps. Do not clear volumes or rerun the fresh
-installer against existing data. A failed backup or task registration is not a
-successful installation.
+Use Manager for updates, rollback, backups and schedules. See
+[Update an existing site](manager.md#update-an-existing-site). Older
+installations upgrade with a verified newer RMS-Setup.exe and **Resume**.
+If setup stops, keep the directories and volumes, check Docker Desktop and the
+reported step, then use **Resume**. A failed backup or task registration is
+not a successful installation.
 
 ## Replace a failed server from a Production backup
 

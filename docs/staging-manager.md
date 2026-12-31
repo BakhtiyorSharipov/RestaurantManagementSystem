@@ -19,7 +19,7 @@ The first upgrade from an older build still needs a manual handoff. Record which
 - GitHub API calls are signed with the GitHub CLI sign-in when available, which allows 5,000 calls an hour instead of 60 shared by the whole network. Without a valid sign-in they stay anonymous. The token is kept in memory and sent only to api.github.com.
 - **Check for Manager update** reviews a successful master artifact. **Turn on automatic updates** opts this account, executable and checkout into automatic updates during the Staging poll. Leave the dashboard closed for background updates. Both paths require GitHub CLI in Program Files signed in to github.com with read access to Actions. Verify all three native schedules before updating.
 - Manager checks the run, repository, commit, ZIP digest, file list and executable revision. The worker saves task XML and the prior executable under .rms-staging-updater beside Manager. It preserves the registered path, options, triggers and enabled states. A failed replacement check triggers rollback. Concurrent edits block overwriting a changed definition. Check **Schedules → Staging deployment → History** and review the saved files if recovery is incomplete or the PC lost power. Each update keeps the two newest earlier attempt folders and any folder with a `.failed` file, and removes older ones.
-- Before downloading, the scheduled poll asks GitHub which files changed since the installed Manager build. It skips the download when none of the Manager's inputs changed (its source, Operations.Core, the shared Docker path file, the embedded Staging Compose file and legacy task templates, and the CI workflow) and deploys on the same poll. A failed, truncated or unclear comparison downloads as before.
+- Before downloading, the scheduled poll asks GitHub which files changed since the installed Manager build. It skips the download when none of the Manager's inputs changed (its source, Operations.Core, the shared Docker path file, the embedded Staging Compose file and the CI workflow) and deploys on the same poll. A failed, truncated or unclear comparison downloads as before.
 - An automatic attempt defers deployment until the next poll. A failed attempt waits six hours before retrying the same build. A different successful commit is eligible immediately. The Manager artifact comes from developer CI and uses GitHub artifact checksums. Production signing and restaurant updates remain separate.
 
 ## Daily use
@@ -31,7 +31,7 @@ The first upgrade from an older build still needs a manual handoff. Record which
 
 ## Staging releases
 
-Use the main master checkout with the local Staging configuration. Get the matching Manager artifact after script changes. Manual operations verify Staging Compose against the embedded copy. Task management separately checks the scripts pinned by existing Windows schedules. Both allow Git line-ending differences. It does not pull changes or switch branches.
+Use the main master checkout with the local Staging configuration. Manual operations verify Staging Compose against the embedded copy, allowing Git line-ending differences. It does not pull changes or switch branches.
 
 1. **Check GitHub** reads the latest public master SHA and the latest CI push run. The Manager checks at startup and every ten minutes. **View CI** opens that run. Offline GitHub, mismatched commits, incomplete jobs and failed checks block deployment. Local monitoring and rollback can work offline.
 2. **Deploy now** previews the native C# deployment plan. Confirm only after reviewing the candidate. The updater resolves the latest successful master again, verifies image digests and labels, backs up, migrates, switches and verifies services. Manual deployment never triggers the shared retention task. Review expired tags separately. Manual runs work even with automatic deployment paused.
@@ -42,7 +42,7 @@ Use the main master checkout with the local Staging configuration. Get the match
 
 **Before a rollback drill**, plan how to return to the desired code. Both Manager and automatic deployment skip the rejected commit. Rerunning CI on that commit cannot make it eligible again. Merge a different commit into master and wait for CI to pass. If automatic deployment is enabled, it may install that build before a manual drill. Check the current and previous versions again before confirming. Never edit the release or rollback receipts to force a redeployment.
 
-See [Windows script dependencies](windows-script-dependencies.md) before changing scheduled jobs or removing scripts.
+The PowerShell scripts were retired in 8.19. Deployment, rollback, backups, retention and schedules are native C#; see [nightly backups](nightly-backups.md) and [image retention](image-retention.md) for the policies.
 
 ## Activity
 
@@ -62,15 +62,13 @@ Use the matching CI artifact with the main developer checkout on master. Refresh
 
 The dashboard, storage inventory, Recover services and Restart apps use native C# checks against the local Docker Desktop Linux engine. The storage panel reports system, checkout and backup drive headroom. Below 10 GiB free the deployment guard blocks updates. Below 15 GiB the panel warns of low headroom. Review and apply check the configured version, container identities and service states under the Staging deployment mutex. Refresh and review again if they change.
 
-Manual backup, isolated restore, sandbox management, retention, deployment and rollback run in C# using the Docker Desktop CLI. Windows Task Scheduler jobs retain their existing launchers and schedules. Installing the Manager artifact does not migrate, refresh or start those jobs.
+Manual backup, isolated restore, sandbox management, retention, deployment and rollback run in C# using the Docker Desktop CLI. Installing a Manager build does not create, enable or start scheduled jobs.
 
 A confirmed deployment writes pending.json before changing tags or services. An application switch failure can restore the previous pair only while the migration history and original configuration still match. Inspect the pending record even after an automatic recovery. A successful manual rollback records the rejected commit so the updater can skip it. If maintenance stops, read the panel message and check the selected backup or affected service before retrying. Refresh the inventory after an interrupted cleanup because individual Docker changes can succeed before a later step fails.
 
 ## Controls and troubleshooting
 
-**Review hashes** appears on an idle recognized legacy task with changed pins. Check the task name and changed files before confirming. The Manager checks the launcher and files again, updates that existing task only, preserves the trigger and paused state, then verifies the saved command. Enabling a paused task remains separate. Changes to local Production docker-compose.yml require separate manual review. No local Production configuration is bundled.
-
-A missing task offers **Create** and starts paused. An unavailable row means the task is inaccessible or fails ownership or launcher checks. Verify the selected checkout, signed-in user and installed task version. Group controls require all three tasks. Changed or missing pinned files permit pausing but block re-enabling that task. Review changes on master before using the corresponding repository task installer to refresh approvals.
+A missing task offers **Create** and starts paused. A paused native task with a changed runner, pin or trigger offers **Repair**, which recomputes the pin, preserves timing and leaves it paused. Changes to local Production docker-compose.yml require separate review. An unavailable row means the task is inaccessible or fails ownership or runner-path checks. Verify the selected checkout, signed-in user and executable path. A legacy PowerShell task from before 8.11 is no longer migrated: delete it in Task Scheduler, refresh, then **Create**. Group controls require all three tasks. Changed pins permit pausing but block re-enabling that task.
 
 If a batch fails, the tool attempts to restore the previous flags. Inspect every row after refresh. If necessary check the same three names in Windows Task Scheduler. To print a read-only snapshot from the repository, run the following.
 

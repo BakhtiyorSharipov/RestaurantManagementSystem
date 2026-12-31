@@ -144,7 +144,7 @@ internal static class UpdateArchive
 // Every CI build stamps a new revision, so compare sources to skip identical Manager downloads.
 internal static class ManagerChanges
 {
-    // Inputs of the published Manager, including embedded Compose and legacy task templates.
+    // Inputs of the published Manager, including the embedded Staging Compose file.
     // ManagerChangesTests checks this list against the project files.
     private static readonly string[] Prefixes =
     [
@@ -155,11 +155,7 @@ internal static class ManagerChanges
     {
         "src/RestaurantManagementSystem.Manager.Core/DockerPaths.cs",
         "docker-compose.staging.yml",
-        ".github/workflows/ci.yml",
-        "scripts/install-staging-task.ps1", "scripts/install-nightly-backup.ps1", "scripts/install-image-retention.ps1",
-        "scripts/update-staging.ps1", "scripts/deploy.ps1", "scripts/backup.ps1", "scripts/environment.ps1",
-        "scripts/image-policy.ps1", "scripts/nightly-backup.ps1", "scripts/backup-policy.ps1",
-        "scripts/staging-retention.ps1", "scripts/image-retention.ps1"
+        ".github/workflows/ci.yml"
     };
     // GitHub truncates the compare file list at 300 entries.
     private const int CompareLimit = 300;

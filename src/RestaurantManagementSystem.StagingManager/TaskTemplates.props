@@ -1,17 +1,6 @@
 <Project>
   <ItemGroup>
-    <EmbeddedResource Include="$(MSBuildThisFileDirectory)../../scripts/install-staging-task.ps1" LogicalName="Staging.template"/>
-    <EmbeddedResource Include="$(MSBuildThisFileDirectory)../../scripts/install-nightly-backup.ps1" LogicalName="Backup.template"/>
-    <EmbeddedResource Include="$(MSBuildThisFileDirectory)../../scripts/install-image-retention.ps1" LogicalName="Images.template"/>
-    <EmbeddedResource Include="$(MSBuildThisFileDirectory)../../scripts/update-staging.ps1" LogicalName="approved/scripts/update-staging.ps1"/>
-    <EmbeddedResource Include="$(MSBuildThisFileDirectory)../../scripts/deploy.ps1" LogicalName="approved/scripts/deploy.ps1"/>
-    <EmbeddedResource Include="$(MSBuildThisFileDirectory)../../scripts/backup.ps1" LogicalName="approved/scripts/backup.ps1"/>
-    <EmbeddedResource Include="$(MSBuildThisFileDirectory)../../scripts/environment.ps1" LogicalName="approved/scripts/environment.ps1"/>
-    <EmbeddedResource Include="$(MSBuildThisFileDirectory)../../scripts/image-policy.ps1" LogicalName="approved/scripts/image-policy.ps1"/>
-    <EmbeddedResource Include="$(MSBuildThisFileDirectory)../../scripts/nightly-backup.ps1" LogicalName="approved/scripts/nightly-backup.ps1"/>
-    <EmbeddedResource Include="$(MSBuildThisFileDirectory)../../scripts/backup-policy.ps1" LogicalName="approved/scripts/backup-policy.ps1"/>
-    <EmbeddedResource Include="$(MSBuildThisFileDirectory)../../scripts/staging-retention.ps1" LogicalName="approved/scripts/staging-retention.ps1"/>
-    <EmbeddedResource Include="$(MSBuildThisFileDirectory)../../scripts/image-retention.ps1" LogicalName="approved/scripts/image-retention.ps1"/>
+    <!-- The only repository file the Staging Manager approves: deployments compare it with the checkout. -->
     <EmbeddedResource Include="$(MSBuildThisFileDirectory)../../docker-compose.staging.yml" LogicalName="approved/docker-compose.staging.yml"/>
   </ItemGroup>
 </Project>
