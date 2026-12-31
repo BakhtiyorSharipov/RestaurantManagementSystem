@@ -9,9 +9,9 @@ deployment scripts from unauthorized changes.
 
 ## Recover an installed restaurant
 
-See [Resume, repair and removal](windows-install.md#resume-repair-or-remove-from-v1021).
+See [Resume, repair and removal](windows-install.md#resume-repair-or-remove).
 Installed Manager checks its executable against a local SHA-256 record
-before starting, including sign-in. The native dashboard needs no maintenance.ps1.
+before starting, including sign-in.
 Use **Repair Manager** in the latest verified standalone Setup if the old
 helper disappeared or Manager is missing. Close Manager first. Repair checks
 the signed release online and the local installation, then replaces Manager, Agent
@@ -31,50 +31,21 @@ only the last UI failure code and time in session storage under rms:last-ui-erro
 Manager and restaurant software have separate versions. A Manager update
 replaces RMS-Manager.exe, RMS-Agent.exe and both SHA-256 records inside the installed
 Manager folder. It preserves the executable path, desktop shortcut, startup
-registration, pinned scripts, scheduled tasks, database, uploads and .env.
-Manager does not update the installer scripts in an existing restaurant kit.
+registration, scheduled tasks, database, uploads and .env.
+Manager does not change the installed restaurant kit.
 
-### First update from 1.0.19
-
-1. After closing, sign into the installing Windows account. Open Docker
-   Desktop if necessary. In Manager create and check a manual backup.
-   Record the restaurant version and one test order or product. Close
-   Manager and wait for active maintenance to finish.
-2. Download the latest Production RMS-Setup.exe and verify its detached
-   Sigstore bundle as described in [Windows setup](windows-install.md).
-   Use the release containing the new Manager updater (1.0.20 or later).
-   The 1.0.19 installer cannot perform this upgrade.
-3. Run the verified download outside the installation folder. Confirm
-   **Existing restaurant detected**, the expected C:\RMS or D:\RMS folder,
-   and the Manager package version. If asked to create an owner or initialize
-   a restaurant, close Setup and check the existing drive and folder.
-4. Select **Update Manager only**. The updater verifies the latest release,
-   signed kit and executable, then checks the maintenance lock. Choose
-   **Open Manager**. Under Software updates confirm Manager 1.0.20 while
-   the restaurant still displays 1.0.19. Check that the same login, test
-   data and backup history are present. Do not use a second fresh install.
-5. Review **Startup and recovery**. Earlier sign-in entries continue in
-   check-only mode. Disable and re-enable to opt into Agent recovery. Test after restarting and signing into the same account.
-   To isolate Manager's Docker launch on a test PC, record Docker's own
-   startup preference and disable it temporarily with the owner's permission.
-   Restore that preference after testing. Check the local page, phone access
-   and saved data. Disable the Agent before intentionally stopping services.
-6. Separately use **Check for updates** and **Update now** when ready for
-   the restaurant upgrade. Confirm the pre-release backup and previous
-   image pair after the service health checks. Recheck data and phone access.
-
-### Later Manager releases
+### Manager updates
 
 In the installed Manager choose Software updates > Update Manager.
 Confirm the download. The old window closes after verifying and launching
 the signed package. Review the detected folder and confirm the Manager-only
 replacement. If a previous Manager is still exiting, close it and retry.
 Checkouts and CI previews do not self-update. If downloads fail, use the
-verified standalone package above. A matching or newer Manager is preserved.
+verified standalone RMS-Setup.exe and choose Repair Manager. A matching or newer Manager is preserved.
 
 Keep the .previous executable for review. If the new Manager cannot start,
 close Manager and the updater and use Repair Manager from verified Setup.
-Legacy helpers are left untouched and unused. Never touch Docker volumes for a Manager issue.
+Never touch Docker volumes for a Manager issue.
 An interrupted replacement may require manual review. The restaurant
 application rollback is separate and does not restore Manager files.
 
@@ -153,7 +124,26 @@ the path shown under System health. The application targets Production only.
 
 If an action cannot be confirmed, refresh and investigate before retrying.
 During maintenance keep the PC powered on. A pending release blocks further
-changes until reviewed. Do not remove pending records to bypass this check.
+changes until it is resolved. Do not remove pending records to bypass this check.
+
+### Interrupted update
+
+A power cut or restart during an update leaves D:\RMS-Logs\Production\pending-release.json.
+Manager Overview then shows **An update did not finish** and locks other actions.
+The Agent warns after 20 minutes, and Setup Resume points to the same button.
+
+Stop taking orders and choose **Resolve interrupted update**. Manager first checks
+the backup taken before the update, starts the database and reads its migration history:
+
+- The database or .env was already updated: the update is finished with the new
+  applications and a normal release receipt.
+- The database is unchanged: the previous applications return, and the pending
+  record is kept as failed-<id>.json for review.
+
+The database is never downgraded and nothing is restored automatically. If the
+backup cannot be verified or the state matches neither case, the record stays
+and the update needs manual review. Never delete pending records by hand.
+
 
 ## Check a release
 
@@ -194,8 +184,8 @@ Compose configuration or credentials.
    switches applications, verifies health and records the version. Test the
    cashier, kitchen and hall screens before reopening.
 
-If stopped, inspect D:\RMS-Logs\Production for pending-release.json and check
-the running versions before retrying. Do not delete pending records. A failed
+If stopped, Overview shows whether an update did not finish; use **Resolve
+interrupted update** before retrying. Do not delete pending records. A failed
 application switch can roll back automatically only when schema history,
 configuration and previous images remain safe. A rollback never restores the
 database. If migration state is uncertain, keep orders paused and follow

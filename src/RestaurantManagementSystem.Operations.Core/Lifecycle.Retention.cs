@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using System.Text.RegularExpressions;
 
 namespace RestaurantManagementSystem.Operations.Core;
@@ -66,7 +66,10 @@ public sealed partial class Lifecycle
                 var match = Regex.Match(Path.GetFileName(file), @"\Arelease-([0-9]+\.[0-9]+\.[0-9]+)\.json\z");
                 if (!match.Success) continue;
                 var v = match.Groups[1].Value;
-                if (Version.Parse(v) >= Version.Parse(previous)) continue;
+                // Keep the running pair and every newer version, except releases already rolled back from:
+                // their rollback receipt proves they were rejected and they can never be the rollback target.
+                if (v == version || v == previous) continue;
+                if (Version.Parse(v) > Version.Parse(previous) && !File.Exists(Path.Combine(Logs, $"rollback-{v}.json"))) continue;
                 var record = Read(v);
                 foreach (var app in live.Keys)
                 {

@@ -46,7 +46,7 @@ public sealed class KitMaintenanceTests : IDisposable
         public static string Ghcr(string id) => "ghcr.io/bakhtiyorsharipov/rms-api@" + id;
         private byte[] uploads = Archive();
         private readonly Dictionary<string, string> tags = [];
-        private static string Image(string key) => "sha256:" + new string(key.EndsWith(Old) ? '1' : key.EndsWith("1.0.0") ? '0' : '2', 64);
+        private static string Image(string key) => "sha256:" + new string(key.EndsWith(Old) ? '1' : key.EndsWith("1.0.0") ? '0' : key.EndsWith("1.0.3") ? '3' : '2', 64);
 
         public string Run(string[] args, string? version = null, string? input = null)
         {
@@ -246,6 +246,28 @@ public sealed class KitMaintenanceTests : IDisposable
         Assert.Equal(count, removals.Length);
         Assert.All(removals, x => Assert.Matches(@"^image rm --no-prune rms-(api|client):1\.0\.0$", x));
         Assert.DoesNotContain(fake.Calls, x => x.Contains("staging") || x.Contains("prune -"));
+    }
+
+    // A newer release that was rolled back is never a rollback target, so its images expire too.
+    [Theory]
+    [InlineData(true, 2)]
+    [InlineData(false, 0)]
+    public void RetentionRemovesRolledBackNewerReleaseOnlyWithItsRollbackReceipt(bool rolledBack, int count)
+    {
+        var fake = Existing();
+        var ops = Ops(fake);
+        Assert.True(ops.Deploy(Old, Next, Plan(Next)));
+        var id = "sha256:" + new string('3', 64);
+        File.WriteAllText(Path.Combine(Records.Logs, "release-1.0.3.json"), JsonSerializer.Serialize(new
+        {
+            version = "1.0.3", environment = "Production", images = new { api = id, client = id }
+        }));
+        if (rolledBack) File.WriteAllText(Path.Combine(Records.Logs, "rollback-1.0.3.json"), "{}");
+        fake.Calls.Clear();
+        ops.RetainImages(Next);
+        var removals = fake.Calls.Where(x => x.StartsWith("image rm")).ToArray();
+        Assert.Equal(count, removals.Length);
+        Assert.All(removals, x => Assert.Matches(@"^image rm --no-prune rms-(api|client):1\.0\.3$", x));
     }
 
     // The Agent sweep removes the expired image's pulled copy and an old untagged leftover,

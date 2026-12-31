@@ -81,8 +81,8 @@ through master and promote a newer tested version if necessary.
 
 Use Manager **Software updates** on the restaurant PC during closed hours. See
 [Update an existing site](manager.md#update-an-existing-site). Installations
-from 1.0.20-1.0.26 first run the verified new RMS-Setup.exe and choose
-**Resume** so their tasks move to the Agent. Check the release receipt in
+from before the native kit (1.0.20-1.0.26) are not supported: back them up,
+remove them and install fresh. Check the release receipt in
 D:\RMS-Logs\Production, API health, login, menu images and the cashier,
 kitchen and hall screens before reopening.
 
@@ -93,6 +93,9 @@ kitchen and hall screens before reopening.
 - From migration onward, D:\RMS-Logs\Production\pending-release.json records
   the old version, candidate, digests and backup path. A remaining marker
   blocks another Production deployment, even after an application rollback.
+  Use Manager **Resolve interrupted update**: it finishes the update when the
+  database was already migrated, and otherwise restores the previous applications.
+  See [Manager](manager.md#interrupted-update).
 - Check actual containers, service health, RMS_VERSION and EF migration history.
   Automatic application rollback is conditional on unchanged migration history
   and known deployment state. Database changes are never automatically undone.

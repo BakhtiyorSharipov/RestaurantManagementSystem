@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using System.Text.RegularExpressions;
 using RestaurantManagementSystem.Operations.Core;
 
@@ -115,7 +115,8 @@ internal sealed partial class Stage
         Match(active, "previousImages", prior);
         Live();
         report($"Staging keep {current} and {previous}.");
-        foreach (var version in versions.Where(v => Version.Parse(v) < Version.Parse(previous)))
+        // Older releases, and newer ones already proven rejected above: neither can be a rollback target.
+        foreach (var version in versions.Where(v => v != current && v != previous))
         {
             var receipt = Read(Receipt(version));
             if (!receipt.TryGetProperty("environment", out _)) continue;

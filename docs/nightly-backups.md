@@ -16,6 +16,12 @@ Docker Desktop. The task runs only while its Windows account is signed in.
   day cannot be reconstructed. The next backup captures the current state.
 - A pending deployment or a busy deployment lock prevents a backup. The task
   never starts containers, changes the application version or restores data.
+  Checks that fail before the job starts are still written to the day's log.
+- A damaged older backup folder or USB copy is kept for review and named in a
+  "Nightly warning" line. It no longer stops new backups or rotation of valid ones.
+- If the PC clock goes backwards and a newer backup already exists, rotation is
+  skipped with a warning so the newest backup is never removed. Check the date.
+- Failures name the reason, such as less than 10 GiB free or an unhealthy service.
 - A validated Nightly receipt for today suppresses another backup. If retention
   fails, the next run revalidates the existing backup and retries retention.
   Manual and pre-release backups do not replace the nightly backup.
