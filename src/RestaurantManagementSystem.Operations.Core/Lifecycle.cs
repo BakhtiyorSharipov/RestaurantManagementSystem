@@ -17,6 +17,14 @@ public sealed class LocalCommands(string cli, string folder) : IDockerCommands
         !Regex.IsMatch(error, "denied|unauthorized|forbidden|digest mismatch|manifest unknown|x509|rate limit", RegexOptions.IgnoreCase) &&
         Regex.IsMatch(error, @"connection reset|unexpected EOF|i/o timeout|TLS handshake timeout|context deadline exceeded|temporary failure in name resolution|\b50[0234]\b", RegexOptions.IgnoreCase);
 
+    // One short line of Docker's own error for local logs, with anything resembling a credential removed.
+    internal static string Summary(string error)
+    {
+        var line = error.Split('\n').Select(l => l.Trim()).LastOrDefault(l => l.Length > 0) ?? "";
+        line = Regex.Replace(line, @"(?i)\b(password|passwd|token|secret|authorization|bearer|apikey)\b\S*", "$1=[redacted]");
+        return line.Length > 240 ? line[..240] : line;
+    }
+
     public string Run(string[] args, string? version = null, string? input = null)
     {
         var start = new ProcessStartInfo(cli)
@@ -58,7 +66,8 @@ public sealed class LocalCommands(string cli, string folder) : IDockerCommands
             var error = errors.GetAwaiter().GetResult();
             var result = output.GetAwaiter().GetResult().Trim();
             if (process.ExitCode == 0) return result.ReplaceLineEndings("\n");
-            if (attempt == 3 || !Retry(args, error)) throw new IOException($"Docker {args[0]} failed.");
+            if (attempt == 3 || !Retry(args, error))
+                throw new IOException($"Docker {args[0]} failed" + (Summary(error) is { Length: > 0 } reason ? ": " + reason : "."));
             Thread.Sleep(TimeSpan.FromSeconds(5 * attempt));
         }
     }

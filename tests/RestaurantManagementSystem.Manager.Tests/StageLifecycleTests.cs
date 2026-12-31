@@ -41,6 +41,10 @@ public sealed class StageLifecycleTests : IDockerCommands, IDisposable
     private static readonly string SandboxId = new string('e', 64);
     private bool shared, expired, used;
     private static readonly string Oldest = "sha256:" + new string('d', 64);
+    private static readonly string Stray = "sha256:" + new string('f', 64);
+    private bool pulled;
+    private readonly HashSet<string> removedTags = [];
+    private static string Ghcr(string id) => "ghcr.io/bakhtiyorsharipov/rms-api@" + id;
     private bool failSwitch, changedSchema;
     private string Env => Path.Combine(Root, ".env.staging");
     private static Task<BuildInfo> Latest() => Task.FromResult(Build);
@@ -114,10 +118,19 @@ public sealed class StageLifecycleTests : IDockerCommands, IDisposable
                 doc[0]!["Config"]!["Labels"]!["com.docker.compose.project.working_dir"] = Root;
                 doc[0]!["Image"] = running == Current ? Old : New;
                 return doc.ToJsonString();
-            case "image" when a[1] == "ls": return expired && a[^1].EndsWith("1.0.25") ? Oldest : "";
+            case "image" when a is ["image", "ls", "--no-trunc", "--format", _]:
+                return pulled ? string.Join("\n", new[] { Old, New, Oldest, Stray }.Select(id => "ghcr.io/bakhtiyorsharipov/rms-api\t" + id)) : "";
+            case "image" when a[1] == "ls": return expired && a[^1].EndsWith("1.0.25") && !removedTags.Contains(a[^1]) ? Oldest : "";
+            case "image" when a is ["image", "inspect", "--format", "{{.Created}}", _]: return "2026-12-01T00:00:00Z";
+            case "image" when a is ["image", "inspect", "--format", _, _] && a[3].StartsWith("{{json .RepoTags}}"):
+                var plain = a[4] == Oldest ? new[] { "rms-api-staging:1.0.25", "rms-client-staging:1.0.25" }.Where(t => !removedTags.Contains(t))
+                    : a[4] == Stray ? [] : new[] { "rms-api-staging:live" };
+                var refs = removedTags.Contains(Ghcr(a[4])) ? [] : new[] { Ghcr(a[4]) };
+                return JsonSerializer.Serialize(plain.Concat(refs)) + "|" + JsonSerializer.Serialize(refs);
             case "image" when a[1] == "rm":
-                Assert.EndsWith("-staging:1.0.25", a[^1]);
                 Assert.Contains("--no-prune", a);
+                Assert.True(a[^1].EndsWith("-staging:1.0.25") || a[^1] == Ghcr(Oldest) || a[^1] == Ghcr(Stray), a[^1]);
+                removedTags.Add(a[^1]);
                 break;
             case "image" when a[^1].EndsWith("1.0.25"): return Oldest;
             case "image" when a.Length == 5: return a[^1].EndsWith(Current) ? Old : New;
@@ -382,7 +395,9 @@ public sealed class StageLifecycleTests : IDockerCommands, IDisposable
         await Assert.ThrowsAsync<InvalidDataException>(() => stage.Maintain(Care.Images, null, null, false, token));
         used = false;
         await stage.Maintain(Care.Images, null, null, false, token);
-        Assert.Equal(2, writes.Count(a => a[0] == "image" && a[1] == "rm"));
+        // Both expired tags, then the pulled copy that kept the image on disk.
+        Assert.Equal(["rms-api-staging:1.0.25", "rms-client-staging:1.0.25", Ghcr(Oldest)],
+            writes.Where(a => a[0] == "image" && a[1] == "rm").Select(a => a[^1]));
         await stage.Maintain(Care.Backups, null, null, false, null);
         Assert.Equal("Plan " + Path.GetFileName(oldest), Messages[^2]);
         var approval = Messages.Last()[7..];
@@ -394,6 +409,37 @@ public sealed class StageLifecycleTests : IDockerCommands, IDisposable
         Assert.False(Directory.Exists(oldest));
         Assert.True(Directory.Exists(manual));
         Assert.Equal(3, Directory.GetDirectories(Copies).Length);
+    }
+
+    // An expired tag's pulled copy and an untagged leftover are removed. Live, previous and tagged images stay.
+    [Fact]
+    public async Task RetentionAlsoFreesPulledCopiesOfExpiredImages()
+    {
+        File.WriteAllText(Path.Combine(Logs, "release-1.0.25.json"), JsonSerializer.Serialize(new
+        {
+            environment = "Staging", version = "1.0.25", previous = "1.0.24", commit = new string('e', 40),
+            images = new { api = Oldest, client = Oldest }, backup = Path.Combine(Copies, "2026-12-20_12-00-00-000")
+        }));
+        await Deploy();
+        var stage = new Stage(this, Next);
+        expired = pulled = true;
+        await stage.Maintain(Care.Images, null, null, false, null);
+        Assert.Contains("Plan unused pulled image " + Stray[7..19], Messages);
+        await stage.Maintain(Care.Images, null, null, false, Messages.Last()[7..]);
+        var removed = writes.Where(a => a[0] == "image" && a[1] == "rm").Select(a => a[^1]).ToArray();
+        Assert.Equal(["rms-api-staging:1.0.25", "rms-client-staging:1.0.25", Ghcr(Oldest), Ghcr(Stray)], removed);
+    }
+
+    [Fact]
+    public void FailureLineKeepsDockerReasonWithoutSecrets()
+    {
+        Assert.Equal("Native Staging operation failed: Docker pull failed: net/http: TLS handshake timeout",
+            OperationsPolicy.FailureLine(new IOException("Docker pull failed: net/http: TLS handshake timeout")));
+        Assert.DoesNotContain("abc123", OperationsPolicy.FailureLine(new IOException("Docker login failed: token=abc123")));
+        Assert.Equal("Native Staging operation failed: NullReferenceException", OperationsPolicy.FailureLine(new NullReferenceException("x")));
+        Assert.Equal("Native Staging operation failed: Docker pull failed: Get \"https://ghcr.io/v2/\": EOF",
+            OperationsPolicy.Progress("Native Staging operation failed: Docker pull failed: Get \"https://ghcr.io/v2/\": EOF"));
+        Assert.Equal("Native Staging operation failed.", OperationsPolicy.Progress("Native Staging operation failed: secret=1"));
     }
 
     [Fact]

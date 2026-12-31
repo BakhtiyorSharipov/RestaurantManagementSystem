@@ -191,7 +191,7 @@ public partial class MainWindow
             var approval = preview.Single(line => line.StartsWith("Review "))[7..];
             var caution = action switch
             {
-                Care.Images => "Only the listed Staging tags will be removed. Shared layers can remain.",
+                Care.Images => "Only the listed Staging tags and unused pulled copies will be removed. Shared layers can remain.",
                 Care.Backups => "These managed backup folders will be permanently removed.",
                 Care.RemoveSandbox => $"Permanently remove this offline container and both test volumes matching {id}? The backup files stay in place.",
                 Care.Verify => "An unsuccessful test can leave sandbox resources for inspection.",

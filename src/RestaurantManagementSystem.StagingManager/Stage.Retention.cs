@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using RestaurantManagementSystem.Operations.Core;
 
 namespace Rms.Staging;
 
@@ -133,9 +134,30 @@ internal sealed partial class Stage
                     Need(Image(tag) == id && Unused(id));
                     Run("image", "rm", "--no-prune", tag);
                     report("Removed " + tag);
+                    var pulled = PulledImages.Releasable(Run, id);
+                    if (pulled.Length > 0 && Unused(id)) PulledImages.Release(Run, id, pulled);
                 }
                 ));
             }
+        }
+        // Pulled copies no version tag uses any more: leftovers of expired releases and failed attempts.
+        // Tagged images, including local Production ones, are never selected.
+        var tagged = plans.Select(p => p.Item2).ToHashSet();
+        foreach (var id in PulledImages.Images(Run))
+        {
+            if (live.ContainsValue(id) || prior.ContainsValue(id) || tagged.Contains(id) || !Unused(id) ||
+                PulledImages.Recent(Run, id, DateTimeOffset.UtcNow)) continue;
+            var pulled = PulledImages.Releasable(Run, id);
+            if (pulled.Length == 0) continue;
+            plans.Add(("unused pulled image " + id[7..19], id + "|" + string.Join(",", pulled), () =>
+            {
+                VerifyCurrent();
+                Match(active, "previousImages", Pair(previous));
+                Need(Unused(id));
+                PulledImages.Release(Run, id, pulled);
+                report("Removed unused pulled image " + id[7..19]);
+            }
+            ));
         }
     }
 }

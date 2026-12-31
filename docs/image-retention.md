@@ -40,9 +40,13 @@ when image retention was selected.
   migration-test, backup and rollback are preserved.
 - Skip image IDs used by any running or stopped container. Before each
   removal, check the reference and usage again. There is no force or prune.
-- A digest-only local GHCR reference must match an expired release receipt
-  and have no remaining tagged use. This never removes packages from GitHub.
-  Multiple references can share one image, and cached layers may still use disk.
+- Each deployment pulls `ghcr.io/bakhtiyorsharipov/rms-{api,client}@sha256`
+  and then tags it. When an expired tag is removed, its pulled copy is removed
+  too once no plain tag names that image; otherwise the image would stay on disk.
+  Untagged pulled copies older than two days and not used by any container are
+  also removed: by Staging Manager on the developer PC and by the Agent on a
+  restaurant PC. Newer ones may belong to a deployment that will retry. This
+  never removes packages from GitHub.
 - Keep backup files, release receipts, volumes, containers and build cache.
   The separate backup retention task has its own policy.
 

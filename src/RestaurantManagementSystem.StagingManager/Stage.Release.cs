@@ -108,7 +108,7 @@ internal sealed partial class Stage
             using var writer = new StreamWriter(new FileStream(log, FileMode.Append, FileAccess.Write, FileShare.ReadWrite)) { AutoFlush = true };
             writer.WriteLine($"Start time: {DateTime.Now:yyyyMMddHHmmss}");
             try { await Execute(writer); }
-            catch { writer.WriteLine("Native Staging operation failed."); throw; }
+            catch (Exception error) { writer.WriteLine(OperationsPolicy.FailureLine(error)); throw; }
             finally { writer.WriteLine($"End time: {DateTime.Now:yyyyMMddHHmmss}"); }
         });
         return token;

@@ -109,6 +109,8 @@ internal static class ScheduleResult
                 "Migration state uncertain. Inspect pending deployment." or "Staging frontend unavailable." or
                 "Docker Compose 2.20 or newer is required." or "Running Staging images changed." => e.Message,
         InvalidDataException => "Validation failed. Review task pins, Docker health and local release records.",
+        IOException e when e.Message.StartsWith("Docker ", StringComparison.Ordinal) =>
+            (e.Message.Length > 200 ? e.Message[..200] : e.Message) + " See the Staging log.",
         _ => "Operation failed. Check Docker and maintenance logs."
     };
 }

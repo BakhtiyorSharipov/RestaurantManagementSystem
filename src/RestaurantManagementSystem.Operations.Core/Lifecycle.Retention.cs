@@ -6,7 +6,9 @@ namespace RestaurantManagementSystem.Operations.Core;
 public sealed partial class Lifecycle
 {
     // Only run under the Production maintenance gate. Never remove by ID, force, or prune.
-    public void RetainImages(string version)
+    // sweepPulled also removes untagged pulled copies. Only the restaurant Agent passes it: there the
+    // Production gate also covers deployments. On a developer PC a Staging deployment may be mid-pull.
+    public void RetainImages(string version, bool sweepPulled = false)
     {
         BackupStore.Folder(Logs);
         int removed = 0;
@@ -82,6 +84,21 @@ public sealed partial class Lifecycle
                 Require(Image(tag) == id && Unused(id));
                 Run("image", "rm", "--no-prune", tag);
                 removed++;
+                var pulled = PulledImages.Releasable(Run, id);
+                if (pulled.Length > 0 && Unused(id)) removed += PulledImages.Release(Run, id, pulled);
+            }
+            if (sweepPulled)
+            {
+                var keep = live.Values.Concat(prior.Values).Concat(plans.Select(p => p.Id)).ToHashSet();
+                foreach (var id in PulledImages.Images(Run))
+                {
+                    if (keep.Contains(id) || !Unused(id) || PulledImages.Recent(Run, id, DateTimeOffset.UtcNow)) continue;
+                    var pulled = PulledImages.Releasable(Run, id);
+                    if (pulled.Length == 0) continue;
+                    Protect();
+                    Require(Unused(id));
+                    removed += PulledImages.Release(Run, id, pulled);
+                }
             }
             Status("Verified");
         }
