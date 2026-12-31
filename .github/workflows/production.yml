@@ -19,7 +19,7 @@ jobs:
       packages: read
     outputs:
       version: ${{ steps.kit.outputs.version }}
-      bundle: ${{ steps.upload.outputs.artifact-id }}
+      kit: ${{ steps.kit-upload.outputs.artifact-id }}
     steps:
       - name: Require master from this repository
         env:
@@ -27,7 +27,7 @@ jobs:
         run: |
           test "$SOURCE_REPO" = "$GITHUB_REPOSITORY"
           test "$GITHUB_HEAD_REF" = master
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
@@ -45,7 +45,7 @@ jobs:
             jq -e --arg sha "$SOURCE" '.workflow_runs[0] | .head_sha == $sha and .head_branch == "master" and .event == "push" and .conclusion == "success"' >/dev/null
           gh api --paginate "$api/tags?per_page=100" --jq '.[].name' > "$RUNNER_TEMP/tags.txt"
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-      - uses: actions/setup-dotnet@v5
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
         with:
           dotnet-version: '10.0.x'
       - name: Build release tooling
@@ -62,9 +62,63 @@ jobs:
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "Verified v$version from $(jq -r .commit "$RUNNER_TEMP/release/release.json"). No restaurant was updated." >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        id: kit-upload
+        with:
+          name: production-kit-${{ github.run_id }}-${{ github.run_attempt }}
+          if-no-files-found: error
+          retention-days: 1
+          path: |
+            ${{ runner.temp }}/release/release.json
+            ${{ runner.temp }}/release/RMS-Windows.zip
+            ${{ runner.temp }}/release/checksums.txt
+
+  # Windows version resources are written and checked only by a Windows build.
+  setup:
+    needs: verify
+    runs-on: windows-latest
+    timeout-minutes: 20
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      bundle: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Require the verified source
+        shell: bash
+        env:
+          SOURCE: ${{ github.event.pull_request.head.sha }}
+        run: test "$(git rev-parse HEAD)" = "$SOURCE"
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
+        with:
+          artifact-ids: ${{ needs.verify.outputs.kit }}
+          path: ${{ runner.temp }}/release
+          merge-multiple: true
       - name: Build standalone Windows setup with the exact approved kit
-        run: dotnet run --project src/RestaurantManagementSystem.Release -c Release --no-build -- build-setup --root . --dir "$RUNNER_TEMP/release"
-      - uses: actions/upload-artifact@v4
+        shell: bash
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          set -euo pipefail
+          dotnet build src/RestaurantManagementSystem.Release -c Release
+          dotnet run --project src/RestaurantManagementSystem.Release -c Release --no-build -- build-setup --root . --dir "$RUNNER_TEMP/release"
+          jq -e --arg v "$VERSION" '.version == $v' "$RUNNER_TEMP/release/release.json" >/dev/null
+      - name: Check the packaged executables offline
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'release'
+          foreach ($exe in "$dir/agent-build/RMS-Agent.exe", "$dir/RMS-Setup.exe") {
+            $process = Start-Process $exe -ArgumentList '--check-package' -PassThru -Wait -WindowStyle Hidden
+            if ($process.ExitCode -ne 0) { throw "$exe offline check failed with exit code $($process.ExitCode)." }
+          }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         id: upload
         if: github.event.pull_request.merged == true
         with:
@@ -78,9 +132,11 @@ jobs:
             ${{ runner.temp }}/release/RMS-Setup.exe
 
   publish:
-    needs: verify
+    needs: [verify, setup]
     if: github.event.action == 'closed' && github.event.pull_request.merged == true && github.ref == 'refs/heads/production'
     concurrency: production-publication
+    # Configure required reviewers for this environment in the repository settings.
+    environment: production
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -90,9 +146,9 @@ jobs:
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         with:
           cosign-release: 'v3.1.7'
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
         with:
-          artifact-ids: ${{ needs.verify.outputs.bundle }}
+          artifact-ids: ${{ needs.setup.outputs.bundle }}
           merge-multiple: true
       - name: Publish a new version without changing any restaurant
         env:

@@ -3,3 +3,8 @@ dist
 .git
 .vite
 *.log
+# Vite would bake local VITE_* values into the bundle.
+.env
+.env.*
+.idea
+.vscode

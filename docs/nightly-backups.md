@@ -29,7 +29,7 @@ Docker Desktop. The task runs only while its Windows account is signed in.
 
 ## Where the job runs
 
-- Restaurant PCs: RMS-Agent runs the native backup from the RMS-Production-Backup
+- Restaurant PCs: RMS-Agent runs the native backup from the RMS-Restaurant-Backup
   task that Setup registers. Manager shows its state and the newest Nightly receipt.
 - Development PC: Staging Manager runs it (`--scheduled Backup 02:00-Rotate`).
   Create, Repair, Pause and Enable it under **Schedules**. Rotate also expires
@@ -62,7 +62,7 @@ Compose file fails the task pin until reviewed and repaired. Check the task
 History and Task Scheduler.
 
 ~~~powershell
-Disable-ScheduledTask -TaskName RMS-Production-Backup
+Disable-ScheduledTask -TaskName RMS-Restaurant-Backup
 ~~~
 
 Disabling prevents future starts. Allow a running backup to finish. Keep a

@@ -170,8 +170,9 @@ internal sealed partial class Stage(string root, string current, IDockerCommands
         finally { Run("exec", db, "rm", "-f", temp); }
         Need(Inspect(current, Service.Database).Id == db);
         Inspect(current, Service.Api);
-        var helper = Id(Run("create", "--pull=never", "--network", "none", "--mount",
-            "type=volume,source=rms-staging_staging_restaurant_uploads,target=/files,readonly", "alpine:3.21", "sleep", "3600"));
+        // Staging Compose already pulls the database image, so a fresh developer PC has it.
+        var helper = Id(Run("create", "--pull=never", "--network", "none", "--entrypoint", "sleep", "--mount",
+            "type=volume,source=rms-staging_staging_restaurant_uploads,target=/files,readonly", Lifecycle.HelperImage, "3600"));
         try
         {
             Run("start", helper);

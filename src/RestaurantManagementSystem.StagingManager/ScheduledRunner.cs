@@ -1,4 +1,4 @@
-using RestaurantManagementSystem.Manager.Core;
+﻿using RestaurantManagementSystem.Manager.Core;
 using RestaurantManagementSystem.Operations.Core;
 using System.Globalization;
 
@@ -60,6 +60,8 @@ internal static class ScheduledRunner
                 tasks.VerifyRunning(plan);
                 await stage.ReleaseAsync(null, build, token, Operations.Latest);
                 outcome = "Staging deployed";
+                // Expire the now-older images without waiting for 03:00. The task keeps its own scope, pin and pause state.
+                tasks.RequestRetention();
                 return 0;
             }
 
@@ -76,23 +78,30 @@ internal static class ScheduledRunner
                 await stage.Maintain(action, null, null, false, token);
             }
 
+            Exception? production = null;
             if (plan.Options != "Staging")
             {
-                const string storage = @"D:\RMS";
-                var site = AgentRegistration.ReadRelease(root, storage);
-                await MaintenanceGate.RunAsync(site, _ =>
+                try
                 {
-                    tasks.VerifyRunning(plan);
-                    var cli = DockerPaths.Current().Cli ?? throw new FileNotFoundException();
-                    var lifecycle = new Lifecycle(root, storage, new LocalCommands(cli, root), Console.WriteLine);
-                    if (plan.Id == Job.Images) lifecycle.RetainImages(site.Version);
-                    else outcome = lifecycle.ScheduledBackup(TimeOnly.ParseExact(plan.Options[..5], "HH:mm", CultureInfo.InvariantCulture),
-                        plan.Options.EndsWith("-Rotate", StringComparison.Ordinal)
-                            ? () => Cleanup(Care.Backups).GetAwaiter().GetResult() : null);
-                    return Task.CompletedTask;
-                });
+                    const string storage = @"D:\RMS";
+                    var site = AgentRegistration.ReadRelease(root, storage);
+                    await MaintenanceGate.RunAsync(site, _ =>
+                    {
+                        tasks.VerifyRunning(plan);
+                        var cli = DockerPaths.Current().Cli ?? throw new FileNotFoundException();
+                        var lifecycle = new Lifecycle(root, storage, new LocalCommands(cli, root), Console.WriteLine);
+                        if (plan.Id == Job.Images) lifecycle.RetainImages(site.Version);
+                        else outcome = lifecycle.ScheduledBackup(TimeOnly.ParseExact(plan.Options[..5], "HH:mm", CultureInfo.InvariantCulture),
+                            plan.Options.EndsWith("-Rotate", StringComparison.Ordinal)
+                                ? () => Cleanup(Care.Backups).GetAwaiter().GetResult() : null);
+                        return Task.CompletedTask;
+                    });
+                }
+                // Each environment is independent: a Production problem must not stop Staging cleanup.
+                catch (Exception error) when (plan.Options == "Both") { production = error; }
             }
             if (plan.Options is "Staging" or "Both") await Cleanup(Care.Images);
+            if (production != null) throw production;
             if (plan.Id == Job.Images) outcome = "Image retention check completed";
             return 0;
         }

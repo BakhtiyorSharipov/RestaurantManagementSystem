@@ -9,19 +9,20 @@ on:
 permissions:
   contents: read
 
+# Cancel superseded pull request runs only. Every master commit keeps its images and build cache.
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.ref }}-${{ github.event_name == 'push' && github.sha || 'pr' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   backend:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - uses: actions/setup-dotnet@v5
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
         with:
           dotnet-version: '10.0.x'
       - run: dotnet build RestaurantManagementSystem.sln -c Release
@@ -34,10 +35,10 @@ jobs:
       run:
         working-directory: src/RestaurantManagementSystem.Client
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '22'
           cache: npm
@@ -49,7 +50,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
       - name: Validate Compose without starting services
@@ -70,10 +71,10 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - uses: actions/setup-dotnet@v5
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
         with:
           dotnet-version: '10.0.x'
       - name: Test native Staging lifecycle, release promotion, maintenance, repair and Manager update handoff
@@ -113,7 +114,7 @@ jobs:
           $manager = Get-Item staging-manager/RMS-Staging-Manager.exe
           if ($manager.Length -le 0 -or $manager.Length -gt 8MB) { throw "Expected a small framework-dependent Manager." }
           if (!$manager.VersionInfo.ProductVersion.EndsWith("+$env:GITHUB_SHA")) { throw "Unexpected Manager revision." }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: github.event_name == 'push' && github.ref == 'refs/heads/master'
         with:
           name: RMS-Staging-Manager
@@ -121,7 +122,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: github.event_name == 'push' && github.ref == 'refs/heads/master'
         with:
           name: RMS-Manager-Preview
@@ -137,9 +138,10 @@ jobs:
       contents: read
       packages: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
+          fetch-depth: 30
       - name: Remove local database settings from the runner checkout
         shell: python
         run: |
@@ -154,8 +156,6 @@ jobs:
       - name: Test Docker download retries without a daemon
         run: bash tests/docker-download.sh
       - name: Build both images before publishing either
-        env:
-          PREVIOUS_MASTER: ${{ github.event.before }}
         run: |
           set -euo pipefail
           registry="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}"
@@ -163,21 +163,23 @@ jobs:
           client="$registry/rms-client:sha-$GITHUB_SHA"
           labels=(--label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
                   --label "org.opencontainers.image.revision=$GITHUB_SHA")
-          # Only import caches from the previous master push. On a miss, build normally.
+          # Import the cache of the newest published master ancestor, so a failed or skipped
+          # run does not force a full rebuild. Pull requests reuse it read-only.
           # BuildKit checks the Dockerfile, base images and COPY inputs. Never retag an old revision.
           build_image() {
             local tag="$1"
             shift
             local cache=()
-            if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/master &&
-                  "$PREVIOUS_MASTER" =~ ^[0-9a-f]{40}$ && ! "$PREVIOUS_MASTER" =~ ^0+$ ]]; then
-              local prior="${tag%:*}:sha-$PREVIOUS_MASTER"
+            local commit
+            for commit in $(git rev-list --first-parent --max-count=25 HEAD~1 2>/dev/null); do
+              local prior="${tag%:*}:sha-$commit"
               if docker buildx imagetools inspect "$prior" >/dev/null 2>&1; then
                 cache=(--cache-from "type=registry,ref=$prior")
-              else
-                echo "::notice::No prior image available for $tag. Building from scratch."
+                echo "Using build cache from $prior"
+                break
               fi
-            fi
+            done
+            if [[ ${#cache[@]} -eq 0 ]]; then echo "::notice::No prior image available for $tag. Building from scratch."; fi
             source scripts/docker-download.sh
             docker_download build --pull --build-arg BUILDKIT_INLINE_CACHE=1 "${cache[@]}" "${labels[@]}" -t "$tag" "$@"
             test "$(docker image inspect "$tag" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')" = "$GITHUB_SHA"
