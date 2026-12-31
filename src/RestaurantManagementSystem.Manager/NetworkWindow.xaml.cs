@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.IO;
 using System.Net;
 using System.Net.Http;
@@ -17,8 +17,9 @@ public partial class NetworkWindow : Window
     {
         public string Label => $"{Adapter}    {Ip}    •    {(Private ? "Private" : "Check Windows profile")}";
     }
-    private sealed record Snapshot(Link[] Links, string Rule, string Bound);
+    private sealed record Snapshot(Link[] Links, string Rule, string Bound, bool BroadDocker = false);
     private string _bound = "";
+    private bool _broad;
     private static readonly (string Route, string Hint)[] Devices =
     [
         ("cashier", "Sign in with a Cashier account. Test adding an item to the cart."),
@@ -84,6 +85,7 @@ public partial class NetworkWindow : Window
             var data = await Task.Run(ReadNetwork);
             _rule = data.Rule;
             _bound = data.Bound;
+            _broad = data.BroadDocker;
             Adapters.ItemsSource = data.Links;
             var match = data.Links.FirstOrDefault(x => x.Index == _last?.Index && x.Ip == _last.Ip);
             if (_last != null && match != _last)
@@ -118,7 +120,7 @@ public partial class NetworkWindow : Window
             "Absent" => "No RMS rule found. Only allow access on a trusted Windows Private network.",
             "Conflict" => "This rule name belongs to another configuration. Ask an administrator to review it.",
             _ => "Rule status unavailable. Administrator approval is required to check and apply changes."
-        };
+        } + (_broad ? " Warning: a Docker Desktop firewall rule also allows other networks, such as public Wi-Fi. Turn it off in Windows Defender Firewall → Allowed apps (Public) so only the RMS rule applies." : "");
     }
 
     private async void SelectAdapter(object sender, SelectionChangedEventArgs e)

@@ -1,4 +1,4 @@
-using RestaurantManagementSystem.Operations.Core;
+﻿using RestaurantManagementSystem.Operations.Core;
 
 namespace RestaurantManagementSystem.Manager.Core;
 
@@ -21,6 +21,16 @@ public sealed class KitMaintenance(string root, ProductionRecords records)
         operations.Engine();
         operations.Backup(version.ToString(), "Manual");
     }
+
+    // Manager's caller holds the shared maintenance gate. Throws NotSupportedException for older API images.
+    public void ResetOwner(Version version, string password)
+    {
+        if (ReleasePolicy.InstalledVersion(root) != version || records.Pending) throw new InvalidDataException();
+        Operations(root, _ => { }).ResetOwner(version.ToString(), password);
+    }
+
+    // Manager's caller holds the shared maintenance gate. Returns Finished or Reverted.
+    public string ResolvePending() => Operations(root, _ => { }).ResolvePending();
 
     public Task RollbackAsync(Version version, string previous) =>
         MaintenanceGate.RunAsync(new Restaurant(Deployment.Production, version.ToString()), _ =>

@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -79,8 +79,10 @@ public sealed class ReleaseTests
             var folder = Directory.CreateDirectory(Path.Combine(root, "Manager")).FullName;
             var exe = Path.Combine(folder, "RMS-Manager.exe");
             var script = Path.Combine(folder, "maintenance.ps1");
-            var deployment = Path.Combine(Directory.CreateDirectory(Path.Combine(root,"scripts")).FullName, "deploy.ps1");
+            var scripts = Directory.CreateDirectory(Path.Combine(root,"scripts")).FullName;
+            var deployment = Path.Combine(scripts, "restaurant-release.json");
             File.WriteAllText(deployment, "pinned");
+            File.WriteAllText(Path.Combine(scripts, "kit-format.txt"), "native-v2");
             File.WriteAllText(Path.Combine(root, ".env"), "RMS_VERSION=1.0.19");
             File.WriteAllText(Path.Combine(root, "docker-compose.yml"), "existing compose");
             File.WriteAllText(exe, "old Manager");

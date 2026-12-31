@@ -1,4 +1,4 @@
-using System.Formats.Tar;
+﻿using System.Formats.Tar;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -41,12 +41,12 @@ public sealed class KitMaintenanceTests : IDisposable
         public string Schema = Initial, Active = Old;
         public bool FailSwitch, FailMigration, Foreign, Missing, BadHash;
         public string? Owner, MigrateTo;
-        public bool SharedNetwork, InUse, MissingPrior;
+        public bool SharedNetwork, InUse, MissingPrior, OwnerReset = true;
         public readonly HashSet<string> Pulled = [], Removed = [];
         public static string Ghcr(string id) => "ghcr.io/bakhtiyorsharipov/rms-api@" + id;
         private byte[] uploads = Archive();
         private readonly Dictionary<string, string> tags = [];
-        private static string Image(string key) => "sha256:" + new string(key.EndsWith(Old) ? '1' : key.EndsWith("1.0.0") ? '0' : '2', 64);
+        private static string Image(string key) => "sha256:" + new string(key.EndsWith(Old) ? '1' : key.EndsWith("1.0.0") ? '0' : key.EndsWith("1.0.3") ? '3' : '2', 64);
 
         public string Run(string[] args, string? version = null, string? input = null)
         {
@@ -81,6 +81,7 @@ public sealed class KitMaintenanceTests : IDisposable
                 if (cmd.Contains("efbundle") && FailMigration) throw new IOException();
                 if (cmd.Contains("efbundle") && MigrateTo != null) Schema = MigrateTo;
                 if (cmd.EndsWith("--seed-owner")) Owner = input;
+                if (cmd.EndsWith("--reset-owner")) Owner = "reset:" + input;
                 if (args.Contains("up") && !cmd.EndsWith(" db"))
                 {
                     Active = version!;
@@ -140,6 +141,8 @@ public sealed class KitMaintenanceTests : IDisposable
             if (args is ["image", "ls", "--format", _]) return string.Join('\n', tags.Keys);
             if (args is ["ps", "-aq", "--no-trunc", "--filter", var filter]) return filter.EndsWith("postgres_data") ? Db : Api;
             if (args[0] == "tag") tags[args[2]] = Image(args[1]);
+            if (args is ["image", "inspect", "--format", var label, _] && label.Contains(Lifecycle.OwnerResetLabel))
+                return OwnerReset ? "1" : "<no value>";
             if (args is ["image", "inspect", "--format", var format, var target] && format.StartsWith("{{json .RepoTags}}"))
             {
                 // The expired 1.0.0 image keeps plain tags until both are removed. Stray images only have a pulled copy.
@@ -169,7 +172,8 @@ public sealed class KitMaintenanceTests : IDisposable
         }
     }
 
-    private Lifecycle Ops(Fake fake) => new(Root, Root, fake, _ => { }) { Probe = _ => { }, Space = _ => { } };
+    private Lifecycle Ops(Fake fake, Action<string>? space = null) =>
+        new(Root, Root, fake, _ => { }) { Probe = _ => { }, Space = space ?? (_ => { }) };
     private void Create()
     {
         Directory.CreateDirectory(Root);
@@ -247,6 +251,28 @@ public sealed class KitMaintenanceTests : IDisposable
         Assert.DoesNotContain(fake.Calls, x => x.Contains("staging") || x.Contains("prune -"));
     }
 
+    // A newer release that was rolled back is never a rollback target, so its images expire too.
+    [Theory]
+    [InlineData(true, 2)]
+    [InlineData(false, 0)]
+    public void RetentionRemovesRolledBackNewerReleaseOnlyWithItsRollbackReceipt(bool rolledBack, int count)
+    {
+        var fake = Existing();
+        var ops = Ops(fake);
+        Assert.True(ops.Deploy(Old, Next, Plan(Next)));
+        var id = "sha256:" + new string('3', 64);
+        File.WriteAllText(Path.Combine(Records.Logs, "release-1.0.3.json"), JsonSerializer.Serialize(new
+        {
+            version = "1.0.3", environment = "Production", images = new { api = id, client = id }
+        }));
+        if (rolledBack) File.WriteAllText(Path.Combine(Records.Logs, "rollback-1.0.3.json"), "{}");
+        fake.Calls.Clear();
+        ops.RetainImages(Next);
+        var removals = fake.Calls.Where(x => x.StartsWith("image rm")).ToArray();
+        Assert.Equal(count, removals.Length);
+        Assert.All(removals, x => Assert.Matches(@"^image rm --no-prune rms-(api|client):1\.0\.3$", x));
+    }
+
     // The Agent sweep removes the expired image's pulled copy and an old untagged leftover,
     // but keeps a recent build that a deployment may still tag, and anything a container uses.
     [Theory]
@@ -282,6 +308,7 @@ public sealed class KitMaintenanceTests : IDisposable
         "Error response from daemon: Get \"https://ghcr.io/v2/\": net/http: TLS handshake timeout")]
     [InlineData("pulling\nlogin failed: token=abc123 rejected", "login failed: token=[redacted] rejected")]
     [InlineData("", "")]
+    [InlineData("invalid POSTGRES_PASSWORD=abc JWT_SECRET=xyz", "invalid POSTGRES_PASSWORD=[redacted] JWT_SECRET=[redacted]")]
     public void DockerErrorSummaryKeepsLastLineWithoutSecrets(string error, string expected) =>
         Assert.Equal(expected, LocalCommands.Summary(error));
 
@@ -335,6 +362,88 @@ public sealed class KitMaintenanceTests : IDisposable
         Assert.True(Records.Pending);
         Assert.Throws<InvalidDataException>(() => Ops(fake).Deploy(Old, Next, Plan(Next)));
         Assert.DoesNotContain(fake.Calls, c => c.Contains(" up "));
+    }
+
+    // Power cut before migrations: the database is unchanged, so the previous version comes back.
+    [Fact]
+    public void InterruptedUpdateBeforeMigrationsIsReverted()
+    {
+        var fake = Existing();
+        fake.FailMigration = true;
+        Assert.Throws<IOException>(() => Ops(fake).Deploy(Old, Next, Plan(Next)));
+        fake.FailMigration = false;
+        Assert.Equal("Reverted", Ops(fake).ResolvePending());
+        Assert.False(Records.Pending);
+        Assert.Equal(Old, fake.Active);
+        Assert.Equal(Old, ReleasePolicy.InstalledVersion(Root)!.ToString());
+        Assert.Single(Directory.GetFiles(Records.Logs, "failed-*.json"));
+    }
+
+    // Power cut after migrations: the database must never be downgraded, so the update is finished.
+    [Fact]
+    public void InterruptedUpdateAfterMigrationsIsFinished()
+    {
+        var fake = Existing();
+        fake.MigrateTo = Initial + "\n20260102000000_Next";
+        Assert.Throws<InvalidDataException>(() => Ops(fake).Deploy(Old, Next, Plan(Next)));
+        Assert.True(Records.Pending);
+        Assert.Equal(Old, fake.Active);
+        Assert.Equal("Finished", Ops(fake).ResolvePending());
+        Assert.False(Records.Pending);
+        Assert.Equal(Next, fake.Active);
+        Assert.Equal(Next, ReleasePolicy.InstalledVersion(Root)!.ToString());
+        using var receipt = JsonDocument.Parse(File.ReadAllText(Path.Combine(Records.Logs, $"release-{Next}.json")));
+        Assert.Contains("20260102000000_Next", receipt.RootElement.GetProperty("migrationsAfter").GetString());
+    }
+
+    // Power cut after .env was switched but before the receipt was written.
+    [Fact]
+    public void InterruptedUpdateAfterSwitchIsVerifiedAndKept()
+    {
+        var fake = Existing();
+        Assert.True(Ops(fake).Deploy(Old, Next, Plan(Next)));
+        var receipt = Path.Combine(Records.Logs, $"release-{Next}.json");
+        File.Move(receipt, Path.Combine(Records.Logs, "pending-release.json"));
+        Assert.Equal("Finished", Ops(fake).ResolvePending());
+        Assert.True(File.Exists(receipt));
+        Assert.Equal(Next, fake.Active);
+    }
+
+    [Fact]
+    public void InterruptedUpdateIsNotResolvedWhenThePreUpdateBackupIsDamaged()
+    {
+        var fake = Existing();
+        fake.FailMigration = true;
+        Assert.Throws<IOException>(() => Ops(fake).Deploy(Old, Next, Plan(Next)));
+        fake.FailMigration = false;
+        var backup = BackupStore.List(Records.Backups).Single(x => x.Kind == "PreRelease");
+        File.AppendAllText(Path.Combine(backup.Folder, "database.dump"), "damage");
+        Assert.Throws<InvalidDataException>(() => Ops(fake).ResolvePending());
+        Assert.True(Records.Pending);
+    }
+
+    [Fact]
+    public void OwnerResetSendsThePasswordOnlyThroughStdin()
+    {
+        var fake = Existing();
+        const string password = "New.Owner-Pass2027";
+        Ops(fake).ResetOwner(Old, password);
+        Assert.Equal("reset:" + password, fake.Owner);
+        Assert.DoesNotContain(fake.Calls, c => c.Contains(password));
+        Assert.Single(fake.Calls, c => c.EndsWith("--pull never api --reset-owner"));
+    }
+
+    [Theory]
+    [InlineData(false, "New.Owner-Pass2027")]
+    [InlineData(true, "short")]
+    [InlineData(true, "has space in password")]
+    public void OwnerResetNeverRunsOnOlderImagesOrWithWeakPasswords(bool supported, string password)
+    {
+        var fake = Existing();
+        fake.OwnerReset = supported;
+        Assert.ThrowsAny<Exception>(() => Ops(fake).ResetOwner(Old, password));
+        Assert.DoesNotContain(fake.Calls, c => c.Contains("--reset-owner"));
+        Assert.Null(fake.Owner);
     }
 
     [Fact]
@@ -393,10 +502,8 @@ public sealed class KitMaintenanceTests : IDisposable
         else Assert.Contains("start " + Client, fake.Calls);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void ResumeAndRetirePreserveBackupAndUnrecognizedFiles(bool native)
+    [Fact]
+    public void ResumeAndRetirePreserveBackupAndUnrecognizedFiles()
     {
         var fake = new Fake(Root);
         var ops = Ops(fake);
@@ -411,9 +518,7 @@ public sealed class KitMaintenanceTests : IDisposable
         Add("src/RestaurantManagementSystem.Infrastructure/Migrations/20260101000000_Test.cs");
         Add("docs/manager.md");
         Add("docs/windows-install.md");
-        if (native) Add(RestaurantSchedule.FormatFile, "native-v2");
-        else foreach (var name in "windows-kit install-restaurant restaurant-tasks environment backup backup-policy nightly-backup staging-retention restore deploy production-release update rollback rollback-policy image-policy image-retention".Split(' '))
-            Add($"scripts/{name}.ps1");
+        Add(RestaurantSchedule.FormatFile, "native-v2");
         Add("Manager/RMS-Agent.exe");
         Add("Manager/unknown.txt");
         var pin = RestaurantSchedule.InstalledPin(Root);
@@ -462,8 +567,12 @@ public sealed class KitMaintenanceTests : IDisposable
         var copies = BackupStore.List(dest.FullName);
         Assert.Equal(4, copies.Length);
         File.AppendAllText(Path.Combine(copies[0].Folder, "database.dump"), "damage");
-        Assert.Throws<InvalidDataException>(() => drive.Execute("Copy", true));
-        Assert.Equal(4, dest.GetDirectories().Length);
+        Assert.Throws<InvalidDataException>(() => drive.Execute("Verify", true));
+        // A damaged copy must not stop new copies. It leaves the history but stays on the drive for review.
+        Ops(fake).Backup(Old, "Manual");
+        Assert.StartsWith("Verified 2", drive.Execute("Copy", true));
+        Assert.StartsWith("Verified 4 copies", drive.Execute("Verify", true));
+        Assert.Equal(5, dest.GetDirectories().Length);
         Assert.StartsWith("Disabled", drive.Execute("Disable", true));
     }
 
@@ -488,6 +597,51 @@ public sealed class KitMaintenanceTests : IDisposable
         Assert.Equal(5, all.Count(x => x.Kind == "Nightly"));
         Assert.Equal(3, all.Count(x => x.Kind == "PreRelease"));
         Assert.Single(all, x => x.Kind == "Manual");
+    }
+
+    void Published(string id, string kind)
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(Records.Backups, id));
+        foreach (var file in new[] { "database.dump", "uploads.tar.gz", "images.txt" })
+            File.WriteAllText(Path.Combine(folder.FullName, file), "content");
+        BackupStore.Publish(folder.FullName, kind);
+    }
+
+    [Fact]
+    public void DamagedOlderBackupIsKeptAndDoesNotStopTheNightlyBackup()
+    {
+        var fake = Existing();
+        var ops = Ops(fake);
+        for (int i = 1; i <= 7; i++) Published($"2026-01-{i:D2}_02-00-00-000", "Nightly");
+        File.AppendAllText(Path.Combine(Records.Backups, "2026-01-03_02-00-00-000", "database.dump"), "damage");
+        var result = ops.NightlyCore(DateTime.Today.AddHours(3), _ => { });
+        Assert.Contains("Damaged backup folder kept for review: 2026-01-03_02-00-00-000", result);
+        Assert.True(Directory.Exists(Path.Combine(Records.Backups, "2026-01-03_02-00-00-000")));
+        Assert.Equal(5, BackupStore.List(Records.Backups, new List<string>()).Count(x => x.Kind == "Nightly"));
+        var log = Path.Combine(Records.Logs, $"backup-{DateTime.Today:yyyy-MM-dd}.log");
+        Assert.StartsWith("Backup recorded, but a damaged", ProductionRecords.NightlyEvent(log));
+    }
+
+    [Fact]
+    public void ClockGoingBackwardsNeverExpiresTheNewBackup()
+    {
+        var fake = Existing();
+        var ops = Ops(fake);
+        for (int i = 1; i <= 6; i++) Published($"2099-01-{i:D2}_02-00-00-000", "Nightly");
+        var result = ops.NightlyCore(DateTime.Today.AddHours(3), _ => { });
+        Assert.Contains("Rotation skipped", result);
+        Assert.Equal(7, BackupStore.List(Records.Backups).Count(x => x.Kind == "Nightly"));
+    }
+
+    [Fact]
+    public void LowDiskSpaceIsNamedInTheNightlyLog()
+    {
+        var fake = Existing();
+        var log = Path.Combine(Records.Logs, $"backup-{DateTime.Today:yyyy-MM-dd}.log");
+        Assert.ThrowsAny<Exception>(() => Ops(fake, space: _ => throw new IOException("Less than 10 GiB free on D:\\"))
+            .NightlyCore(DateTime.Today.AddHours(3), _ => { }));
+        Assert.Contains("(Less than 10 GiB free on D:\\)", File.ReadAllText(log));
+        Assert.StartsWith("The backup drive needs at least 10 GiB free", ProductionRecords.NightlyEvent(log));
     }
 
     [Fact]

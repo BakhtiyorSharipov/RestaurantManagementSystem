@@ -65,4 +65,7 @@ ENV ASPNETCORE_HTTP_PORTS=8080
 
 EXPOSE 8080
 
+# Manager offers the owner password reset only for images that support --reset-owner.
+LABEL org.rms.owner-reset="1"
+
 ENTRYPOINT ["dotnet", "RestaurantManagementSystem.API.dll"]

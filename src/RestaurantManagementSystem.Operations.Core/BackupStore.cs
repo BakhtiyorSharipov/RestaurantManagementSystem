@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
 
@@ -85,11 +85,22 @@ public static class BackupStore
         return new(id, kind, folder, Digest(path), hashes);
     }
 
-    internal static BackupSnapshot[] List(string root)
+    // Strict by default. With a damaged list, invalid folders are skipped and named so they can be reported and kept.
+    internal static BackupSnapshot[] List(string root, List<string>? damaged = null)
     {
         Folder(root);
         return Directory.GetDirectories(root).Where(x => Valid(Path.GetFileName(x)) && File.Exists(Path.Combine(x, Receipt)))
-            .OrderDescending(StringComparer.Ordinal).Select(Verify).ToArray();
+            .OrderDescending(StringComparer.Ordinal).Select(folder =>
+            {
+                if (damaged == null) return Verify(folder);
+                try { return Verify(folder); }
+                catch (Exception error) when (error is IOException or InvalidDataException or JsonException
+                    or KeyNotFoundException or UnauthorizedAccessException)
+                {
+                    damaged.Add(Path.GetFileName(folder));
+                    return null;
+                }
+            }).OfType<BackupSnapshot>().ToArray();
     }
 
     internal static BackupSnapshot Copy(BackupSnapshot source, string target)
@@ -117,10 +128,14 @@ public static class BackupStore
         Directory.Delete(old.Folder);
     }
 
-    internal static void Rotate(string folder)
+    // Damaged folders are never counted or deleted. Returns false without deleting anything when the
+    // backup just created is not the newest, which means the PC clock went backwards.
+    internal static bool Rotate(string folder, string? created = null, List<string>? damaged = null)
     {
-        var all = List(folder);
+        var all = List(folder, damaged);
+        if (created != null && all.FirstOrDefault()?.Id != created) return false;
         foreach (var old in all.Where(x => x.Kind == "Nightly").Skip(5)
             .Concat(all.Where(x => x.Kind == "PreRelease").Skip(3))) Expire(old);
+        return true;
     }
 }

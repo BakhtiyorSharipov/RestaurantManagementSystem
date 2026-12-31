@@ -1,4 +1,4 @@
-using RestaurantManagementSystem.Manager.Core;
+﻿using RestaurantManagementSystem.Manager.Core;
 using RestaurantManagementSystem.Operations.Core;
 
 namespace RestaurantManagementSystem.Manager.Tests;
@@ -84,12 +84,23 @@ public sealed class AgentTests
     }
 
     [Fact]
-    public async Task TimeoutDoesNotLoopLaunch()
+    public async Task TimeoutRetriesABoundedNumberOfTimes()
     {
-        var host = new Simulation(false, false, false, false) { Offline = 100 };
+        var host = new Simulation(false, false, false, false, false) { Offline = 10_000 };
         await host.Run();
-        Assert.Equal((1,36,0), (host.Starts, host.Waits, host.Repairs));
+        var attempts = AgentSupervisor.SlowStartAttempts;
+        Assert.Equal((attempts, attempts * AgentSupervisor.EngineChecks, 0), (host.Starts, host.Waits, host.Repairs));
         Assert.Contains(new AgentEvent(AgentState.Attention, Failure.Timeout), host.Events);
+    }
+
+    [Fact]
+    public async Task VerySlowDockerStartRecoversOnTheNextAttemptWithoutAttention()
+    {
+        var host = new Simulation(false, false, true) { Offline = AgentSupervisor.EngineChecks + 10 };
+        await host.Run();
+        Assert.Equal((2, 1), (host.Starts, host.Repairs));
+        Assert.DoesNotContain(host.Events, e => e.State == AgentState.Attention);
+        Assert.Contains(new AgentEvent(AgentState.Ready), host.Events);
     }
 
     [Fact]
@@ -107,6 +118,16 @@ public sealed class AgentTests
         await host.Run();
         Assert.Equal(1, host.Repairs);
         Assert.Contains(new AgentEvent(AgentState.Attention, Failure.Identity), host.Events);
+    }
+
+    [Fact]
+    public async Task LongPendingUpdateAsksForResolutionOnce()
+    {
+        var ticks = AgentSupervisor.InterruptedAfterTicks + 5;
+        var host = new Simulation(Enumerable.Repeat(true, 1).ToArray()) { Pending = ticks };
+        await host.Run();
+        Assert.Single(host.Events, e => e == new AgentEvent(AgentState.Attention, Failure.Pending));
+        Assert.Contains(new AgentEvent(AgentState.Ready), host.Events);
     }
 
     [Fact]
@@ -170,7 +191,8 @@ public sealed class AgentTests
         {
             var root = Path.Combine(temp.FullName,"RMS");
             var scripts = Directory.CreateDirectory(Path.Combine(root,"scripts")).FullName;
-            File.WriteAllText(Path.Combine(scripts, "deploy.ps1"), "fixture");
+            File.WriteAllText(Path.Combine(scripts, "kit-format.txt"), "native-v2");
+            File.WriteAllText(Path.Combine(scripts, "restaurant-release.json"), "{}");
             File.WriteAllText(Path.Combine(root, "docker-compose.yml"), "fixture");
             File.WriteAllText(Path.Combine(root, ".env"), "RMS_VERSION=1.0.26");
             var manager = Path.Combine(root, "Manager", "RMS-Manager.exe");

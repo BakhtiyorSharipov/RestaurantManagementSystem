@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.HttpOverrides;
+﻿using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.FileProviders;
 using RestaurantManagementSystem.API;
@@ -11,9 +11,11 @@ using RestaurantManagementSystem.Infrastructure;
 using RestaurantManagementSystem.Infrastructure.Persistence;
 using RestaurantManagementSystem.Infrastructure.Persistence.Seed;
 
+// One-shot commands run by Setup and Manager. Both read the owner password from stdin and exit.
 var setupOwner = args is ["--seed-owner"];
-var builder = WebApplication.CreateBuilder(setupOwner ? Array.Empty<string>() : args);
-if (setupOwner)
+var resetOwner = args is ["--reset-owner"];
+var builder = WebApplication.CreateBuilder(setupOwner || resetOwner ? Array.Empty<string>() : args);
+if (setupOwner || resetOwner)
 {
     var password = await Console.In.ReadLineAsync();
     if (password is null || !System.Text.RegularExpressions.Regex.IsMatch(password, @"\A[A-Za-z0-9._!@%+-]{14,64}\z"))
@@ -65,6 +67,12 @@ using (IServiceScope scope = app.Services.CreateScope())
 
     var seeder = scope.ServiceProvider
         .GetRequiredService<InitialAdminSeeder>();
+
+    if (resetOwner)
+    {
+        await seeder.ResetOwnerAsync();
+        return;
+    }
 
     await seeder.SeedAsync(requireEmpty: setupOwner);
     if (setupOwner) return;

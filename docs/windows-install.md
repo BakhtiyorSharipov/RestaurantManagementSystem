@@ -1,6 +1,6 @@
 # Install a new Windows restaurant server
 
-> **Native kit**. New releases contain a scripts/kit-format.txt marker and release manifest. Use the verified RMS-Setup.exe for installation and Resume, Manager for updates and backups, and the installed Agent for scheduled work. The repository no longer contains PowerShell installers. Installations from 1.0.20-1.0.26 keep their own installed scripts until Setup Resume replaces their tasks with Agent tasks. Never copy scripts into a native installation.
+> **Native kit**. New releases contain a scripts/kit-format.txt marker and release manifest. Use the verified RMS-Setup.exe for installation and Resume, Manager for updates and backups, and the installed Agent for scheduled work. The repository no longer contains PowerShell installers. Installations from before the native kit (1.0.20-1.0.26) are not supported: copy their backups, remove them and install fresh. Never copy scripts into a native installation.
 
 Use one dedicated x64 PC per restaurant. Check the approved version in
 scripts\restaurant-release.json. No developer checkout, Rider, Git, Node or .NET SDK is needed.
@@ -9,16 +9,15 @@ Use the update workflow for existing servers. Never copy another restaurant's
 
 ## Existing installations
 
-To upgrade a v1.0.19 Manager, close Manager and use a verified v1.0.20 or
-later RMS-Setup.exe. Expect **Existing restaurant detected** and **Update
-Manager only**. Stop if a fresh installation wizard appears. Follow the
-[Manager upgrade checklist](manager.md#first-update-from-1019) in the repository.
+Opening a verified RMS-Setup.exe on an installed PC shows **Existing restaurant
+detected** with Repair Manager, Resume and removal. Stop if a fresh installation
+wizard appears instead, and check the drive and folder.
 
 Setup and Manager look under both Program Files\Docker\Docker and the current
 account's LocalAppData\Programs\DockerDesktop. The Docker CLI fallback affects
 only the process and its children. No global Windows PATH changes are required.
 
-## Resume, repair or remove from v1.0.21
+## Resume, repair or remove
 
 Use verified standalone Setup outside the restaurant directory or **Software
 updates → Repair or remove** in an installed Manager. Close Manager and finish
@@ -33,9 +32,11 @@ Windows PC with Docker running under the installing account.
   the owner or reapplying migrations. Check Overview, backup history, sign-in
   and one existing order. For earlier interruptions or changed kit files,
   preserve the installation and inspect the failing step.
-- Supported initial kits start at 1.0.20. The running app must match the original
-  or latest signed version. Manager upgrades keep existing pinned kit scripts.
-  Scheduled native backups retry Docker readiness up to three times.
+- The installation must contain the native kit marker. The running app may be
+  the original version or any later signed version, and the installed kit is
+  always compared with the original signed kit. An unfinished update must be
+  resolved in Manager first. Scheduled native backups retry Docker readiness
+  up to three times.
 - **Delete RMS** is for retiring a working installation. First make a separate
   verified backup away from the PC. Remove the RMS LAN rule under Connect
   devices if present. Expand the removal section, type **DELETE RMS DATA** and
@@ -73,8 +74,7 @@ Windows PC with Docker running under the installing account.
 ## Repair Manager independently
 
 Close Manager and open the latest verified RMS-Setup.exe. Choose **Repair Manager**
-to replace Manager and its companion Agent, including installations missing the
-old maintenance.ps1. Internet access is required for signature verification.
+to replace Manager and its companion Agent. Internet access is required for signature verification.
 Docker can stay offline. The existing restaurant version, Windows tasks, data
 and sign-in preference are preserved. Resume is for interrupted setup.
 
@@ -82,10 +82,17 @@ and sign-in preference are preserved. Resume is for interrupted setup.
 
 Windows Setup creates selected tasks after installing Manager and Agent.
 **Resume** adds missing selections and preserves existing schedules, including
-disabled tasks. Manager-only upgrades leave legacy tasks in place. For the
+disabled tasks. For the
 first test, verify the task actions in Task Scheduler and check the backup
 receipt and image status after their scheduled runs. The installing Windows
 account must be signed in. Keep Docker Desktop running.
+
+Docker Desktop and the Agent run in the signed-in account. After any Windows
+restart, including Windows Update, the restaurant starts only after that account
+signs in. Setup and Manager show whether Windows signs in automatically. On a
+dedicated, physically secured PC the owner may set up automatic sign-in;
+otherwise sign in after every restart. The Agent waits up to 10 minutes for
+Docker, tries three times, then shows a warning.
 
 Setup retries temporary registry failures when reading image metadata or
 pulling images. It waits 5 seconds and then 10 seconds, with three attempts
@@ -126,7 +133,8 @@ registry value blocks changes.
 
 On an unresolved failure, inspect the alert and the local Production agent.log.
 The Agent keeps checking without repeatedly starting services until health returns.
-Pending releases and active maintenance defer recovery. Missing containers,
+Pending releases and active maintenance defer recovery. An update still pending
+after 20 minutes shows a warning to use **Resolve interrupted update**. Missing containers,
 wrong volumes, paused services and other installation identities require review.
 Preserve data and backups. Use verified Setup for missing Agent files.
 

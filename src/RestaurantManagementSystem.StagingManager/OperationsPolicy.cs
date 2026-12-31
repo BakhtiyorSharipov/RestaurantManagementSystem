@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Security.Cryptography;
@@ -84,7 +84,7 @@ internal static class OperationsPolicy
             IOException or InvalidDataException or TimeoutException or System.Net.Http.HttpRequestException => error.Message,
             _ => error.GetType().Name
         };
-        reason = Regex.Replace(reason.ReplaceLineEndings(" "), @"(?i)\b(password|passwd|token|secret|authorization|bearer|apikey)\b\S*", "$1=[redacted]").Trim();
+        reason = Regex.Replace(reason.ReplaceLineEndings(" "), @"(?i)(password|passwd|token|secret|authorization|bearer|apikey)\S*", "$1=[redacted]").Trim();
         if (reason.Length > 240) reason = reason[..240];
         return "Native Staging operation failed: " + (reason.Length > 0 ? reason : error.GetType().Name);
     }

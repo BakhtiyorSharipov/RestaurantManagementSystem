@@ -1,10 +1,15 @@
 # Keeps the pinned action commits current. Each update arrives as a reviewed pull request.
+# Major versions can change behaviour in the release workflow, which pull requests never run,
+# so they are upgraded on purpose after testing a release.
 version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     groups:
       actions:
         patterns: ["*"]

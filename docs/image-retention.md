@@ -36,8 +36,10 @@ selected.
   deployments and unsafe identity checks still block the run.
 - Select older numeric API and client tags in the exact RMS repositories.
   Before receipt tracking began, only complete older version pairs qualify.
-  Unrecorded gaps, newer candidates and custom aliases such as latest,
-  migration-test, backup and rollback are preserved.
+  A newer release that was rolled back (it has a rollback receipt) is also
+  selected, because it can never be a rollback target. Unrecorded gaps, other
+  newer candidates and custom aliases such as latest, migration-test, backup
+  and rollback are preserved.
 - Skip image IDs used by any running or stopped container. Before each
   removal, check the reference and usage again. There is no force or prune.
 - Each deployment pulls `ghcr.io/bakhtiyorsharipov/rms-{api,client}@sha256`

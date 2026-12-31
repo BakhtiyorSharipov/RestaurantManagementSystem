@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using RestaurantManagementSystem.Operations.Core;
 
 namespace RestaurantManagementSystem.Manager;
@@ -50,13 +50,30 @@ public partial class NetworkWindow
 
     internal static bool HasFirewallRule() => InspectRules((object)Com("HNetCfg.FwPolicy2").Rules).Status != "Absent";
 
+    // Docker Desktop may have its own allow rule from its first-run prompt. If it covers public networks
+    // or any remote address, port 8080 is reachable beyond the RMS subnet rule.
+    private static bool BroadDockerRule(object collection)
+    {
+        foreach (dynamic rule in (dynamic)collection)
+        {
+            string app = rule.ApplicationName ?? "";
+            if (!(bool)rule.Enabled || (int)rule.Direction != 1 || (int)rule.Action != 1 ||
+                !app.EndsWith("com.docker.backend.exe", StringComparison.OrdinalIgnoreCase)) continue;
+            if (((int)rule.Profiles & 4) != 0) return true;
+        }
+        return false;
+    }
+
     private static Snapshot ReadNetwork()
     {
         var links = PhysicalLinks().ToArray();
         try
         {
-            var state = InspectRules((object)Com("HNetCfg.FwPolicy2").Rules);
-            return new(links, state.Status, state.Bound);
+            var rules = (object)Com("HNetCfg.FwPolicy2").Rules;
+            var state = InspectRules(rules);
+            bool broad;
+            try { broad = BroadDockerRule(rules); } catch { broad = false; }
+            return new(links, state.Status, state.Bound, broad);
         }
         catch { return new(links, "Unknown", ""); }
     }

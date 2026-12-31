@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Runtime.InteropServices;
 using RestaurantManagementSystem.Manager.Core;
 using RestaurantManagementSystem.Operations.Core;
@@ -91,7 +91,30 @@ internal sealed class Program(string root, string manager, DesktopProbes docker)
             });
             return 0;
         }
-        catch { return 1; }
+        catch (Exception error)
+        {
+            // Checks before the job starts used to fail silently. Leave a line Manager can explain.
+            try { RecordScheduledFailure(path, args, error); } catch { /* The task result still reports the failure. */ }
+            return 1;
+        }
+    }
+
+    private static void RecordScheduledFailure(string path, string[] args, Exception error)
+    {
+        var root = Directory.GetParent(Path.GetDirectoryName(path)!)!.FullName;
+        if (root is not (@"C:\RMS" or @"D:\RMS")) return;
+        var logs = Path.Combine(root + "-Logs", "Production");
+        if (!Directory.Exists(logs) || File.GetAttributes(logs).HasFlag(FileAttributes.ReparsePoint)) return;
+        var pending = File.Exists(Path.Combine(logs, "pending-release.json"));
+        if (RestaurantSchedule.Parse(args).Backup)
+        {
+            var log = Path.Combine(logs, $"backup-{DateTime.Now:yyyy-MM-dd}.log");
+            if (File.Exists(log) && File.ReadLines(log).LastOrDefault()?.StartsWith("Nightly maintenance failed") == true) return;
+            var reason = pending ? "Pending" : error is OperationFailure f ? f.Reason.ToString() : "installation check";
+            File.AppendAllText(log, $"Nightly maintenance failed: Local checks failed ({reason})\n");
+        }
+        else File.WriteAllText(Path.Combine(logs, "image-retention-status.json"), System.Text.Json.JsonSerializer.Serialize(
+            new { status = pending ? "Pending" : "Failed", removed = 0, scope = "Production", attempts = 1 }));
     }
 
     public IProbes Probes => docker;
@@ -152,6 +175,8 @@ internal sealed class Program(string root, string manager, DesktopProbes docker)
         try { AgentJournal.Write(root, update); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException) { }
         if (update.State == AgentState.Attention)
-            _ = Task.Run(() => Warn($"Restaurant recovery needs attention ({update.Error}). Check Docker Desktop and open Manager → Logs. No further automatic starts until healthy."));
+            _ = Task.Run(() => Warn(update.Error == Failure.Pending
+                ? "A restaurant update did not finish, for example after a power cut. Open Restaurant System Manager and choose Resolve interrupted update on Overview."
+                : $"Restaurant recovery needs attention ({update.Error}). Check Docker Desktop and open Manager → Logs. Automatic starts pause until it is healthy again."));
     }
 }
