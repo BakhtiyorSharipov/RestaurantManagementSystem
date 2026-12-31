@@ -126,6 +126,15 @@ If an action cannot be confirmed, refresh and investigate before retrying.
 During maintenance keep the PC powered on. A pending release blocks further
 changes until it is resolved. Do not remove pending records to bypass this check.
 
+### Reset the owner password
+
+If the owner forgot the admin password, open **Overview → Owner account → Reset
+owner password** on the restaurant PC. Enter the new password twice (14-64 letters,
+digits or `. _ ! @ % + -`). Manager runs the installed API image once with the
+password on stdin. The admin account is reactivated, keeps at least the Admin role
+and every device is signed out. The database must be healthy. Restaurant versions
+released before this feature show that it arrives with the next update.
+
 ### Interrupted update
 
 A power cut or restart during an update leaves D:\RMS-Logs\Production\pending-release.json.
