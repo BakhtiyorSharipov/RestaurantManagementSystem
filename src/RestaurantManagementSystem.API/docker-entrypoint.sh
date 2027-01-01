@@ -9,6 +9,8 @@ uploads=/app/wwwroot/uploads
 if [ "$(id -u)" = "0" ]; then
     mkdir -p "$uploads"
     chown -R app:app "$uploads"
+    # setpriv keeps root's environment; give .NET the app user's own home for its key store.
+    export HOME=/home/app
     exec setpriv --reuid=app --regid=app --init-groups dotnet /app/RestaurantManagementSystem.API.dll "$@"
 fi
 
