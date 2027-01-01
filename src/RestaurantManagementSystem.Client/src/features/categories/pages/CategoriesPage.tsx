@@ -25,6 +25,8 @@ import type {
 } from '../types/category.types'
 import { getApiErrorMessage as getErrorMessage } from '../../../utils/apiError'
 import { useLoadEffect } from '../../../hooks/useLoadEffect'
+import { useDebouncedValue } from '../../../hooks/useDebouncedValue'
+import { useLatestRequest } from '../../../hooks/useLatestRequest'
 
 const PAGE_SIZE = 10
 
@@ -52,10 +54,13 @@ const CategoriesPage = () => {
         useState<StatusFilter>('active')
 
     const [page, setPage] = useState(1)
+    // Search waits until typing pauses, and only the newest answer may update the list.
+    const debouncedSearch = useDebouncedValue(search)
+    const beginRequest = useLatestRequest()
 
     // Back to the first page when a filter changes. Done while rendering (not in an effect),
     // so the list is never fetched with the old page number first.
-    const filterKey = JSON.stringify([search, statusFilter])
+    const filterKey = JSON.stringify([debouncedSearch, statusFilter])
     const [pageFilterKey, setPageFilterKey] = useState(filterKey)
 
     if (pageFilterKey !== filterKey) {
@@ -83,6 +88,7 @@ const CategoriesPage = () => {
     ).length
 
     const loadCategories = useCallback(async () => {
+        const isCurrent = beginRequest()
         setLoading(true)
         setError(null)
 
@@ -90,17 +96,21 @@ const CategoriesPage = () => {
             const response = await categoryApi.getCategories({
                 page,
                 pageSize: PAGE_SIZE,
-                search: search.trim() || undefined,
+                search: debouncedSearch.trim() || undefined,
                 isActive:
                     statusFilter === 'all'
                         ? undefined
                         : statusFilter === 'active',
             })
 
+            if (!isCurrent()) return
+
             setCategories(response.items)
             setTotalCount(response.totalCount)
             setTotalPages(response.totalPages)
         } catch (err) {
+            if (!isCurrent()) return
+
             setError(
                 getErrorMessage(err, t('categories.errors.load')),
             )
@@ -108,9 +118,9 @@ const CategoriesPage = () => {
             setTotalCount(0)
             setTotalPages(0)
         } finally {
-            setLoading(false)
+            if (isCurrent()) setLoading(false)
         }
-    }, [page, search, statusFilter, t])
+    }, [page, debouncedSearch, statusFilter, t, beginRequest])
 
     useLoadEffect(loadCategories)
 

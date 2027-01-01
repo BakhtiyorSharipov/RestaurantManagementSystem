@@ -49,8 +49,8 @@ Nobody can deactivate themselves or reset their own password through the reset e
   - Name 1–150 characters, with type `Remove` (for example "no onion") or `Extra` (for example "extra cheese").
   - `AdditionalPrice >= 0`; it must be `0` for `Remove`.
   - Name and type are unique per product.
-  - Editing a product with "replace options" deletes and recreates its options, so option IDs change.
-- Cashier and Cook only see active products in active categories. Ordering checks that the product is active, but **not enforced:** that its category is active.
+  - Editing a product with "replace options" keeps the ID of every option that stays (same name and type), updates its price, adds new ones and deletes the rest.
+- Cashier and Cook only see active products in active categories. Ordering checks both.
 
 ## Orders
 
@@ -103,7 +103,7 @@ PendingPayment ──confirm payment──► Paid ──start──► Preparin
 ## Kitchen, hall and realtime updates
 
 - **Kitchen screen:** orders in Paid, Preparing or Ready that have kitchen items, from today and yesterday (business date). Only kitchen items are shown, oldest first. An older order nobody completed drops off the screen but is not completed automatically.
-- **Hall screen:** public, no login. Shows today's order numbers and statuses in Paid, Preparing or Ready.
+- **Hall screen:** public, no login. Shows today's and yesterday's order numbers and statuses in Paid, Preparing or Ready, so orders still being made after midnight stay on the board.
 - **SignalR hub `/hubs/restaurant`:** anonymous connections are allowed.
   - Groups are assigned when a connection starts: everyone joins `hall`; Cashier, Admin and SystemAdmin join `cashier:{employeeId}`, so whoever rang up an order hears that it is ready; Cook, Admin and SystemAdmin join `kitchen`.
 
@@ -169,12 +169,12 @@ Paid orders that are never completed and cancelled orders are not revenue. A pai
 - **Tokens:**
   - HS256 JWT with role and `token_version` claims. Admin and SystemAdmin tokens last 30 minutes; Cashier and Cook tokens last 12 hours. No clock skew is allowed.
   - Every request checks that the employee is still active and that the token version matches.
-  - The version increases on password change, password reset, role change and deactivation, which immediately signs out that employee's other sessions.
+  - The version increases on password change, password reset, role change and deactivation, which immediately signs out all of that employee's sessions. After changing their own password, the user is asked to sign in again with it.
   - Realtime connections are checked only when they start.
 - **Login:**
   - The username is case-sensitive and the account must be active.
   - A wrong username or password returns 401. Unknown usernames take as long as wrong passwords, so timing does not reveal which accounts exist.
-  - Each device (client IP) gets 10 attempts per minute; more return 429 "Too many login attempts".
+  - 5 wrong passwords for one username within 5 minutes lock that account for 2 minutes (429 "Too many failed login attempts"). Other staff can still sign in: every tablet reaches the API through the same Docker address, so the limit is per account, not per device. A coarse limit of 60 login requests per minute for the whole restaurant guards against floods.
   - The response's `expiresAt` is the token's real expiry (30 minutes or 12 hours by role).
 - **Owner password reset:** Manager's "Reset owner password" runs `--reset-owner`, which sets a new password for `admin`, reactivates it and signs out its sessions.
 - **Role change:** only a SystemAdmin can change roles. Nobody can change their own role, and the last active SystemAdmin keeps the role.
@@ -194,7 +194,14 @@ Paid orders that are never completed and cancelled orders are not revenue. A pai
 - The live connection is closed on login and logout, so a shared tablet never keeps the previous person's kitchen or cashier notifications.
 - **Sign-in survives reloads and short outages:** only a 401 signs a device out. If the server is unreachable while a page reloads (for example during an update), the device keeps its session and retries every 5 seconds.
 - Session length is measured from when the device received its token, so a wrong tablet clock does not sign staff out early.
-- **Cashier:** editing the cart after "Create order" and before payment cancels the unpaid order on the server (reason "Cart changed before payment"). If the answer to "Confirm payment" is lost, the app checks the order and continues when the payment did go through.
+- **Cashier:**
+  - Each "Create order" attempt carries an ID. If the answer is lost and the cashier taps again, the server returns the order already created instead of a second one.
+  - Editing the cart after "Create order" and before payment cancels the unpaid order on the server (reason "Cart changed before payment"). The server refuses if the order was paid meanwhile, and product buttons are blocked while an order is being created or paid.
+  - If the answer to "Confirm payment" is lost, the app checks the order and continues when the payment did go through.
+  - An order still awaiting payment (for example after the till was reloaded) can be paid from Order details.
+- Requests time out after 15 seconds (photo uploads after 2 minutes), so a Wi-Fi dead spot shows an error that can be retried instead of hanging.
+- Sound stays switched on after a reload; the first tap anywhere re-enables it (browsers require one), and a banner asks for that tap.
+- Live notifications are sent even if the tablet that made the change drops off the Wi-Fi right after the save.
 - Error messages show the real cause: the field that failed, a concurrent edit, no connection, too many login attempts, or a server fault.
 - The restaurant name and logo on the login page, receipt and browser tab come from Settings. Nothing is hard-coded.
 - Each device remembers its language. Photos up to 5 MB can be uploaded.

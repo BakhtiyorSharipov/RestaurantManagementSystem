@@ -3,11 +3,15 @@ using RestaurantManagementSystem.API.Responses;
 
 namespace RestaurantManagementSystem.API;
 
-/// <summary>Slows down password guessing: each device gets a small number of login attempts per minute.</summary>
+/// <summary>
+/// Flood guard only. Behind Docker Desktop every tablet arrives from the same gateway address, so this
+/// limit is shared by the whole restaurant; password guessing is stopped per account instead
+/// (ILoginAttemptTracker).
+/// </summary>
 public static class LoginRateLimit
 {
     public const string Policy = "login";
-    public const int AttemptsPerMinute = 10;
+    public const int AttemptsPerMinute = 60;
 
     public static IServiceCollection AddLoginRateLimit(this IServiceCollection services) =>
         services.AddRateLimiter(options =>

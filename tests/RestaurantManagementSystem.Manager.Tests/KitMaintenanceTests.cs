@@ -39,7 +39,7 @@ public sealed class KitMaintenanceTests : IDisposable
     {
         public readonly List<string> Calls = [];
         public string Schema = Initial, Active = Old;
-        public bool FailSwitch, FailMigration, Foreign, Missing, BadHash;
+        public bool FailSwitch, FailMigration, Foreign, Missing, BadHash, CrashAfterMigration;
         public string? Owner, MigrateTo;
         public bool SharedNetwork, InUse, MissingPrior, OwnerReset = true;
         public readonly HashSet<string> Pulled = [], Removed = [];
@@ -79,7 +79,11 @@ public sealed class KitMaintenanceTests : IDisposable
                 }
                 if (cmd.EndsWith(" images")) return "rms-db postgres\nrms-api image\nrms-client image";
                 if (cmd.Contains("efbundle") && FailMigration) throw new IOException();
-                if (cmd.Contains("efbundle") && MigrateTo != null) Schema = MigrateTo;
+                if (cmd.Contains("efbundle") && MigrateTo != null)
+                {
+                    Schema = MigrateTo;
+                    if (CrashAfterMigration) throw new IOException();
+                }
                 if (cmd.EndsWith("--seed-owner")) Owner = input;
                 if (cmd.EndsWith("--reset-owner")) Owner = "reset:" + input;
                 if (args.Contains("up") && !cmd.EndsWith(" db"))
@@ -320,10 +324,10 @@ public sealed class KitMaintenanceTests : IDisposable
         var due = new TimeOnly(10, 30);
         var now = DateTime.Today.AddHours(10);
         var rotations = 0;
-        void Tick(int minutes) => ops.NightlyCore(now.AddMinutes(minutes), _ => { }, due, true, () =>
+        void Tick(int minutes) => ops.NightlyCore(now.AddMinutes(minutes), _ => { }, due, true, log =>
         {
             rotations++;
-            return ["Removed expired Staging backup 2026-01-01_00-00-00-000"];
+            log("Removed expired Staging backup 2026-01-01_00-00-00-000");
         });
         Tick(29);
         Assert.Empty(fake.Calls);
@@ -411,15 +415,52 @@ public sealed class KitMaintenanceTests : IDisposable
     {
         var fake = Existing();
         fake.MigrateTo = Initial + "\n20260102000000_Next";
-        Assert.Throws<InvalidDataException>(() => Ops(fake).Deploy(Old, Next, Plan(Next)));
+        // Migrations finished and were recorded; the switch was interrupted.
+        fake.FailSwitch = true;
+        Assert.Throws<IOException>(() => Ops(fake).Deploy(Old, Next, Plan(Next) with { Schema = fake.MigrateTo }));
+        fake.FailSwitch = false;
         Assert.True(Records.Pending);
-        Assert.Equal(Old, fake.Active);
         Assert.Equal("Finished", Ops(fake).ResolvePending());
         Assert.False(Records.Pending);
         Assert.Equal(Next, fake.Active);
         Assert.Equal(Next, ReleasePolicy.InstalledVersion(Root)!.ToString());
         using var receipt = JsonDocument.Parse(File.ReadAllText(Path.Combine(Records.Logs, $"release-{Next}.json")));
         Assert.Contains("20260102000000_Next", receipt.RootElement.GetProperty("migrationsAfter").GetString());
+    }
+
+    // Power cut while the migrations ran: nothing recorded them, so Resolve runs them again and
+    // checks the result against the release before switching.
+    [Fact]
+    public void InterruptedUpdateDuringMigrationsRunsThemAgainBeforeFinishing()
+    {
+        var fake = Existing();
+        var full = Initial + "\n20260102000000_Next\n20260102000001_More";
+        fake.MigrateTo = Initial + "\n20260102000000_Next";
+        fake.CrashAfterMigration = true;
+        Assert.Throws<IOException>(() => Ops(fake).Deploy(Old, Next, Plan(Next) with { Schema = full }));
+        Assert.True(Records.Pending);
+
+        fake.CrashAfterMigration = false;
+        fake.MigrateTo = full;
+        Assert.Equal("Finished", Ops(fake).ResolvePending());
+        Assert.Equal(2, fake.Calls.Count(c => c.Contains("efbundle")));
+        Assert.Equal(Next, fake.Active);
+    }
+
+    [Fact]
+    public void InterruptedUpdateIsNotFinishedWhenTheDatabaseDoesNotMatchTheRelease()
+    {
+        var fake = Existing();
+        fake.MigrateTo = Initial + "\n20260102000000_Next";
+        fake.CrashAfterMigration = true;
+        Assert.Throws<IOException>(() => Ops(fake).Deploy(Old, Next,
+            Plan(Next) with { Schema = Initial + "\n20260102000000_Next\n20260102000001_More" }));
+
+        // Running the migrations again still does not reach the release's list.
+        fake.CrashAfterMigration = false;
+        Assert.Throws<InvalidDataException>(() => Ops(fake).ResolvePending());
+        Assert.True(Records.Pending);
+        Assert.Equal(Old, fake.Active);
     }
 
     // Power cut after .env was switched but before the receipt was written.
@@ -654,10 +695,84 @@ public sealed class KitMaintenanceTests : IDisposable
     {
         var fake = Existing();
         var ops = Ops(fake);
-        for (int i = 1; i <= 6; i++) Published($"2099-01-{i:D2}_02-00-00-000", "Nightly");
-        var result = ops.NightlyCore(DateTime.Today.AddHours(3), _ => { });
+        // Slightly newer than the backup about to be made (named from the real clock): the clock
+        // went back a little, within the one-day tolerance.
+        // Dated the first moments of tomorrow: newer than today's backup, not "today's" nightly.
+        var soon = DateTime.Today.AddDays(1);
+        for (int i = 0; i < 6; i++) Published(soon.AddMilliseconds(i).ToString("yyyy-MM-dd_HH-mm-ss-fff"), "Nightly");
+        var result = ops.NightlyCore(DateTime.Now, _ => { }, TimeOnly.MinValue);
         Assert.Contains("Rotation skipped", result);
         Assert.Equal(7, BackupStore.List(Records.Backups).Count(x => x.Kind == "Nightly"));
+    }
+
+    [Fact]
+    public void ABackupDatedFarInTheFutureIsKeptAndDoesNotStopRotation()
+    {
+        var fake = Existing();
+        var ops = Ops(fake);
+        Published("2099-01-01_02-00-00-000", "Manual");
+        for (int i = 1; i <= 6; i++) Published($"2026-01-{i:D2}_02-00-00-000", "Nightly");
+        var result = ops.NightlyCore(DateTime.Today.AddHours(3), _ => { });
+        Assert.Contains("Backup dated in the future kept for review: 2099-01-01_02-00-00-000", result);
+        var all = BackupStore.List(Records.Backups);
+        Assert.Equal(BackupStore.KeepNightly, all.Count(x => x.Kind == "Nightly"));
+        Assert.Contains(all, x => x.Id == "2099-01-01_02-00-00-000");
+    }
+
+    [Fact]
+    public void AMissingUsbDriveStillLetsLocalBackupsExpire()
+    {
+        var fake = Existing();
+        var ops = Ops(fake);
+        for (int i = 1; i <= 6; i++) Published($"2026-01-{i:D2}_02-00-00-000", "Nightly");
+        Assert.Throws<IOException>(() => ops.NightlyCore(DateTime.Today.AddHours(3),
+            _ => throw new IOException("USB drive not found")));
+        Assert.Equal(BackupStore.KeepNightly,
+            BackupStore.List(Records.Backups).Count(x => x.Kind == "Nightly"));
+        var log = File.ReadAllText(Path.Combine(Records.Logs, $"backup-{DateTime.Today:yyyy-MM-dd}.log"));
+        Assert.Contains("Nightly maintenance failed: USB backup incomplete", log);
+    }
+
+    [Fact]
+    public void StagingCleanupProblemsAreAWarningNotAProductionFailure()
+    {
+        var fake = Existing();
+        var ops = Ops(fake);
+        var result = ops.NightlyCore(DateTime.Today.AddHours(3), _ => { }, null, true, log =>
+        {
+            log("Removed expired Staging backup 2026-01-01_00-00-00-000");
+            throw new InvalidDataException("Staging containers are down");
+        });
+        Assert.Contains("Staging cleanup failed", result);
+        var log = File.ReadAllText(Path.Combine(Records.Logs, $"backup-{DateTime.Today:yyyy-MM-dd}.log"));
+        Assert.Contains("Nightly removed: Removed expired Staging backup 2026-01-01_00-00-00-000", log);
+        Assert.Contains("Nightly backup recorded", log);
+    }
+
+    [Fact]
+    public void AFailedBackupLeavesNoHalfWrittenFolder()
+    {
+        var fake = Existing();
+        fake.BadHash = true;
+        Assert.ThrowsAny<Exception>(() => Ops(fake).Backup(Old, "Manual"));
+        Assert.Empty(Directory.GetDirectories(Records.Backups));
+    }
+
+    [Fact]
+    public void ARecentDownloadIsRecentByItsPullDateNotItsBuildDate()
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "rms-pull-" + Guid.NewGuid().ToString("N"))).FullName;
+        try
+        {
+            const string id = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+            string OldBuild(string[] _) => "2020-01-01T00:00:00Z";
+            var now = DateTimeOffset.UtcNow;
+            Assert.False(PulledImages.Recent(OldBuild, id, now, folder));
+            PulledImages.RecordPull(folder, id, now.AddHours(-3));
+            Assert.True(PulledImages.Recent(OldBuild, id, now, folder));
+            Assert.False(PulledImages.Recent(OldBuild, id, now.AddDays(3), folder));
+        }
+        finally { Directory.Delete(folder, true); }
     }
 
     [Fact]

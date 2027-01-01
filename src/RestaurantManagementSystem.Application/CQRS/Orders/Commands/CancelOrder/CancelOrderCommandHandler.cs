@@ -45,6 +45,12 @@ public class CancelOrderCommandHandler(
                 "Completed or already cancelled orders cannot be cancelled.");
         }
 
+        if (command.Request.OnlyIfUnpaid && order.Status != OrderStatus.PendingPayment)
+        {
+            throw new InvalidOperationException(
+                "The order was paid in the meantime and was not cancelled.");
+        }
+
         var reason = command.Request.CancellationReason?.Trim();
 
         // Money has been taken once an order is past PendingPayment, so the reason is part of the cash record.
@@ -76,6 +82,9 @@ public class CancelOrderCommandHandler(
 
         await context.SaveChangesAsync(cancellationToken);
 
+        // The change is committed. Finish the follow-up reads and live notifications even if the
+        // tablet that sent this request has dropped off the Wi-Fi in the meantime.
+
         var notification = new OrderStatusChangedNotification(
             order.Id,
             order.DailyOrderNumber,
@@ -86,14 +95,14 @@ public class CancelOrderCommandHandler(
         {
             await orderNotificationService.NotifyKitchenOrderStatusChangedAsync(
                 notification,
-                cancellationToken);
+                CancellationToken.None);
         }
 
         await orderNotificationService.NotifyHallOrderStatusChangedAsync(
             new HallOrderStatusChangedNotification(
                 order.DailyOrderNumber,
                 order.Status),
-            cancellationToken);
+            CancellationToken.None);
         
         return new CancelOrderResponse(
             order.Id,

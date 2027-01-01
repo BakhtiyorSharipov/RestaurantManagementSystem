@@ -45,7 +45,43 @@ export function getApiErrorMessage(error: unknown, fallback: string): string {
         ? Object.values(data.errors).flat().find(Boolean)
         : undefined
 
-    return validation || data?.message || data?.title || fallback
+    const serverText = validation || data?.message || data?.title
+
+    // The API answers in English. Known messages and codes are translated; any other server
+    // text is shown only in English mode, and other languages get the page's own message.
+    const known = serverText ? KNOWN_MESSAGES[serverText] : undefined
+
+    if (known) {
+        return i18n.t(known)
+    }
+
+    if (data?.code && KNOWN_CODES[data.code]) {
+        return i18n.t(KNOWN_CODES[data.code])
+    }
+
+    if (serverText && i18n.language === 'en') {
+        return serverText
+    }
+
+    return fallback || serverText || i18n.t('errors.server')
+}
+
+const KNOWN_MESSAGES: Record<string, string> = {
+    'A reason is required to cancel a paid order.': 'orderDetails.cancellationReasonRequired',
+    'The order was paid in the meantime and was not cancelled.': 'errors.paidMeanwhile',
+    'Current password is incorrect.': 'errors.currentPasswordWrong',
+    'Image size cannot exceed 5 MB.': 'products.validation.imageSize',
+    'Only JPEG, PNG, and WebP images are allowed.': 'products.validation.imageType',
+    'The uploaded file is not a valid JPEG, PNG, or WebP image.': 'products.validation.imageType',
+    'Username already exists.': 'errors.usernameExists',
+    'One or more products do not exist or are not on the menu.': 'errors.productUnavailable',
+    'Order not found.': 'errors.orderNotFound',
+}
+
+const KNOWN_CODES: Record<string, string> = {
+    DUPLICATE: 'errors.duplicate',
+    FORBIDDEN: 'errors.forbidden',
+    RESOURCE_NOT_FOUND: 'errors.notFound',
 }
 
 /** True when the request never reached the server or the server is down. */

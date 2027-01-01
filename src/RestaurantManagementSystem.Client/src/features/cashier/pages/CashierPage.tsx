@@ -1,5 +1,5 @@
 
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
     Search,
@@ -58,6 +58,10 @@ import {
 import OrderCart from '../components/OrderCart'
 import { getApiErrorMessage } from '../../../utils/apiError'
 import LiveStatusBadge from '../../../components/status/LiveStatusBadge'
+import { fetchAllPages } from '../../../services/api/pagination'
+import { newRequestId } from '../../../utils/requestId'
+import { useLoadEffect } from '../../../hooks/useLoadEffect'
+import SoundUnlockBanner from '../../../components/status/SoundUnlockBanner'
 
 function CashierPage() {
     const { t } = useTranslation()
@@ -110,33 +114,48 @@ function CashierPage() {
                 : 'denied',
         )
 
+    // Latest values for code that runs after an await (see discardPendingOrder and addToCart).
+    const createdOrderRef = useRef(createdOrder)
+    const confirmedPaymentRef = useRef(confirmedPayment)
+    const isBusyRef = useRef(false)
+    const orderRequestIdRef = useRef<string | null>(null)
+    const isBusy = isSubmitting || isSelectingPaymentMethod || isConfirmingPayment
+
+    useEffect(() => {
+        createdOrderRef.current = createdOrder
+        confirmedPaymentRef.current = confirmedPayment
+        isBusyRef.current = isBusy
+    }, [createdOrder, confirmedPayment, isBusy])
+
     const customizingCartItem = cartItems.find(
         (item) => item.id === customizingCartItemId,
     )
 
-    // Load categories and products.
-    useEffect(() => {
-        const loadData = async () => {
-            try {
-                setIsLoading(true)
-                setError(null)
+    // Load the whole menu: every page of categories and products.
+    const [menuLoadCount, setMenuLoadCount] = useState(0)
 
-                const [categoriesResponse, productsResponse] = await Promise.all([
-                    categoryApi.getCategories(),
-                    productApi.getProducts(),
-                ])
+    const loadMenu = useCallback(async () => {
+        try {
+            setIsLoading(true)
+            setError(null)
 
-                setCategories(categoriesResponse.items)
-                setProducts(productsResponse.items)
-            } catch {
-                setError(t('cashier.loadError'))
-            } finally {
-                setIsLoading(false)
-            }
+            const [allCategories, allProducts] = await Promise.all([
+                fetchAllPages((page) => categoryApi.getCategories({ page })),
+                fetchAllPages((page) => productApi.getProducts({ page })),
+            ])
+
+            setCategories(allCategories)
+            setProducts(allProducts)
+        } catch (menuError) {
+            setError(getApiErrorMessage(menuError, t('cashier.loadError')))
+        } finally {
+            setIsLoading(false)
         }
+    // menuLoadCount lets Retry run the loader again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [t, menuLoadCount])
 
-        void loadData()
-    }, [t])
+    useLoadEffect(loadMenu)
 
     // SignalR cashier notifications.
     useEffect(() => {
@@ -299,14 +318,23 @@ function CashierPage() {
     // Reset order and payment information.
     // Changing the cart after an order was created starts a new order. If the old one was never
     // paid, cancel it on the server, so it does not stay "awaiting payment" with nobody to finish it.
+    // Reads the latest state (not the render's copy), because it runs after awaits.
     const discardPendingOrder = () => {
-        if (createdOrder && !confirmedPayment) {
-            const orderId = createdOrder.id
+        const order = createdOrderRef.current
 
+        if (order && !confirmedPaymentRef.current) {
             void orderApi
-                .cancel(orderId, { cancellationReason: 'Cart changed before payment' })
+                // The server refuses if the payment went through meanwhile, so a slow
+                // "confirm payment" can never be cancelled by this.
+                .cancel(order.id, {
+                    cancellationReason: 'Cart changed before payment',
+                    onlyIfUnpaid: true,
+                })
                 .catch((cancelError) => {
-                    console.warn('Could not cancel the unpaid order:', orderId, cancelError)
+                    console.warn('Could not cancel the unpaid order:', order.id, cancelError)
+                    setSubmitError(t('cashier.unpaidOrderNotCancelled', {
+                        orderNumber: order.dailyOrderNumber,
+                    }))
                 })
         }
 
@@ -316,6 +344,8 @@ function CashierPage() {
     const resetCreatedOrder = () => {
         setCreatedOrder(null)
         setSubmitError(null)
+        // The next order is a new attempt.
+        orderRequestIdRef.current = null
 
         setSelectedPayment(null)
         setPaymentError(null)
@@ -326,8 +356,17 @@ function CashierPage() {
 
     // Add product to cart.
     const addToCart = async (product: ProductListDto) => {
+        // Never start the next order while the current one is being created or paid.
+        if (isBusyRef.current) {
+            return
+        }
+
         try {
             const details = await productApi.getProductById(product.id)
+
+            if (isBusyRef.current) {
+                return
+            }
 
             const availableOptions: CartItemAvailableOption[] =
                 details.options.map((option) => ({
@@ -623,10 +662,16 @@ function CashierPage() {
             })),
         }
 
+        // Reused on every retry of this cart, so a lost reply cannot create a second order.
+        orderRequestIdRef.current ??= newRequestId()
+
         try {
             setIsSubmitting(true)
 
-            const response = await orderApi.createOrder(request)
+            const response = await orderApi.createOrder({
+                ...request,
+                clientRequestId: orderRequestIdRef.current,
+            })
 
             setCreatedOrder(response)
             setCartItems([])
@@ -664,7 +709,7 @@ function CashierPage() {
 
                 <button
                     type="button"
-                    onClick={() => window.location.reload()}
+                    onClick={() => setMenuLoadCount((count) => count + 1)}
                     className="flex items-center gap-2 rounded-lg bg-brand-yellow px-4 py-2 font-semibold text-black"
                 >
                     <RefreshCw size={16} />
@@ -677,6 +722,7 @@ function CashierPage() {
     return (
         <div className="flex h-full min-h-0 flex-col gap-4 overflow-hidden">
             <LiveStatusBadge />
+            <SoundUnlockBanner isSoundEnabled={isSoundEnabled} />
             {/* Header */}
             <div className="flex shrink-0 flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                 <div>
@@ -804,6 +850,7 @@ function CashierPage() {
                                         key={product.id}
                                         type="button"
                                         onClick={() => void addToCart(product)}
+                                        disabled={isBusy}
                                         className="flex flex-col justify-between overflow-hidden rounded-xl border border-white/5 bg-surface text-left transition hover:border-brand-yellow/50 hover:bg-surface-light active:scale-[0.98]"
                                     >
                                         <div className="w-full">

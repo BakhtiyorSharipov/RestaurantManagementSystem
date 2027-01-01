@@ -12,7 +12,6 @@ import {
     Percent,
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import axios from 'axios'
 
 import dashboardApi from '../../../services/api/dashboardApi'
 import DashboardCharts from '../components/DashboardCharts'
@@ -26,6 +25,8 @@ import {
     type DashboardSalesTrendDto,
 } from '../types/dashboard.types'
 import { useLoadEffect } from '../../../hooks/useLoadEffect'
+import { useLatestRequest } from '../../../hooks/useLatestRequest'
+import { getApiErrorMessage } from '../../../utils/apiError'
 
 type PeriodOption = {
     value: DashboardPeriod
@@ -96,7 +97,12 @@ export default function DashboardPage() {
         { value: DashboardPeriod.Monthly, label: t('dashboard.periods.monthly') },
     ]
 
+    // Only the newest request may update the screen.
+    const beginRequest = useLatestRequest()
+
     const loadDashboard = useCallback(async (showLoading = false) => {
+        const isCurrent = beginRequest()
+
         try {
             if (showLoading) {
                 setIsLoading(true)
@@ -122,27 +128,26 @@ export default function DashboardPage() {
                 dashboardApi.getOrderTypeBreakdown(params),
             ])
 
+            // A newer request (other period or dates) owns the screen now.
+            if (!isCurrent()) return
+
             setSummary(summaryResponse)
             setStatistics(statisticsResponse)
             setBreakdown(breakdownResponse)
             setSalesTrend(salesTrendResponse)
             setOrderTypes(orderTypesResponse)
         } catch (err) {
-            console.error('Failed to load dashboard:', err)
+            if (!isCurrent()) return
 
-            if (axios.isAxiosError(err)) {
-                setError(
-                    err.response?.data?.message ??
-                    t('dashboard.errors.loadFailed'),
-                )
-            } else {
-                setError(t('dashboard.errors.loadFailed'))
-            }
+            console.error('Failed to load dashboard:', err)
+            setError(getApiErrorMessage(err, t('dashboard.errors.loadFailed')))
         } finally {
-            setIsLoading(false)
-            setIsRefreshing(false)
+            if (isCurrent()) {
+                setIsLoading(false)
+                setIsRefreshing(false)
+            }
         }
-    }, [period, t])
+    }, [period, t, beginRequest])
 
     useLoadEffect(useCallback(() => loadDashboard(true), [loadDashboard]))
 

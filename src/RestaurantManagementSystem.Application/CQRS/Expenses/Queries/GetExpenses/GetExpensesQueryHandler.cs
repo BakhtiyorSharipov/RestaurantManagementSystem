@@ -72,16 +72,20 @@ public class GetExpensesQueryHandler(
                 x => x.Expense.Amount <= request.MaxAmount.Value);
         }
 
+        // PostgreSQL accepts only UTC offsets; a client may send +05:00.
+        var startUtc = request.StartDate?.ToUniversalTime();
+        var endUtc = request.EndDate?.ToUniversalTime();
+
         if (request.StartDate.HasValue)
         {
             expensesQuery = expensesQuery.Where(
-                x => x.Expense.CreatedAtUtc >= request.StartDate.Value);
+                x => x.Expense.CreatedAtUtc >= startUtc);
         }
 
         if (request.EndDate.HasValue)
         {
             expensesQuery = expensesQuery.Where(
-                x => x.Expense.CreatedAtUtc < request.EndDate.Value);
+                x => x.Expense.CreatedAtUtc < endUtc);
         }
 
         var totalCount = await expensesQuery.CountAsync(cancellationToken);

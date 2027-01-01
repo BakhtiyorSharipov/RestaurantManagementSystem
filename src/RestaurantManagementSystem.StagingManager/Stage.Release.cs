@@ -178,6 +178,7 @@ internal sealed partial class Stage
                         Field(image, "Os") == "linux" && Field(image, "Architecture") == "amd64");
                     images[app] = Image(reference);
                     Need(Field(image, "Id") == images[app]);
+                    RestaurantManagementSystem.Operations.Core.PulledImages.RecordPull(Logs, images[app], DateTimeOffset.UtcNow);
                 }
                 Need(build == await latest(), "Master changed during download.");
             }

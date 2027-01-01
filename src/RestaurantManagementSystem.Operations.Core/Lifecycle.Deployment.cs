@@ -1,4 +1,4 @@
-﻿using System.Text.Json;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 
 namespace RestaurantManagementSystem.Operations.Core;
@@ -142,7 +142,10 @@ public sealed partial class Lifecycle
                 previousImages = old,
                 backup,
                 migrationsBefore = before,
-                migrationsAfter = after
+                migrationsAfter = after,
+                // The migration list the release expects, so an interrupted update can be finished
+                // and checked against it (see ResolvePending).
+                schema = plan?.Schema
             });
         BackupStore.Write(Pending, Record(null));
         var after = before;
@@ -227,7 +230,20 @@ public sealed partial class Lifecycle
             File.Move(Pending, Path.Combine(Logs, $"failed-{Guid.NewGuid():N}.json"));
             return "Reverted";
         }
-        Require(!rollback && history.StartsWith(before, StringComparison.Ordinal) && (recorded == null || recorded == history));
+        Require(!rollback && (before.Length == 0 || history.StartsWith(before + "\n", StringComparison.Ordinal)));
+        if (recorded == null)
+        {
+            // Power was lost while the migrations were running, so the database may be only partly
+            // updated. Run them again (already applied ones are skipped) before switching.
+            report("Completing the database update…");
+            Migrate(to);
+            history = Normalize(History(db));
+            var expected = record.TryGetProperty("schema", out var schema) && schema.ValueKind == JsonValueKind.String
+                ? Normalize(schema.GetString()!) : null;
+            Require(expected != null ? history == expected
+                : before.Length == 0 || history.StartsWith(before + "\n", StringComparison.Ordinal));
+        }
+        else Require(recorded == history);
         report("Database already updated. Finishing the update…");
         Switch(to, target, db, History(db));
         var finished = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Pending))!.AsObject();

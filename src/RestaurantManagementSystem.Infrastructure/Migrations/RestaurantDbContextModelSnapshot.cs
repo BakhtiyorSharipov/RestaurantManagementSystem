@@ -169,6 +169,9 @@ namespace RestaurantManagementSystem.Infrastructure.Migrations
                     b.Property<Guid?>("CancelledBy")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("ClientRequestId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTimeOffset?>("CompletedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
@@ -221,6 +224,10 @@ namespace RestaurantManagementSystem.Infrastructure.Migrations
                     b.HasIndex("CancelledAtUtc");
 
                     b.HasIndex("CancelledBy");
+
+                    b.HasIndex("ClientRequestId")
+                        .IsUnique()
+                        .HasFilter("\"ClientRequestId\" IS NOT NULL");
 
                     b.HasIndex("CompletedAtUtc");
 

@@ -57,6 +57,9 @@ public class StartPreparingOrderCommandHandler : IRequestHandler<StartPreparingO
 
         await _context.SaveChangesAsync(cancellationToken);
 
+        // The change is committed. Send the live notifications even if the tablet that sent this
+        // request has dropped off the Wi-Fi in the meantime.
+
         var notification = new OrderStatusChangedNotification(
             order.Id,
             order.DailyOrderNumber,
@@ -65,13 +68,13 @@ public class StartPreparingOrderCommandHandler : IRequestHandler<StartPreparingO
 
         await _orderNotificationService.NotifyKitchenOrderStatusChangedAsync(
             notification,
-            cancellationToken);
+            CancellationToken.None);
 
         await _orderNotificationService.NotifyHallOrderStatusChangedAsync(
             new HallOrderStatusChangedNotification(
                 order.DailyOrderNumber,
                 order.Status),
-            cancellationToken);
+            CancellationToken.None);
 
         return new UpdateOrderStatusResponse(
             order.Id,

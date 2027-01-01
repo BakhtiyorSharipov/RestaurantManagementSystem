@@ -18,6 +18,7 @@ public class OrderEntity
     public string? DeliveryInstructions { get; set; }
 
     public Guid CreatedBy { get; set; }
+    public Guid? ClientRequestId { get; set; }
     public DateTimeOffset CreatedAtUtc { get; set; }
     public DateTimeOffset? PaidAtUtc { get; set; }
     public DateTimeOffset? CompletedAtUtc { get; set; }

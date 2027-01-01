@@ -50,6 +50,11 @@ public class OrderEntityConfiguration : IEntityTypeConfiguration<OrderEntity>
         builder.HasIndex(x => new { x.BusinessDate, x.DailyOrderNumber })
             .IsUnique();
 
+        // One order per till attempt; see CreateOrderRequest.ClientRequestId.
+        builder.HasIndex(x => x.ClientRequestId)
+            .IsUnique()
+            .HasFilter("\"ClientRequestId\" IS NOT NULL");
+
         builder.HasIndex(x => x.CreatedAtUtc);
         builder.HasIndex(x => x.Status);
         // Reports and dashboards filter on these.

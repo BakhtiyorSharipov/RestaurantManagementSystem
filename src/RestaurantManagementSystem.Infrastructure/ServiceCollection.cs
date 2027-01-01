@@ -39,6 +39,8 @@ public static class ServiceCollection
         services.AddScoped<IPasswordHasher<EmployeeEntity>, PasswordHasher<EmployeeEntity>>();
         services.AddScoped<IPasswordService, PasswordService>();
         services.AddScoped<IJwtTokenGenerator, JwtTokenGenerator>();
+        services.AddMemoryCache();
+        services.AddSingleton<ILoginAttemptTracker, LoginAttemptTracker>();
         services.AddScoped<IProductImageStorage, ProductImageStorage>();
         services.AddScoped<IRestaurantImageStorage, RestaurantImageStorage>();
         return services;

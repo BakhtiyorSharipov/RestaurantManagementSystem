@@ -34,7 +34,7 @@ import WeatherWidget from '../../weather/components/WeatherWidget'
 import HallOrderCard from '../components/HallOrderCard'
 import type { HallActiveOrderResponse } from '../types/hall.types'
 import { getApiErrorMessage } from '../../../utils/apiError'
-import LiveStatusBadge from '../../../components/status/LiveStatusBadge'
+import SoundUnlockBanner from '../../../components/status/SoundUnlockBanner'
 
 const FALLBACK_REFRESH_MS = 30000
 
@@ -209,7 +209,8 @@ export default function HallPage() {
 
     return (
         <div className="min-h-screen w-full bg-background p-4 md:p-6 lg:p-8">
-            <LiveStatusBadge />
+            {/* No connection badge here: customers see this screen. It keeps refreshing every 30 s. */}
+            <SoundUnlockBanner isSoundEnabled={isSoundEnabled} />
             <div className="mx-auto w-full">
 
                 {/* Header */}

@@ -19,8 +19,18 @@ Docker Desktop. The task runs only while its Windows account is signed in.
   Checks that fail before the job starts are still written to the day's log.
 - A damaged older backup folder or USB copy is kept for review and named in a
   "Nightly warning" line. It no longer stops new backups or rotation of valid ones.
-- If the PC clock goes backwards and a newer backup already exists, rotation is
-  skipped with a warning so the newest backup is never removed. Check the date.
+- If the PC clock goes backwards and a newer backup of the same kind already
+  exists, rotation is skipped with a warning so the newest backup is never
+  removed. Check the date.
+- A backup dated more than a day ahead (made while the clock was wrong) is kept,
+  named in a "Backup dated in the future kept for review" warning, and left out of
+  rotation, so it cannot stop old backups from expiring. Move it away once checked.
+- Local rotation runs before the USB copy. An unplugged USB drive is reported as
+  "USB backup incomplete" and retried every 15 minutes, but old local backups still
+  expire, so the disk does not fill up.
+- A backup that fails halfway removes its own half-written folder.
+- On the developer PC, a Staging cleanup problem is a "Staging cleanup failed"
+  warning; it never fails the Production backup.
 - Failures name the reason, such as less than 10 GiB free or an unhealthy service.
 - A validated Nightly receipt for today suppresses another backup. If retention
   fails, the next run revalidates the existing backup and retries retention.

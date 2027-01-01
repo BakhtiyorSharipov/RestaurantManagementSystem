@@ -13,7 +13,6 @@ import { getImageUrl } from '../../utils/imageUtils'
 import { useTheme } from './ThemeProvider'
 
 import type { RestaurantSettingsDto } from '../../features/settings/types/settings.types'
-import { useLoadEffect } from '../../hooks/useLoadEffect'
 
 interface RestaurantSettingsContextType {
     settings: RestaurantSettingsDto | null
@@ -54,8 +53,29 @@ export function RestaurantSettingsProvider({ children }: Props) {
         }
     }, [setRestaurantColors])
 
-    // Failures are logged in refreshSettings; the app keeps its default look.
-    useLoadEffect(useCallback(() => refreshSettings().catch(() => undefined), [refreshSettings]))
+    // Keep trying until the settings arrive: a tablet that starts while the server is down
+    // (power cut, update) would otherwise show no name, logo or colours until a manual reload.
+    useEffect(() => {
+        let cancelled = false
+        let timer: number | undefined
+        let delay = 2000
+
+        const attempt = () => {
+            refreshSettings().catch(() => {
+                if (!cancelled) {
+                    timer = window.setTimeout(attempt, delay)
+                    delay = Math.min(delay * 2, 30000)
+                }
+            })
+        }
+
+        timer = window.setTimeout(attempt, 0)
+
+        return () => {
+            cancelled = true
+            window.clearTimeout(timer)
+        }
+    }, [refreshSettings])
 
     useEffect(() => {
         if (!settings) {

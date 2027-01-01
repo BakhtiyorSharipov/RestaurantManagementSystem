@@ -65,20 +65,25 @@ internal static class ScheduledRunner
                 return 0;
             }
 
-            // Returns what the cleanup removed, for the nightly log.
-            async Task<IReadOnlyList<string>> Cleanup(Care action)
+            // onRemoved receives each removal as it happens, so a later failure cannot hide earlier ones.
+            async Task Cleanup(Care action, Action<string>? onRemoved = null)
             {
                 var preview = new List<string>();
+                var applying = false;
+                void Report(string line)
+                {
+                    preview.Add(line);
+                    if (applying && line.StartsWith("Removed", StringComparison.Ordinal)) onRemoved?.Invoke(line);
+                }
                 // Read Staging Compose from the dedicated master checkout when deployment has created it.
                 var checkout = DeploymentCheckout.Location();
-                var stage = Operations.Create(root, Dashboard.Version(root), preview.Add, Directory.Exists(checkout) ? checkout : null);
+                var stage = Operations.Create(root, Dashboard.Version(root), Report, Directory.Exists(checkout) ? checkout : null);
                 await stage.Maintain(action, null, null, false, null);
-                if (!preview.Any(x => x.StartsWith("Plan ", StringComparison.Ordinal))) return [];
+                if (!preview.Any(x => x.StartsWith("Plan ", StringComparison.Ordinal))) return;
                 var token = preview.Single(x => x.StartsWith("Review ", StringComparison.Ordinal))[7..];
                 tasks.VerifyRunning(plan);
-                var start = preview.Count;
+                applying = true;
                 await stage.Maintain(action, null, null, false, token);
-                return preview.Skip(start).Where(x => x.StartsWith("Removed", StringComparison.Ordinal)).ToList();
             }
 
             Exception? production = null;
@@ -96,7 +101,7 @@ internal static class ScheduledRunner
                         if (plan.Id == Job.Images) lifecycle.RetainImages(site.Version);
                         else outcome = lifecycle.ScheduledBackup(TimeOnly.ParseExact(plan.Options[..5], "HH:mm", CultureInfo.InvariantCulture),
                             plan.Options.EndsWith("-Rotate", StringComparison.Ordinal)
-                                ? () => Cleanup(Care.Backups).GetAwaiter().GetResult() : null);
+                                ? log => Cleanup(Care.Backups, log).GetAwaiter().GetResult() : null);
                         return Task.CompletedTask;
                     });
                 }

@@ -131,7 +131,8 @@
     "free": "Free",
     "itemPrice": "Item price",
     "loadProductOptionsError": "Could not load product options.",
-    "customize": "Customize"
+    "customize": "Customize",
+    "unpaidOrderNotCancelled": "Order #{{orderNumber}} could not be cancelled (no connection). Cancel it in Orders."
   },
   "orders": {
     "title": "Orders",
@@ -206,7 +207,9 @@
     "quantity": "Quantity",
     "kitchen": "Kitchen",
     "total": "Total",
-    "grandTotal": "Grand Total"
+    "grandTotal": "Grand Total",
+    "payWith": "Pay: {{method}}",
+    "payConfirmation": "Confirm that payment for order #{{orderNumber}} was received?"
   },
   "receipt": {
     "printReceipt": "Print receipt",
@@ -670,7 +673,8 @@
       "weatherLocationHint": "Enter the city used to retrieve weather information.",
       "weatherEffectsTitle": "Weather Animations",
       "weatherEffectsDescription": "Rain, snow, clouds and other weather effects will be displayed according to current conditions."
-    }
+    },
+    "signInWithNewPassword": "Password changed. Sign in with your new password."
   },
   "reports": {
     "title": "Reports",
@@ -723,7 +727,15 @@
     "concurrency": "Someone else changed this at the same time. The screen was refreshed; check and try again.",
     "network": "No connection to the server. Check the Wi-Fi and try again.",
     "server": "The server had a problem. Try again in a moment.",
-    "tooManyAttempts": "Too many attempts. Wait a minute and try again."
+    "tooManyAttempts": "Too many attempts. Wait a minute and try again.",
+    "paidMeanwhile": "This order was paid in the meantime and was not cancelled.",
+    "currentPasswordWrong": "The current password is incorrect.",
+    "usernameExists": "This username is already taken.",
+    "productUnavailable": "A product in the order is no longer on the menu. Refresh the menu.",
+    "orderNotFound": "Order not found.",
+    "duplicate": "An item with the same name already exists.",
+    "forbidden": "You are not allowed to do this.",
+    "notFound": "Not found. It may have been removed."
   },
   "live": {
     "reconnecting": "Live updates lost — reconnecting…"
@@ -751,5 +763,8 @@
       "thunderstorm": "Thunderstorm",
       "unknown": "Unknown"
     }
+  },
+  "sound": {
+    "tapToEnable": "Sound is off after reloading. Tap here to turn it on."
   }
 }

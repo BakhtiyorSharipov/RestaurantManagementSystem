@@ -31,6 +31,7 @@ import KitchenOrderCard from '../components/KitchenOrderCard'
 import { getApiErrorMessage } from '../../../utils/apiError'
 import { useLoadEffect } from '../../../hooks/useLoadEffect'
 import LiveStatusBadge from '../../../components/status/LiveStatusBadge'
+import SoundUnlockBanner from '../../../components/status/SoundUnlockBanner'
 
 const FALLBACK_REFRESH_MS = 30000
 
@@ -39,6 +40,7 @@ function KitchenPage() {
 
     const [orders, setOrders] = useState<KitchenOrderResponse[]>([])
     const [isLoading, setIsLoading] = useState(true)
+    const [hasLoaded, setHasLoaded] = useState(false)
     const [isRefreshing, setIsRefreshing] = useState(false)
     const [isSoundEnabled, setIsSoundEnabled] = useState(
         getNotificationSoundPreference,
@@ -60,20 +62,22 @@ function KitchenPage() {
             setIsLoading(true)
         }
 
-        setError('')
-
         try {
             const data = await orderApi.getActiveKitchenOrders()
 
             if (requestId === latestRequestRef.current) {
                 setOrders(data)
+                setHasLoaded(true)
+                setError('')
             }
         } catch (loadError) {
             if (requestId === latestRequestRef.current) {
                 setError(getApiErrorMessage(loadError, t('kitchen.loadError')))
             }
         } finally {
-            if (showLoading && requestId === latestRequestRef.current) {
+            // Whichever request finishes last ends the spinner. If a background refresh (new order,
+            // reconnect, poll) overtook the first load, the first load must not keep it spinning.
+            if (requestId === latestRequestRef.current) {
                 setIsLoading(false)
             }
         }
@@ -227,6 +231,7 @@ function KitchenPage() {
     return (
         <div className="space-y-6">
             <LiveStatusBadge />
+            <SoundUnlockBanner isSoundEnabled={isSoundEnabled} />
             <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex items-center gap-3">
                     <div className="rounded-xl bg-[#FFD60A]/10 p-3">
@@ -291,7 +296,7 @@ function KitchenPage() {
                 <div className="flex min-h-64 items-center justify-center">
                     <RefreshCw className="h-8 w-8 animate-spin text-[#FFD60A]" />
                 </div>
-            ) : error ? (
+            ) : error && !hasLoaded ? (
                 <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-6 text-center">
                     <p className="text-sm text-red-400">{error}</p>
 
@@ -304,6 +309,16 @@ function KitchenPage() {
                     </button>
                 </div>
             ) : (
+                <>
+                {/* A failed background refresh keeps the board; the poll retries in 30 s. */}
+                {error && (
+                    <div
+                        role="status"
+                        className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-400"
+                    >
+                        {error}
+                    </div>
+                )}
                 <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-3">
                     {columns.map((column) => {
                         const Icon = column.icon
@@ -352,6 +367,7 @@ function KitchenPage() {
                         )
                     })}
                 </div>
+                </>
             )}
         </div>
     )

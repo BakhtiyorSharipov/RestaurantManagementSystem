@@ -87,6 +87,9 @@ public class ConfirmPaymentCommandHandler(
 
         await context.SaveChangesAsync(cancellationToken);
 
+        // The change is committed. Finish the follow-up reads and live notifications even if the
+        // tablet that sent this request has dropped off the Wi-Fi in the meantime.
+
         var notification = new OrderStatusChangedNotification(
             order.Id,
             order.DailyOrderNumber,
@@ -108,7 +111,7 @@ public class ConfirmPaymentCommandHandler(
                             option.Type
                         )).ToList()
                 ))
-                .ToListAsync(cancellationToken);
+                .ToListAsync(CancellationToken.None);
 
             await orderNotificationService.NotifyKitchenOrderPaidAsync(
                 new KitchenOrderPaidNotification(
@@ -117,21 +120,21 @@ public class ConfirmPaymentCommandHandler(
                     order.OrderType,
                     kitchenItems,
                     now),
-                cancellationToken);
+                CancellationToken.None);
         }
         else
         {
             await orderNotificationService.NotifyCashierOrderReadyAsync(
                 order.CreatedBy,
                 notification,
-                cancellationToken);
+                CancellationToken.None);
         }
 
         await orderNotificationService.NotifyHallOrderStatusChangedAsync(
             new HallOrderStatusChangedNotification(
                 order.DailyOrderNumber,
                 order.Status),
-            cancellationToken);
+            CancellationToken.None);
 
         return new ConfirmPaymentResponse(
             order.Id,

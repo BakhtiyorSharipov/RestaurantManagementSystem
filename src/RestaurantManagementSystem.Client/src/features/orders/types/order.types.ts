@@ -72,6 +72,8 @@ export interface CreateOrderRequest {
     deliveryAddress: string | null
     deliveryInstructions: string | null
     items: CreateOrderItemRequest[]
+    /** Same value on a retry returns the order already created instead of a duplicate. */
+    clientRequestId?: string
 }
 
 export interface CreateOrderItemOptionResponse {
@@ -216,6 +218,8 @@ export interface UpdateOrderStatusResponse {
 // Cancel order
 export interface CancelOrderRequest {
     cancellationReason: string | null
+    /** The server refuses if the order was paid in the meantime. */
+    onlyIfUnpaid?: boolean
 }
 
 export interface CancelOrderResponse {

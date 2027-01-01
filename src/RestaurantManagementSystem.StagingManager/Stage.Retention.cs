@@ -1,4 +1,4 @@
-﻿using System.Text.Json;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using RestaurantManagementSystem.Operations.Core;
 
@@ -147,7 +147,7 @@ internal sealed partial class Stage
         foreach (var id in PulledImages.Images(Run))
         {
             if (live.ContainsValue(id) || prior.ContainsValue(id) || tagged.Contains(id) || !Unused(id) ||
-                PulledImages.Recent(Run, id, DateTimeOffset.UtcNow)) continue;
+                PulledImages.Recent(Run, id, DateTimeOffset.UtcNow, Logs)) continue;
             var pulled = PulledImages.Releasable(Run, id);
             if (pulled.Length == 0) continue;
             plans.Add(("unused pulled image " + id[7..19], id + "|" + string.Join(",", pulled), () =>
