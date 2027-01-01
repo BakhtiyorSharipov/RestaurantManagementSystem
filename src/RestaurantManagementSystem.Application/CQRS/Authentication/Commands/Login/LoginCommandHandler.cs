@@ -13,14 +13,17 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, LoginResponse>
     private readonly IRestaurantDbContext _context;
     private readonly IPasswordService _passwordService;
     private readonly IJwtTokenGenerator _jwtTokenGenerator;
+    private readonly ILoginAttemptTracker _attempts;
 
     private static EmployeeEntity? _timingDummy;
 
     public LoginCommandHandler(
         IRestaurantDbContext context,
         IPasswordService passwordService,
-        IJwtTokenGenerator jwtTokenGenerator)
+        IJwtTokenGenerator jwtTokenGenerator,
+        ILoginAttemptTracker attempts)
     {
+        _attempts = attempts;
         _context = context;
         _passwordService = passwordService;
         _jwtTokenGenerator = jwtTokenGenerator;
@@ -30,6 +33,11 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, LoginResponse>
         LoginCommand request,
         CancellationToken cancellationToken)
     {
+        if (_attempts.IsLockedOut(request.Username, out var retryAfter))
+        {
+            throw new TooManyAttemptsException(retryAfter);
+        }
+
         var employee = await _context.Employees
             .FirstOrDefaultAsync(
                 employee => employee.Username == request.Username,
@@ -42,8 +50,11 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, LoginResponse>
 
         if (employee == null || !employee.IsActive || !isPasswordValid)
         {
+            _attempts.RecordFailure(request.Username);
             throw new AuthenticationFailedException("Invalid username or password.");
         }
+
+        _attempts.Reset(request.Username);
 
         var (accessToken, expiresAt) = _jwtTokenGenerator.GenerateToken(employee);
 

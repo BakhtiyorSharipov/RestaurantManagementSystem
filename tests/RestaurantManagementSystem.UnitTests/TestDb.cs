@@ -10,8 +10,15 @@ using RestaurantManagementSystem.Infrastructure.Persistence;
 namespace RestaurantManagementSystem.UnitTests;
 
 /// <summary>The real model on an in-memory store. PostgreSQL's xmin row version is not generated here.</summary>
-internal sealed class TestDb : RestaurantDbContext
+internal sealed class TestDb : RestaurantDbContext, RestaurantManagementSystem.Application.Interfaces.Data.IRestaurantDbContext
 {
+    private int _orderNumber;
+
+    // The real one calls a PostgreSQL function that the in-memory store does not have.
+    Task<int> RestaurantManagementSystem.Application.Interfaces.Data.IRestaurantDbContext.GenerateDailyOrderNumberAsync(
+        DateOnly businessDate, CancellationToken cancellationToken) =>
+        Task.FromResult(++_orderNumber);
+
     public TestDb() : base(new DbContextOptionsBuilder<RestaurantDbContext>()
         .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options) { }
 

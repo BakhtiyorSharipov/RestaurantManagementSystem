@@ -19,6 +19,13 @@ public class CreateOrderCommandHandler(
         CancellationToken cancellationToken)
     {
         var request = command.Request;
+        var currentUserId = userDataProvider.GetCurrentUser().Id;
+
+        if (request.ClientRequestId is { } requestId &&
+            await FindRepeatAsync(requestId, currentUserId, cancellationToken) is { } repeat)
+        {
+            return repeat;
+        }
 
         var productIds = request.Items
             .Select(x => x.ProductId)
@@ -119,7 +126,8 @@ public class CreateOrderCommandHandler(
             CustomerPhone = request.CustomerPhone,
             DeliveryAddress = request.DeliveryAddress,
             DeliveryInstructions = request.DeliveryInstructions,
-            CreatedBy = userDataProvider.GetCurrentUser().Id,
+            CreatedBy = currentUserId,
+            ClientRequestId = request.ClientRequestId,
             CreatedAtUtc = now
         };
 
@@ -146,7 +154,24 @@ public class CreateOrderCommandHandler(
 
         await context.Payments.AddAsync(payment, cancellationToken);
 
-        await context.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await context.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException) when (request.ClientRequestId.HasValue)
+        {
+            // The same attempt arrived twice at the same moment and the other copy won.
+            // The lookup reads without tracking, so this request's unsaved rows do not interfere.
+            var winner = await FindRepeatAsync(
+                request.ClientRequestId.Value, currentUserId, CancellationToken.None);
+
+            if (winner is not null)
+            {
+                return winner;
+            }
+
+            throw;
+        }
 
         return new CreateOrderResponse(
             order.Id,
@@ -174,5 +199,58 @@ public class CreateOrderCommandHandler(
             ),
             order.CreatedAtUtc
         );
+    }
+
+    private async Task<CreateOrderResponse?> FindRepeatAsync(
+        Guid clientRequestId,
+        Guid createdBy,
+        CancellationToken cancellationToken)
+    {
+        var order = await context.Orders
+            .AsNoTracking()
+            .FirstOrDefaultAsync(
+                x => x.ClientRequestId == clientRequestId && x.CreatedBy == createdBy,
+                cancellationToken);
+
+        if (order is null)
+        {
+            return null;
+        }
+
+        var items = await context.OrderItems
+            .AsNoTracking()
+            .Include(x => x.Options)
+            .Where(x => x.OrderId == order.Id)
+            .ToListAsync(cancellationToken);
+
+        var payment = await context.Payments
+            .AsNoTracking()
+            .SingleAsync(x => x.OrderId == order.Id, cancellationToken);
+
+        return new CreateOrderResponse(
+            order.Id,
+            order.DailyOrderNumber,
+            order.OrderType,
+            order.Status,
+            order.TotalAmount,
+            items.Select(x => new CreateOrderItemResponse(
+                x.ProductId,
+                x.ProductName,
+                x.UnitPrice,
+                x.Quantity,
+                x.LineTotal,
+                x.SendToKitchen,
+                x.Options.Select(option => new CreateOrderItemOptionResponse(
+                    option.OptionName,
+                    option.Type,
+                    option.AdditionalPrice
+                )).ToList()
+            )).ToList(),
+            new CreateOrderPaymentResponse(
+                payment.Method,
+                payment.Status,
+                payment.Amount
+            ),
+            order.CreatedAtUtc);
     }
 }

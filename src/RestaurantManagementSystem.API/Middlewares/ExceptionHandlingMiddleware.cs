@@ -20,6 +20,19 @@ public class ExceptionHandlingMiddleware(
         {
             await next(context);
         }
+        catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
+        {
+            // The tablet went away (Wi-Fi dropped, page closed). Nobody is waiting for an answer,
+            // and it is not a server fault, so it must not show up as an error alert in Manager.
+            logger.LogInformation(
+                "Request aborted by the client. TraceId: {TraceId}",
+                context.TraceIdentifier);
+
+            if (!context.Response.HasStarted)
+            {
+                context.Response.StatusCode = 499;
+            }
+        }
         catch (Exception exception)
         {
             if (context.Response.HasStarted)
@@ -43,6 +56,7 @@ public class ExceptionHandlingMiddleware(
         var code = "INTERNAL_SERVER_ERROR";
         var message = "An unexpected error occurred.";
         Dictionary<string, string[]>? errors = null;
+        string? retryAfter = null;
 
         switch (exception)
         {
@@ -66,6 +80,13 @@ public class ExceptionHandlingMiddleware(
                 statusCode = StatusCodes.Status401Unauthorized;
                 code = "UNAUTHORIZED";
                 message = exception.Message;
+                break;
+
+            case TooManyAttemptsException tooMany:
+                statusCode = StatusCodes.Status429TooManyRequests;
+                code = "TOO_MANY_ATTEMPTS";
+                message = "Too many failed login attempts. Wait a few minutes and try again.";
+                retryAfter = ((int)Math.Ceiling(tooMany.RetryAfter.TotalSeconds)).ToString();
                 break;
 
             case ForbiddenException:
@@ -132,6 +153,11 @@ public class ExceptionHandlingMiddleware(
 
         context.Response.Clear();
         context.Response.StatusCode = statusCode;
+
+        if (retryAfter is not null)
+        {
+            context.Response.Headers.RetryAfter = retryAfter;
+        }
 
         await context.Response.WriteAsJsonAsync(
             response,

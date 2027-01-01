@@ -52,6 +52,9 @@ public class CompleteOrderCommandHandler(
 
         await context.SaveChangesAsync(cancellationToken);
 
+        // The change is committed. Finish the follow-up reads and live notifications even if the
+        // tablet that sent this request has dropped off the Wi-Fi in the meantime.
+
         var notification = new OrderStatusChangedNotification(
             order.Id,
             order.DailyOrderNumber,
@@ -60,13 +63,13 @@ public class CompleteOrderCommandHandler(
 
         await orderNotificationService.NotifyKitchenOrderStatusChangedAsync(
             notification,
-            cancellationToken);
+            CancellationToken.None);
 
         await orderNotificationService.NotifyHallOrderStatusChangedAsync(
             new HallOrderStatusChangedNotification(
                 order.DailyOrderNumber,
                 order.Status),
-            cancellationToken);
+            CancellationToken.None);
 
         return new UpdateOrderStatusResponse(
             order.Id,

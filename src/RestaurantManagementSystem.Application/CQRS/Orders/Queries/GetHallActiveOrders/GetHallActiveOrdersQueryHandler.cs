@@ -25,11 +25,12 @@ public class GetHallActiveOrdersQueryHandler(
         return await context.Orders
             .AsNoTracking()
             .Where(x =>
-                x.BusinessDate == businessDate &&
+                x.BusinessDate >= businessDate.AddDays(-1) &&
                 (x.Status == OrderStatus.Paid ||
                  x.Status == OrderStatus.Preparing ||
                  x.Status == OrderStatus.Ready))
-            .OrderBy(x => x.DailyOrderNumber)
+            .OrderBy(x => x.BusinessDate)
+            .ThenBy(x => x.DailyOrderNumber)
             .Select(x => new HallActiveOrderResponse(
                 x.DailyOrderNumber,
                 x.Status))
