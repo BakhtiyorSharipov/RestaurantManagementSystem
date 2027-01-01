@@ -13,6 +13,7 @@ import { getImageUrl } from '../../utils/imageUtils'
 import { useTheme } from './ThemeProvider'
 
 import type { RestaurantSettingsDto } from '../../features/settings/types/settings.types'
+import { useLoadEffect } from '../../hooks/useLoadEffect'
 
 interface RestaurantSettingsContextType {
     settings: RestaurantSettingsDto | null
@@ -53,10 +54,8 @@ export function RestaurantSettingsProvider({ children }: Props) {
         }
     }, [setRestaurantColors])
 
-    useEffect(() => {
-        void refreshSettings().catch(() => {
-        })
-    }, [refreshSettings])
+    // Failures are logged in refreshSettings; the app keeps its default look.
+    useLoadEffect(useCallback(() => refreshSettings().catch(() => undefined), [refreshSettings]))
 
     useEffect(() => {
         if (!settings) {
@@ -97,6 +96,8 @@ export function RestaurantSettingsProvider({ children }: Props) {
     )
 }
 
+// The hook lives next to its provider on purpose.
+// eslint-disable-next-line react-refresh/only-export-components
 export function useRestaurantSettings() {
     const context = useContext(RestaurantSettingsContext)
 

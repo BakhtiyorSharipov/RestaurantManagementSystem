@@ -1,5 +1,5 @@
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
 import {
     ArrowLeft,
     RefreshCw,
@@ -18,6 +18,8 @@ import { useRestaurantSettings } from '../../../app/providers/RestaurantSettings
 import OrderReceipt from '../components/OrderReceipt'
 
 import type { GetOrderByIdResponse } from '../types/order.types'
+import { getApiErrorMessage } from '../../../utils/apiError'
+import { useLoadEffect } from '../../../hooks/useLoadEffect'
 
 function formatCurrency(amount: number) {
     return new Intl.NumberFormat('tg-TJ', {
@@ -83,9 +85,7 @@ function OrderDetailsPage() {
         }
     }, [orderId, t])
 
-    useEffect(() => {
-        void loadOrder()
-    }, [loadOrder])
+    useLoadEffect(loadOrder)
 
     const executeAction = async (
         action: () => Promise<unknown>,
@@ -102,8 +102,8 @@ function OrderDetailsPage() {
 
             setActionMessage(successMessage)
             await loadOrder()
-        } catch {
-            setError(t('orderDetails.actionError'))
+        } catch (actionError) {
+            setError(getApiErrorMessage(actionError, t('orderDetails.actionError')))
         } finally {
             setIsProcessing(false)
         }

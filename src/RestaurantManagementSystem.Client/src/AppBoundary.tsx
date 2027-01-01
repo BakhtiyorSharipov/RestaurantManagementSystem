@@ -1,5 +1,7 @@
 import { Component, useEffect, type ReactNode } from 'react'
 
+import i18n from './i18n'
+
 // Never log the exception payload, URL, form data or component stack.
 export function RecoveryPage() {
     useEffect(() => {
@@ -10,11 +12,11 @@ export function RecoveryPage() {
     return (
         <main role="alert" translate="no" className="min-h-screen bg-slate-100 grid place-items-center p-6 text-slate-900">
             <section className="max-w-md rounded-2xl bg-white p-8 shadow">
-                <p className="text-sm font-semibold text-teal-700">Restaurant Management System</p>
-                <h1 className="my-4 text-2xl font-bold">This screen couldn’t be displayed</h1>
-                <p>Turn off browser translation and reload. Check whether your last change was saved before repeating an order or payment.</p>
+                <p className="text-sm font-semibold text-teal-700">{i18n.t('app.description')}</p>
+                <h1 className="my-4 text-2xl font-bold">{i18n.t('recovery.title')}</h1>
+                <p>{i18n.t('recovery.body')}</p>
                 <button type="button" onClick={() => window.location.reload()}
-                    className="mt-6 rounded-lg bg-teal-700 px-5 py-3 font-semibold text-white">Reload application</button>
+                    className="mt-6 rounded-lg bg-teal-700 px-5 py-3 font-semibold text-white">{i18n.t('recovery.reload')}</button>
             </section>
         </main>
     )

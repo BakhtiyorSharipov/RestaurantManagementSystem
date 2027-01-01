@@ -41,6 +41,8 @@ import type {
     UpdateProductRequest,
     ProductOptionRequest,
 } from '../types/product.types'
+import { getApiErrorMessage as getErrorMessage } from '../../../utils/apiError'
+import { useLoadEffect } from '../../../hooks/useLoadEffect'
 
 const PAGE_SIZE = 10
 const MAX_IMAGE_SIZE = 5 * 1024 * 1024
@@ -83,42 +85,6 @@ const formatCurrency = (value: number) =>
         maximumFractionDigits: 2,
     }).format(value)
 
-const getErrorMessage = (
-    error: unknown,
-    fallback: string,
-): string => {
-    if (typeof error === 'object' && error !== null && 'response' in error) {
-        const response = (error as {
-            response?: {
-                data?: {
-                    message?: string
-                    title?: string
-                    detail?: string
-                    errors?: Record<string, string[]>
-                }
-            }
-        }).response
-
-        const validationMessage = response?.data?.errors
-            ? Object.values(response.data.errors).flat()[0]
-            : undefined
-
-        return (
-            validationMessage ||
-            response?.data?.message ||
-            response?.data?.detail ||
-            response?.data?.title ||
-            fallback
-        )
-    }
-
-    if (error instanceof Error) {
-        return error.message
-    }
-
-    return fallback
-}
-
 const ProductsPage = () => {
     const { t } = useTranslation()
 
@@ -139,6 +105,16 @@ const ProductsPage = () => {
         useState<KitchenFilter>('all')
 
     const [page, setPage] = useState(1)
+
+    // Back to the first page when a filter changes. Done while rendering (not in an effect),
+    // so the list is never fetched with the old page number first.
+    const filterKey = JSON.stringify([search, categoryFilter, statusFilter, kitchenFilter])
+    const [pageFilterKey, setPageFilterKey] = useState(filterKey)
+
+    if (pageFilterKey !== filterKey) {
+        setPageFilterKey(filterKey)
+        setPage(1)
+    }
     const [totalCount, setTotalCount] = useState(0)
     const [totalPages, setTotalPages] = useState(0)
 
@@ -244,17 +220,8 @@ const ProductsPage = () => {
         t,
     ])
 
-    useEffect(() => {
-        void loadCategories()
-    }, [loadCategories])
-
-    useEffect(() => {
-        void loadProducts()
-    }, [loadProducts])
-
-    useEffect(() => {
-        setPage(1)
-    }, [search, categoryFilter, statusFilter, kitchenFilter])
+    useLoadEffect(loadCategories)
+    useLoadEffect(loadProducts)
 
     const resetImageState = () => {
         setSelectedImage(null)

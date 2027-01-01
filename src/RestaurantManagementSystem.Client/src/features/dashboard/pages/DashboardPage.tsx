@@ -1,5 +1,5 @@
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
 import {
     Wallet,
     TrendingUp,
@@ -25,6 +25,7 @@ import {
     type DashboardOrderTypeBreakdownDto,
     type DashboardSalesTrendDto,
 } from '../types/dashboard.types'
+import { useLoadEffect } from '../../../hooks/useLoadEffect'
 
 type PeriodOption = {
     value: DashboardPeriod
@@ -143,9 +144,7 @@ export default function DashboardPage() {
         }
     }, [period, t])
 
-    useEffect(() => {
-        void loadDashboard(true)
-    }, [loadDashboard])
+    useLoadEffect(useCallback(() => loadDashboard(true), [loadDashboard]))
 
     const formatNumber = (value: number) =>
         new Intl.NumberFormat('tg-TJ').format(value)

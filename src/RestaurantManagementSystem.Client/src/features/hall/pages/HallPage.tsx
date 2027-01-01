@@ -11,7 +11,6 @@ import {
     VolumeX,
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import axios from 'axios'
 
 import orderApi from '../../../services/api/orderApi'
 
@@ -34,6 +33,10 @@ import WeatherWidget from '../../weather/components/WeatherWidget'
 
 import HallOrderCard from '../components/HallOrderCard'
 import type { HallActiveOrderResponse } from '../types/hall.types'
+import { getApiErrorMessage } from '../../../utils/apiError'
+import LiveStatusBadge from '../../../components/status/LiveStatusBadge'
+
+const FALLBACK_REFRESH_MS = 30000
 
 const ORDER_STATUS = {
     Preparing: 2,
@@ -54,8 +57,12 @@ export default function HallPage() {
     const [currentTime, setCurrentTime] = useState(new Date())
     const [error, setError] = useState<string | null>(null)
 
+    // Read by the live-update handler, which is registered once.
     const isSoundEnabledRef = useRef(isSoundEnabled)
-    isSoundEnabledRef.current = isSoundEnabled
+
+    useEffect(() => {
+        isSoundEnabledRef.current = isSoundEnabled
+    }, [isSoundEnabled])
 
     const locale =
         i18n.language === 'tg'
@@ -64,7 +71,12 @@ export default function HallPage() {
                 ? 'ru-RU'
                 : 'en-US'
 
+    // Several refreshes can overlap (events, reconnect, polling); only the newest may win.
+    const latestRequestRef = useRef(0)
+
     const loadOrders = useCallback(async (showLoading = false) => {
+        const requestId = ++latestRequestRef.current
+
         try {
             if (showLoading) {
                 setIsLoading(true)
@@ -75,21 +87,25 @@ export default function HallPage() {
             setError(null)
 
             const response = await orderApi.getActiveHallOrders()
+
+            if (requestId !== latestRequestRef.current) {
+                return
+            }
+
             setOrders(response)
         } catch (err) {
+            if (requestId !== latestRequestRef.current) {
+                return
+            }
+
             console.error('Failed to load hall orders:', err)
 
-            if (axios.isAxiosError(err)) {
-                setError(
-                    err.response?.data?.message ??
-                    t('hall.errors.loadFailed'),
-                )
-            } else {
-                setError(t('hall.errors.loadFailed'))
-            }
+            setError(getApiErrorMessage(err, t('hall.errors.loadFailed')))
         } finally {
-            setIsLoading(false)
-            setIsRefreshing(false)
+            if (requestId === latestRequestRef.current) {
+                setIsLoading(false)
+                setIsRefreshing(false)
+            }
         }
     }, [t])
 
@@ -123,7 +139,10 @@ export default function HallPage() {
     }, [settings?.isClockEnabled])
 
     useEffect(() => {
-        void loadOrders(true)
+        const initialLoad = window.setTimeout(() => void loadOrders(true), 0)
+
+        // Safety net: even if live updates are down, the screen catches up within 30 seconds.
+        const poll = window.setInterval(() => void loadOrders(), FALLBACK_REFRESH_MS)
 
         const unsubscribeStatusChanged = onHallOrderStatusChanged(
             (notification) => {
@@ -150,6 +169,8 @@ export default function HallPage() {
         })
 
         return () => {
+            window.clearTimeout(initialLoad)
+            window.clearInterval(poll)
             unsubscribeStatusChanged()
             unsubscribeReconnected()
         }
@@ -188,6 +209,7 @@ export default function HallPage() {
 
     return (
         <div className="min-h-screen w-full bg-background p-4 md:p-6 lg:p-8">
+            <LiveStatusBadge />
             <div className="mx-auto w-full">
 
                 {/* Header */}

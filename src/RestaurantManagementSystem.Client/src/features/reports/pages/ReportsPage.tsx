@@ -1,5 +1,5 @@
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
 import {
     RefreshCw,
     Wallet,
@@ -22,6 +22,7 @@ import type {
     ExpensesReportDto,
     ProfitLossReportDto,
 } from '../types/report.types'
+import { useLoadEffect } from '../../../hooks/useLoadEffect'
 
 interface SummaryCardProps {
     title: string
@@ -149,9 +150,7 @@ export default function ReportsPage() {
         }
     }, [fromDate, toDate, t])
 
-    useEffect(() => {
-        void loadReports(true)
-    }, [loadReports])
+    useLoadEffect(useCallback(() => loadReports(true), [loadReports]))
 
     const profitIsPositive = (profitLoss?.netProfit ?? 0) >= 0
 

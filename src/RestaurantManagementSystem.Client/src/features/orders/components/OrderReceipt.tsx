@@ -56,7 +56,7 @@ function OrderReceipt({ order, settings }: Props) {
                     />
                 )}
 
-                <h1>{settings?.restaurantName || 'SHEFBURGER'}</h1>
+                <h1>{settings?.restaurantName}</h1>
 
                 {settings?.phoneNumber && (
                     <p>{settings.phoneNumber}</p>
@@ -164,7 +164,7 @@ function OrderReceipt({ order, settings }: Props) {
 
             <footer className="receipt-footer">
                 <p>{t('receipt.thankYou')}</p>
-                <p>{settings?.restaurantName || 'SHEFBURGER'}</p>
+                <p>{settings?.restaurantName}</p>
             </footer>
         </div>
     )

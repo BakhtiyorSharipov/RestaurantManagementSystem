@@ -1,13 +1,23 @@
 import { Navigate, Outlet } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import type { EmployeeRole } from '../../features/authentication/types/employee.types'
 import { getDefaultRoute } from '../../features/authentication/utils/employeeRole.utils'
 
 import { useAuth } from '../providers/AuthProvider'
 
 function LoadingPage() {
+    const { t } = useTranslation()
+    const { isServerUnreachable } = useAuth()
+
     return (
-        <div className="flex min-h-screen items-center justify-center bg-background text-text-primary">
-            Loading...
+        <div className="flex min-h-screen flex-col items-center justify-center gap-2 bg-background px-6 text-center text-text-primary">
+            <span>{t('common.loading')}</span>
+            {/* The session is kept; sign-in is retried until the server answers. */}
+            {isServerUnreachable && (
+                <span className="text-sm text-text-secondary">
+                    {t('auth.serverUnreachable')}
+                </span>
+            )}
         </div>
     )
 }

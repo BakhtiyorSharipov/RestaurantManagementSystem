@@ -1,5 +1,5 @@
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
 import type { FormEvent } from 'react'
 import {
     Search,
@@ -23,6 +23,8 @@ import type {
     CategoryDto,
     CreateCategoryRequest,
 } from '../types/category.types'
+import { getApiErrorMessage as getErrorMessage } from '../../../utils/apiError'
+import { useLoadEffect } from '../../../hooks/useLoadEffect'
 
 const PAGE_SIZE = 10
 
@@ -34,36 +36,6 @@ interface CategoryFormState {
 
 const EMPTY_FORM: CategoryFormState = {
     name: '',
-}
-
-const getErrorMessage = (
-    error: unknown,
-    fallback: string,
-): string => {
-    if (typeof error === 'object' && error !== null && 'response' in error) {
-        const response = (error as {
-            response?: {
-                data?: {
-                    message?: string
-                    title?: string
-                    detail?: string
-                }
-            }
-        }).response
-
-        return (
-            response?.data?.message ||
-            response?.data?.detail ||
-            response?.data?.title ||
-            fallback
-        )
-    }
-
-    if (error instanceof Error) {
-        return error.message
-    }
-
-    return fallback
 }
 
 const CategoriesPage = () => {
@@ -80,6 +52,16 @@ const CategoriesPage = () => {
         useState<StatusFilter>('active')
 
     const [page, setPage] = useState(1)
+
+    // Back to the first page when a filter changes. Done while rendering (not in an effect),
+    // so the list is never fetched with the old page number first.
+    const filterKey = JSON.stringify([search, statusFilter])
+    const [pageFilterKey, setPageFilterKey] = useState(filterKey)
+
+    if (pageFilterKey !== filterKey) {
+        setPageFilterKey(filterKey)
+        setPage(1)
+    }
     const [totalCount, setTotalCount] = useState(0)
     const [totalPages, setTotalPages] = useState(0)
 
@@ -130,13 +112,7 @@ const CategoriesPage = () => {
         }
     }, [page, search, statusFilter, t])
 
-    useEffect(() => {
-        loadCategories()
-    }, [loadCategories])
-
-    useEffect(() => {
-        setPage(1)
-    }, [search, statusFilter])
+    useLoadEffect(loadCategories)
 
     const openCreateModal = () => {
         setEditingCategoryId(null)

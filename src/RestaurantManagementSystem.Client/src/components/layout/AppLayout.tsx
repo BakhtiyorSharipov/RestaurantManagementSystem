@@ -170,7 +170,7 @@ function AppLayout() {
                                 {restaurantName}
                             </h1>
                             <p className="text-xs text-text-secondary">
-                                Restaurant Management
+                                {t('app.description')}
                             </p>
                         </div>
                     </div>

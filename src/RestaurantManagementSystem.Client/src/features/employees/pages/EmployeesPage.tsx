@@ -1,6 +1,5 @@
 
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import axios from 'axios'
+import { useCallback, useState, type FormEvent } from 'react'
 import {
     Search,
     Plus,
@@ -29,6 +28,8 @@ import {
     type CreateEmployeeRequest,
     type UpdateEmployeeRequest,
 } from '../types/employee.types'
+import { getApiErrorMessage as getErrorMessage } from '../../../utils/apiError'
+import { useLoadEffect } from '../../../hooks/useLoadEffect'
 
 const PAGE_SIZE = 10
 
@@ -50,19 +51,6 @@ const INITIAL_FORM: EmployeeForm = {
 
 const getRoleValue = (role: EmployeeRoleName): EmployeeRole =>
     EmployeeRoleValue[role]
-
-const getErrorMessage = (error: unknown, fallback: string): string => {
-    if (axios.isAxiosError(error)) {
-        return (
-            error.response?.data?.message ||
-            error.response?.data?.title ||
-            error.message ||
-            fallback
-        )
-    }
-
-    return error instanceof Error ? error.message : fallback
-}
 
 export default function EmployeesPage() {
     const { t } = useTranslation()
@@ -125,9 +113,7 @@ export default function EmployeesPage() {
         }
     }, [page, search, roleFilter, statusFilter, t])
 
-    useEffect(() => {
-        void loadEmployees()
-    }, [loadEmployees])
+    useLoadEffect(loadEmployees)
 
     const openCreateModal = () => {
         setEditingEmployee(null)

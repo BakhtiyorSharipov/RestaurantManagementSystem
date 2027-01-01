@@ -1,14 +1,16 @@
-
 import {
     createContext,
+    useCallback,
     useContext,
     useEffect,
     useState,
     type ReactNode,
 } from 'react'
+import { isAxiosError } from 'axios'
 
 import authenticationApi from '../../services/api/authenticationApi'
 import { AUTH_SESSION_EXPIRED_EVENT } from '../../services/api/apiClient'
+import { stopRestaurantHub } from '../../services/signalr/restaurantHub'
 
 import type {
     EmployeeDto,
@@ -20,6 +22,8 @@ interface AuthContextType {
     accessToken: string | null
     isAuthenticated: boolean
     isLoading: boolean
+    /** True while the server cannot be reached during sign-in restore; it is retried. */
+    isServerUnreachable: boolean
     login: (request: LoginRequest) => Promise<EmployeeDto>
     logout: () => void
 }
@@ -27,12 +31,15 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType | undefined>(undefined)
 
 const TOKEN_KEY = 'accessToken'
+// Local time when the token expires, measured from when this device received it.
+const EXPIRES_KEY = 'accessTokenExpiresAtLocal'
+const RESTORE_RETRY_MS = 5000
 
 interface AuthProviderProps {
     children: ReactNode
 }
 
-function getTokenExpiration(token: string): number | null {
+function readClaims(token: string): { exp?: number; iat?: number } | null {
     try {
         const payload = token.split('.')[1]
 
@@ -44,16 +51,32 @@ function getTokenExpiration(token: string): number | null {
             .replace(/-/g, '+')
             .replace(/_/g, '/')
 
-        const decoded = JSON.parse(
-            window.atob(base64),
-        ) as { exp?: number }
-
-        return typeof decoded.exp === 'number'
-            ? decoded.exp * 1000
-            : null
+        return JSON.parse(window.atob(base64)) as { exp?: number; iat?: number }
     } catch {
         return null
     }
+}
+
+/**
+ * Restaurants are offline, so tablet clocks drift. Using the token's lifetime (exp - iat)
+ * from the moment it arrived avoids treating a fresh token as expired on a wrong clock.
+ */
+function localExpiry(token: string): number | null {
+    const claims = readClaims(token)
+
+    if (typeof claims?.exp !== 'number') {
+        return null
+    }
+
+    // Tokens from older API versions have no iat; fall back to the device clock.
+    return typeof claims.iat === 'number'
+        ? Date.now() + (claims.exp - claims.iat) * 1000
+        : claims.exp * 1000
+}
+
+function clearStoredSession() {
+    sessionStorage.removeItem(TOKEN_KEY)
+    sessionStorage.removeItem(EXPIRES_KEY)
 }
 
 export function AuthProvider({ children }: AuthProviderProps) {
@@ -63,101 +86,128 @@ export function AuthProvider({ children }: AuthProviderProps) {
         sessionStorage.getItem(TOKEN_KEY),
     )
 
-    const [isLoading, setIsLoading] = useState(true)
+    const [isLoading, setIsLoading] = useState(
+        () => sessionStorage.getItem(TOKEN_KEY) !== null,
+    )
 
+    const [isServerUnreachable, setIsServerUnreachable] = useState(false)
+
+    const endSession = useCallback(() => {
+        clearStoredSession()
+        setAccessToken(null)
+        setEmployee(null)
+        setIsLoading(false)
+        setIsServerUnreachable(false)
+        // The live connection still carries the old account's groups.
+        void stopRestaurantHub()
+    }, [])
+
+    // Restore the signed-in employee after a page reload. Only a 401 ends the session;
+    // a network error or 502 while the API restarts is retried, so devices stay signed in.
     useEffect(() => {
-        const restoreSession = async () => {
-            if (!accessToken) {
-                setIsLoading(false)
-                return
-            }
+        if (!accessToken || employee) {
+            return
+        }
 
+        let cancelled = false
+        let retryTimer: number | undefined
+
+        const restoreSession = async () => {
             try {
                 const currentEmployee =
                     await authenticationApi.getCurrentUser()
 
+                if (cancelled) {
+                    return
+                }
+
                 setEmployee(currentEmployee)
-            } catch {
-                sessionStorage.removeItem(TOKEN_KEY)
-                setAccessToken(null)
-                setEmployee(null)
-            } finally {
+                setIsServerUnreachable(false)
                 setIsLoading(false)
+            } catch (error) {
+                if (cancelled) {
+                    return
+                }
+
+                if (isAxiosError(error) && error.response?.status === 401) {
+                    endSession()
+                    return
+                }
+
+                setIsServerUnreachable(true)
+                retryTimer = window.setTimeout(() => {
+                    void restoreSession()
+                }, RESTORE_RETRY_MS)
             }
         }
 
         void restoreSession()
-    }, [accessToken])
-
-    useEffect(() => {
-        const handleSessionExpired = () => {
-            sessionStorage.removeItem(TOKEN_KEY)
-            setAccessToken(null)
-            setEmployee(null)
-            setIsLoading(false)
-        }
-
-        window.addEventListener(
-            AUTH_SESSION_EXPIRED_EVENT,
-            handleSessionExpired,
-        )
 
         return () => {
-            window.removeEventListener(
-                AUTH_SESSION_EXPIRED_EVENT,
-                handleSessionExpired,
-            )
+            cancelled = true
+            window.clearTimeout(retryTimer)
         }
-    }, [])
+    }, [accessToken, employee, endSession])
 
+    useEffect(() => {
+        window.addEventListener(AUTH_SESSION_EXPIRED_EVENT, endSession)
+
+        return () => {
+            window.removeEventListener(AUTH_SESSION_EXPIRED_EVENT, endSession)
+        }
+    }, [endSession])
+
+    // Sign out when the token runs out, counted on this device's own clock.
     useEffect(() => {
         if (!accessToken) {
             return
         }
 
-        const expiration = getTokenExpiration(accessToken)
+        let expiresAt = Number(sessionStorage.getItem(EXPIRES_KEY))
 
-        if (expiration === null) {
-            return
+        if (!Number.isFinite(expiresAt) || expiresAt <= 0) {
+            const computed = localExpiry(accessToken)
+
+            if (computed === null) {
+                return
+            }
+
+            expiresAt = computed
+            sessionStorage.setItem(EXPIRES_KEY, String(expiresAt))
         }
 
-        const remainingTime = expiration - Date.now()
-
-        if (remainingTime <= 0) {
-            sessionStorage.removeItem(TOKEN_KEY)
-            setAccessToken(null)
-            setEmployee(null)
-            return
-        }
-
-        const timeoutId = window.setTimeout(() => {
-            sessionStorage.removeItem(TOKEN_KEY)
-            setAccessToken(null)
-            setEmployee(null)
-        }, remainingTime)
+        const timeoutId = window.setTimeout(
+            endSession,
+            Math.max(0, expiresAt - Date.now()),
+        )
 
         return () => {
             window.clearTimeout(timeoutId)
         }
-    }, [accessToken])
+    }, [accessToken, endSession])
 
     const login = async (
         request: LoginRequest,
     ): Promise<EmployeeDto> => {
         const response = await authenticationApi.login(request)
 
+        // A connection opened before login (or by another account) has the wrong groups.
+        await stopRestaurantHub()
+
         sessionStorage.setItem(TOKEN_KEY, response.accessToken)
+
+        const expiresAt = localExpiry(response.accessToken)
+
+        if (expiresAt !== null) {
+            sessionStorage.setItem(EXPIRES_KEY, String(expiresAt))
+        }
 
         setAccessToken(response.accessToken)
         setEmployee(response.employee)
+        setIsServerUnreachable(false)
+        setIsLoading(false)
 
         return response.employee
-    }
-
-    const logout = () => {
-        sessionStorage.removeItem(TOKEN_KEY)
-        setAccessToken(null)
-        setEmployee(null)
     }
 
     return (
@@ -168,8 +218,9 @@ export function AuthProvider({ children }: AuthProviderProps) {
                 isAuthenticated:
                     employee !== null && accessToken !== null,
                 isLoading,
+                isServerUnreachable,
                 login,
-                logout,
+                logout: endSession,
             }}
         >
             {children}
@@ -177,6 +228,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
     )
 }
 
+// eslint-disable-next-line react-refresh/only-export-components
 export function useAuth() {
     const context = useContext(AuthContext)
 

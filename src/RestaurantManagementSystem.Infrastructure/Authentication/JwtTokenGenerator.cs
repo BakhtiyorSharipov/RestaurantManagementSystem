@@ -36,6 +36,10 @@ public class JwtTokenGenerator : IJwtTokenGenerator
             new Claim(ClaimTypes.Name, employee.Username),
             new Claim(ClaimTypes.Role, employee.Role.ToString()),
             new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
+            // Lets clients measure the token's lifetime without trusting their own clock.
+            new Claim(JwtRegisteredClaimNames.Iat,
+                EpochTime.GetIntDate(DateTime.UtcNow).ToString(System.Globalization.CultureInfo.InvariantCulture),
+                ClaimValueTypes.Integer64),
             new Claim("token_version", employee.TokenVersion.ToString())
         ];
 

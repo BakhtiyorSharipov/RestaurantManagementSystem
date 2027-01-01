@@ -1,6 +1,5 @@
 {
   "app": {
-    "name": "SHEFBURGER",
     "description": "Система управления рестораном"
   },
   "navigation": {
@@ -29,7 +28,24 @@
     "previous": "Назад",
     "yes": "Да",
     "no": "Нет",
-    "unknown": "Неизвестно"
+    "unknown": "Неизвестно",
+    "actions": "Действия",
+    "activate": "Активировать",
+    "active": "Активные",
+    "allStatuses": "Все статусы",
+    "apply": "Применить",
+    "close": "Закрыть",
+    "createdAt": "Создано",
+    "deactivate": "Деактивировать",
+    "filters": "Фильтры",
+    "inactive": "Неактивные",
+    "name": "Название",
+    "of": "из",
+    "page": "Страница",
+    "reset": "Сбросить",
+    "saving": "Сохранение…",
+    "status": "Статус",
+    "toggleTheme": "Сменить тему"
   },
   "auth": {
     "welcome": "Добро пожаловать!",
@@ -42,7 +58,8 @@
     "usernameMaxLength": "Имя пользователя не должно превышать 100 символов.",
     "passwordRequired": "Введите пароль.",
     "invalidCredentials": "Неверное имя пользователя или пароль.",
-    "login": "Войти"
+    "login": "Войти",
+    "serverUnreachable": "Сервер недоступен. Вы остаётесь в системе, повторяем попытку…"
   },
   "cashier": {
     "title": "Касса",
@@ -53,12 +70,10 @@
     "loadingProducts": "Загрузка товаров...",
     "retry": "Повторить",
     "loadError": "Не удалось загрузить категории и товары.",
-
     "orderCreated": "Заказ успешно создан!",
     "orderNumber": "Номер заказа",
     "status": "Статус",
     "total": "Итого",
-
     "paymentMethod": "Способ оплаты",
     "paymentMethodSelected": "Способ оплаты выбран",
     "method": "Способ",
@@ -74,22 +89,18 @@
     "paymentSucceeded": "Оплачено",
     "paymentPending": "Ожидает оплаты",
     "paymentFailed": "Не удалось",
-
     "orderType": "Тип заказа",
     "dineIn": "В ресторане",
     "takeaway": "С собой",
     "delivery": "Доставка",
-
     "customerDetails": "Данные клиента",
     "customerName": "Имя клиента",
     "customerPhone": "Номер телефона",
     "deliveryAddress": "Адрес доставки",
     "deliveryInstructions": "Инструкции для доставки (необязательно)",
-
     "customerNameRequired": "Для доставки необходимо указать имя клиента.",
     "customerPhoneRequired": "Для доставки необходимо указать номер телефона клиента.",
     "deliveryAddressRequired": "Необходимо указать адрес доставки.",
-
     "selectPaymentError": "Не удалось выбрать способ оплаты.",
     "confirmPaymentError": "Не удалось подтвердить оплату.",
     "createOrderError": "Не удалось создать заказ. Попробуйте ещё раз.",
@@ -611,56 +622,56 @@
       "invalidColor": "Введите корректные HEX-цвета (например, #FACC15).",
       "weatherLocationRequired": "Укажите местоположение для включения погоды."
     },
-  "restaurantSettings": "Настройки ресторана",
-  "savedSuccessfully": "Настройки ресторана успешно сохранены.",
-  "saving": "Сохранение...",
-  "saveSettings": "Сохранить настройки",
-  "errors": {
-    "loadFailed": "Не удалось загрузить настройки ресторана.",
-    "saveFailed": "Не удалось сохранить настройки ресторана."
+    "restaurantSettings": "Настройки ресторана",
+    "savedSuccessfully": "Настройки ресторана успешно сохранены.",
+    "saving": "Сохранение...",
+    "saveSettings": "Сохранить настройки",
+    "errors": {
+      "loadFailed": "Не удалось загрузить настройки ресторана.",
+      "saveFailed": "Не удалось сохранить настройки ресторана."
+    },
+    "restaurantInformation": {
+      "title": "Информация о ресторане",
+      "description": "Настройте название и контактную информацию ресторана.",
+      "logo": "Логотип ресторана",
+      "logoAlt": "Предпросмотр логотипа ресторана",
+      "logoHint": "JPEG, PNG или WebP. Максимальный размер: 5 МБ.",
+      "uploadLogo": "Загрузить логотип",
+      "name": "Название ресторана",
+      "namePlaceholder": "Введите название ресторана",
+      "phone": "Номер телефона",
+      "phonePlaceholder": "Введите номер телефона",
+      "address": "Адрес",
+      "addressPlaceholder": "Введите адрес ресторана"
+    },
+    "appearance": {
+      "title": "Внешний вид",
+      "description": "Настройте цветовую схему приложения ресторана.",
+      "primaryColor": "Основной цвет",
+      "primaryColorDescription": "Основные кнопки и элементы интерфейса.",
+      "accentColor": "Акцентный цвет",
+      "accentColorDescription": "Выделения и второстепенные элементы.",
+      "backgroundColor": "Цвет фона",
+      "backgroundColorDescription": "Основной фон приложения.",
+      "reset": "Сбросить",
+      "preview": "Предпросмотр",
+      "primaryPreview": "Основной",
+      "accentPreview": "Акцент"
+    },
+    "widgets": {
+      "title": "Виджеты панели",
+      "description": "Настройте виджеты, отображаемые на мониторах.",
+      "clock": "Часы",
+      "clockDescription": "Показывать текущее время.",
+      "weather": "Погода",
+      "weatherDescription": "Показывать текущие погодные условия.",
+      "weatherLocation": "Местоположение",
+      "weatherLocationPlaceholder": "Например, Душанбе, Таджикистан",
+      "weatherLocationHint": "Укажите город для получения информации о погоде.",
+      "weatherEffectsTitle": "Погодная анимация",
+      "weatherEffectsDescription": "Дождь, снег, облака и другие погодные эффекты будут отображаться в соответствии с текущими погодными условиями."
+    }
   },
-  "restaurantInformation": {
-    "title": "Информация о ресторане",
-    "description": "Настройте название и контактную информацию ресторана.",
-    "logo": "Логотип ресторана",
-    "logoAlt": "Предпросмотр логотипа ресторана",
-    "logoHint": "JPEG, PNG или WebP. Максимальный размер: 5 МБ.",
-    "uploadLogo": "Загрузить логотип",
-    "name": "Название ресторана",
-    "namePlaceholder": "Введите название ресторана",
-    "phone": "Номер телефона",
-    "phonePlaceholder": "Введите номер телефона",
-    "address": "Адрес",
-    "addressPlaceholder": "Введите адрес ресторана"
-  },
-  "appearance": {
-    "title": "Внешний вид",
-    "description": "Настройте цветовую схему приложения ресторана.",
-    "primaryColor": "Основной цвет",
-    "primaryColorDescription": "Основные кнопки и элементы интерфейса.",
-    "accentColor": "Акцентный цвет",
-    "accentColorDescription": "Выделения и второстепенные элементы.",
-    "backgroundColor": "Цвет фона",
-    "backgroundColorDescription": "Основной фон приложения.",
-    "reset": "Сбросить",
-    "preview": "Предпросмотр",
-    "primaryPreview": "Основной",
-    "accentPreview": "Акцент"
-  },
-  "widgets": {
-    "title": "Виджеты панели",
-    "description": "Настройте виджеты, отображаемые на мониторах.",
-    "clock": "Часы",
-    "clockDescription": "Показывать текущее время.",
-    "weather": "Погода",
-    "weatherDescription": "Показывать текущие погодные условия.",
-    "weatherLocation": "Местоположение",
-    "weatherLocationPlaceholder": "Например, Душанбе, Таджикистан",
-    "weatherLocationHint": "Укажите город для получения информации о погоде.",
-    "weatherEffectsTitle": "Погодная анимация",
-    "weatherEffectsDescription": "Дождь, снег, облака и другие погодные эффекты будут отображаться в соответствии с текущими погодными условиями."
-  }
-},
   "reports": {
     "title": "Отчёты",
     "subtitle": "Анализ продаж, расходов и финансовых результатов.",
@@ -706,6 +717,39 @@
       "grossProfit": "Валовая прибыль",
       "expenses": "Расходы",
       "netProfit": "Чистая прибыль"
+    }
+  },
+  "errors": {
+    "concurrency": "Кто-то изменил это одновременно с вами. Обновите экран, проверьте и повторите.",
+    "network": "Нет связи с сервером. Проверьте Wi-Fi и повторите.",
+    "server": "Ошибка на сервере. Повторите через минуту.",
+    "tooManyAttempts": "Слишком много попыток. Подождите минуту и повторите."
+  },
+  "live": {
+    "reconnecting": "Связь потеряна — переподключение…"
+  },
+  "recovery": {
+    "title": "Не удалось показать этот экран",
+    "body": "Отключите перевод в браузере и перезагрузите страницу. Прежде чем повторять заказ или оплату, проверьте, сохранилось ли последнее действие.",
+    "reload": "Перезагрузить приложение"
+  },
+  "weather": {
+    "unavailable": "Погода недоступна",
+    "feelsLike": "Ощущается как {{temperature}}°C",
+    "windSpeed": "{{speed}} км/ч",
+    "conditions": {
+      "clearSky": "Ясно",
+      "clearNight": "Ясная ночь",
+      "partlyCloudy": "Переменная облачность",
+      "overcast": "Пасмурно",
+      "foggy": "Туман",
+      "drizzle": "Морось",
+      "rain": "Дождь",
+      "snow": "Снег",
+      "rainShowers": "Ливень",
+      "snowShowers": "Снегопад",
+      "thunderstorm": "Гроза",
+      "unknown": "Неизвестно"
     }
   }
 }

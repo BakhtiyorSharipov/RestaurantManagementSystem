@@ -17,6 +17,7 @@ import {
 
 import weatherApi from '../../../services/api/weatherApi'
 import type { WeatherData } from '../../../services/api/weatherApi'
+import { useTranslation } from 'react-i18next'
 
 interface WeatherWidgetProps {
     location: string
@@ -25,7 +26,7 @@ interface WeatherWidgetProps {
 function getWeatherInfo(code: number, isDay: boolean) {
     if (code === 0) {
         return {
-            label: isDay ? 'Clear sky' : 'Clear night',
+            label: isDay ? 'clearSky' : 'clearNight',
             Icon: isDay ? Sun : Moon,
             animation: isDay ? 'weather-sunny' : '',
         }
@@ -33,7 +34,7 @@ function getWeatherInfo(code: number, isDay: boolean) {
 
     if (code === 1 || code === 2) {
         return {
-            label: 'Partly cloudy',
+            label: 'partlyCloudy',
             Icon: isDay ? CloudSun : CloudMoon,
             animation: '',
         }
@@ -41,7 +42,7 @@ function getWeatherInfo(code: number, isDay: boolean) {
 
     if (code === 3 || code === 45 || code === 48) {
         return {
-            label: code === 3 ? 'Overcast' : 'Foggy',
+            label: code === 3 ? 'overcast' : 'foggy',
             Icon: Cloud,
             animation: 'weather-cloudy',
         }
@@ -49,7 +50,7 @@ function getWeatherInfo(code: number, isDay: boolean) {
 
     if (code >= 51 && code <= 57) {
         return {
-            label: 'Drizzle',
+            label: 'drizzle',
             Icon: CloudDrizzle,
             animation: 'weather-rain',
         }
@@ -57,7 +58,7 @@ function getWeatherInfo(code: number, isDay: boolean) {
 
     if (code >= 61 && code <= 67) {
         return {
-            label: 'Rain',
+            label: 'rain',
             Icon: CloudRain,
             animation: 'weather-rain',
         }
@@ -65,7 +66,7 @@ function getWeatherInfo(code: number, isDay: boolean) {
 
     if (code >= 71 && code <= 77) {
         return {
-            label: 'Snow',
+            label: 'snow',
             Icon: CloudSnow,
             animation: 'weather-snow',
         }
@@ -73,7 +74,7 @@ function getWeatherInfo(code: number, isDay: boolean) {
 
     if (code >= 80 && code <= 82) {
         return {
-            label: 'Rain showers',
+            label: 'rainShowers',
             Icon: CloudRain,
             animation: 'weather-rain',
         }
@@ -81,7 +82,7 @@ function getWeatherInfo(code: number, isDay: boolean) {
 
     if (code === 85 || code === 86) {
         return {
-            label: 'Snow showers',
+            label: 'snowShowers',
             Icon: CloudSnow,
             animation: 'weather-snow',
         }
@@ -89,20 +90,21 @@ function getWeatherInfo(code: number, isDay: boolean) {
 
     if (code >= 95) {
         return {
-            label: 'Thunderstorm',
+            label: 'thunderstorm',
             Icon: CloudLightning,
             animation: 'weather-rain',
         }
     }
 
     return {
-        label: 'Unknown',
+        label: 'unknown',
         Icon: Cloud,
         animation: '',
     }
 }
 
 export default function WeatherWidget({ location }: WeatherWidgetProps) {
+    const { t } = useTranslation()
     const [weather, setWeather] = useState<WeatherData | null>(null)
     const [isLoading, setIsLoading] = useState(true)
     const [error, setError] = useState(false)
@@ -112,11 +114,8 @@ export default function WeatherWidget({ location }: WeatherWidgetProps) {
 
         const loadWeather = async () => {
             try {
+                // The spinner shows only until the first result (isLoading starts true).
                 setError(false)
-
-                if (!weather) {
-                    setIsLoading(true)
-                }
 
                 const result = await weatherApi.getCurrentWeather(location)
 
@@ -136,7 +135,7 @@ export default function WeatherWidget({ location }: WeatherWidgetProps) {
             }
         }
 
-        void loadWeather()
+        const initialLoad = window.setTimeout(() => void loadWeather(), 0)
 
         const intervalId = window.setInterval(
             () => void loadWeather(),
@@ -145,6 +144,7 @@ export default function WeatherWidget({ location }: WeatherWidgetProps) {
 
         return () => {
             isMounted = false
+            window.clearTimeout(initialLoad)
             window.clearInterval(intervalId)
         }
     }, [location])
@@ -153,7 +153,7 @@ export default function WeatherWidget({ location }: WeatherWidgetProps) {
         return (
             <div className="flex items-center gap-2 rounded-xl bg-surface px-3 py-2 text-sm text-text-secondary">
                 <RefreshCw size={15} className="animate-spin" />
-                <span>Loading weather...</span>
+                <span>{t('common.loading')}</span>
             </div>
         )
     }
@@ -162,7 +162,7 @@ export default function WeatherWidget({ location }: WeatherWidgetProps) {
         return (
             <div className="flex items-center gap-2 rounded-xl bg-surface px-3 py-2 text-sm text-text-secondary">
                 <Cloud size={18} />
-                <span>Weather unavailable</span>
+                <span>{t('weather.unavailable')}</span>
             </div>
         )
     }
@@ -174,7 +174,7 @@ export default function WeatherWidget({ location }: WeatherWidgetProps) {
 
     return (
         <div
-            title={`Feels like ${Math.round(weather.apparentTemperature)}°C`}
+            title={t('weather.feelsLike', { temperature: Math.round(weather.apparentTemperature) })}
             className="flex items-center gap-3 rounded-xl border border-border bg-surface px-3 py-2 shadow-sm"
         >
             <div className={`weather-animation ${info.animation}`}>
@@ -187,7 +187,7 @@ export default function WeatherWidget({ location }: WeatherWidgetProps) {
                 </span>
 
                 <span className="max-w-28 truncate text-xs text-text-secondary">
-                    {info.label} · {location}
+                    {t(`weather.conditions.${info.label}`)} · {location}
                 </span>
             </div>
 
@@ -201,7 +201,7 @@ export default function WeatherWidget({ location }: WeatherWidgetProps) {
 
                 <span className="flex items-center gap-1 text-xs text-text-secondary">
                     <Wind size={13} className="text-sky-500" />
-                    {Math.round(weather.windSpeed)} km/h
+                    {t('weather.windSpeed', { speed: Math.round(weather.windSpeed) })}
                 </span>
             </div>
 
