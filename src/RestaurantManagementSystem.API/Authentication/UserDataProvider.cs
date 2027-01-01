@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using RestaurantManagementSystem.Application.Exceptions;
 using RestaurantManagementSystem.Application.Interfaces.Authentication;
 using RestaurantManagementSystem.Application.Responses.Dtos;
 
@@ -19,7 +20,7 @@ public class UserDataProvider : IUserDataProvider
 
         if (user?.Identity?.IsAuthenticated != true)
         {
-            throw new UnauthorizedAccessException("User is not authenticated.");
+            throw new AuthenticationFailedException("User is not authenticated.");
         }
 
         string? id = user.FindFirstValue(ClaimTypes.NameIdentifier);
@@ -30,7 +31,7 @@ public class UserDataProvider : IUserDataProvider
             string.IsNullOrWhiteSpace(username) ||
             string.IsNullOrWhiteSpace(role))
         {
-            throw new UnauthorizedAccessException("Invalid user claims.");
+            throw new AuthenticationFailedException("Invalid user claims.");
         }
 
         return new UserData(userId, username, role);

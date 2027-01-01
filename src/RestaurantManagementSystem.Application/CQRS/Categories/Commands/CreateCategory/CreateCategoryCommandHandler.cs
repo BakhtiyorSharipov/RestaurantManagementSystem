@@ -32,7 +32,7 @@ public class CreateCategoryCommandHandler : IRequestHandler<CreateCategoryComman
             (currentRole != EmployeeRole.SystemAdmin &&
              currentRole != EmployeeRole.Admin))
         {
-            throw new UnauthorizedAccessException(
+            throw new ForbiddenException(
                 "You do not have permission to create categories.");
         }
 

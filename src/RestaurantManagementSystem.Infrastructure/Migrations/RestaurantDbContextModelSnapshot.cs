@@ -203,6 +203,12 @@ namespace RestaurantManagementSystem.Infrastructure.Migrations
                     b.Property<DateTimeOffset?>("PaidAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
                     b.Property<int>("Status")
                         .HasColumnType("integer");
 
@@ -212,7 +218,11 @@ namespace RestaurantManagementSystem.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("CancelledAtUtc");
+
                     b.HasIndex("CancelledBy");
+
+                    b.HasIndex("CompletedAtUtc");
 
                     b.HasIndex("CreatedAtUtc");
 
@@ -356,6 +366,12 @@ namespace RestaurantManagementSystem.Infrastructure.Migrations
                     b.Property<Guid>("OrderId")
                         .HasColumnType("uuid");
 
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
                     b.Property<int>("Status")
                         .HasColumnType("integer");
 
@@ -367,7 +383,8 @@ namespace RestaurantManagementSystem.Infrastructure.Migrations
 
                     b.HasIndex("ConfirmedBy");
 
-                    b.HasIndex("OrderId");
+                    b.HasIndex("OrderId")
+                        .IsUnique();
 
                     b.ToTable("payments", null, t =>
                         {

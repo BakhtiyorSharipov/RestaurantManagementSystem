@@ -1,4 +1,4 @@
-﻿using System.Formats.Tar;
+using System.Formats.Tar;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -320,13 +320,39 @@ public sealed class KitMaintenanceTests : IDisposable
         var due = new TimeOnly(10, 30);
         var now = DateTime.Today.AddHours(10);
         var rotations = 0;
-        void Tick(int minutes) => ops.NightlyCore(now.AddMinutes(minutes), _ => { }, due, true, () => rotations++);
+        void Tick(int minutes) => ops.NightlyCore(now.AddMinutes(minutes), _ => { }, due, true, () =>
+        {
+            rotations++;
+            return ["Removed expired Staging backup 2026-01-01_00-00-00-000"];
+        });
         Tick(29);
         Assert.Empty(fake.Calls);
         Tick(30);
         Tick(45);
         Assert.Equal(1, rotations);
         Assert.Single(Records.History());
+        var log = File.ReadAllText(Path.Combine(Records.Logs, $"backup-{now:yyyy-MM-dd}.log"));
+        Assert.Contains("Nightly removed: Removed expired Staging backup 2026-01-01_00-00-00-000", log);
+    }
+
+    [Fact]
+    public void NightlyKeepsTheNewestManualBackupsAndLogsEveryRemoval()
+    {
+        var fake = Existing();
+        var ops = Ops(fake);
+        for (int i = 1; i <= 7; i++) Published($"2026-01-{i:D2}_12-00-00-000", "Manual");
+        for (int i = 1; i <= 6; i++) Published($"2026-01-{i:D2}_02-00-00-000", "Nightly");
+        var now = DateTime.Today.AddHours(3);
+        ops.NightlyCore(now, _ => { });
+        var all = BackupStore.List(Records.Backups);
+        Assert.Equal(BackupStore.KeepManual, all.Count(x => x.Kind == "Manual"));
+        Assert.DoesNotContain(all, x => x.Id is "2026-01-01_12-00-00-000" or "2026-01-02_12-00-00-000");
+        var log = File.ReadAllText(Path.Combine(Records.Logs, $"backup-{now:yyyy-MM-dd}.log"));
+        Assert.Contains("Nightly removed expired backup: Manual 2026-01-01_12-00-00-000", log);
+        Assert.Contains("Nightly removed expired backup: Manual 2026-01-02_12-00-00-000", log);
+        // Today's new nightly plus the 4 newest older ones stay; the two oldest go.
+        Assert.Contains("Nightly removed expired backup: Nightly 2026-01-01_02-00-00-000", log);
+        Assert.Contains("Nightly removed expired backup: Nightly 2026-01-02_02-00-00-000", log);
     }
 
     [Fact]
@@ -596,6 +622,7 @@ public sealed class KitMaintenanceTests : IDisposable
         var all = BackupStore.List(Records.Backups);
         Assert.Equal(5, all.Count(x => x.Kind == "Nightly"));
         Assert.Equal(3, all.Count(x => x.Kind == "PreRelease"));
+        // A single manual backup is well within the limit, so it stays.
         Assert.Single(all, x => x.Kind == "Manual");
     }
 

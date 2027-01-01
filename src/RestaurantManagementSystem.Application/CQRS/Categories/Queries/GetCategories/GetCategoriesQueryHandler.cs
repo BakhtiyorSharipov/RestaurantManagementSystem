@@ -31,7 +31,7 @@ public class GetCategoriesQueryHandler
 
         if (!Enum.TryParse<EmployeeRole>(currentUser.Role, out var currentRole))
         {
-            throw new UnauthorizedAccessException("Invalid user role.");
+            throw new ForbiddenException("Invalid user role.");
         }
 
         var query = _context.Categories.AsNoTracking();
@@ -44,7 +44,7 @@ public class GetCategoriesQueryHandler
         else if (currentRole != EmployeeRole.Admin &&
                  currentRole != EmployeeRole.SystemAdmin)
         {
-            throw new UnauthorizedAccessException(
+            throw new ForbiddenException(
                 "You do not have permission to view categories.");
         }
 

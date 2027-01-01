@@ -15,6 +15,6 @@ public class UpdateEmployeeValidator : AbstractValidator<UpdateEmployeeCommand>
 
         RuleFor(x => x.Request.FullName)
             .NotEmpty()
-            .MaximumLength(200);
+            .MaximumLength(150);
     }
 }

@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using RestaurantManagementSystem.Application.Interfaces.Authentication;
 using RestaurantManagementSystem.Application.Interfaces.Data;
 using RestaurantManagementSystem.Application.Responses.Orders;
+using RestaurantManagementSystem.Application.Services;
 using RestaurantManagementSystem.Domain.Entities;
 using RestaurantManagementSystem.Domain.Enums;
 
@@ -27,21 +28,20 @@ public class CreateOrderCommandHandler(
         var products = await context.Products
             .AsNoTracking()
             .Include(x => x.Options)
-            .Where(x => productIds.Contains(x.Id) && x.IsActive)
+            .Where(x => productIds.Contains(x.Id) && x.IsActive && x.CategoryEntity.IsActive)
             .ToListAsync(cancellationToken);
 
         if (products.Count != productIds.Count)
         {
             throw new InvalidOperationException(
-                "One or more products do not exist or are inactive.");
+                "One or more products do not exist or are not on the menu.");
         }
 
         var productsById = products.ToDictionary(x => x.Id);
 
         var now = DateTimeOffset.UtcNow;
 
-        var businessTimeZone = TimeZoneInfo.FindSystemTimeZoneById(
-            "Asia/Dushanbe");
+        var businessTimeZone = BusinessClock.TimeZone;
 
         var businessDate = DateOnly.FromDateTime(
             TimeZoneInfo.ConvertTime(now, businessTimeZone).DateTime);

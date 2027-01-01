@@ -173,6 +173,7 @@
     "completeOrder": "Завершить заказ",
     "cancellationReason": "Причина отмены (необязательно)",
     "cancellationPlaceholder": "Введите причину отмены...",
+    "cancellationReasonRequired": "Заказ уже оплачен, поэтому укажите причину отмены.",
     "cancelOrder": "Отменить заказ",
     "processing": "Выполняется...",
     "orderInformation": "Информация о заказе",

@@ -1,4 +1,4 @@
-﻿using System.Formats.Tar;
+using System.Formats.Tar;
 using System.Globalization;
 using System.IO.Compression;
 using System.Runtime.Versioning;
@@ -144,12 +144,12 @@ public sealed partial class Lifecycle
     public void Nightly() => NightlyCore(DateTime.Now, item => ExternalCopies.Windows(storage).Execute("Nightly", source: item));
 
     [SupportedOSPlatform("windows")]
-    public string ScheduledBackup(TimeOnly at, Action? rotateStaging) =>
+    public string ScheduledBackup(TimeOnly at, Func<IEnumerable<string>>? rotateStaging) =>
         NightlyCore(DateTime.Now, item => ExternalCopies.Windows(storage).Execute("Nightly", source: item),
             at, rotateStaging != null, rotateStaging);
 
     internal string NightlyCore(DateTime now, Action<BackupSnapshot> external, TimeOnly? at = null,
-        bool rotate = true, Action? rotateStaging = null)
+        bool rotate = true, Func<IEnumerable<string>>? rotateStaging = null)
     {
         var today = now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         var log = Path.Combine(Logs, $"backup-{today}.log");
@@ -191,9 +191,13 @@ public sealed partial class Lifecycle
             external(item);
             failure = "Backup validation failed";
             var notes = new List<string>();
-            if (rotate && !BackupStore.Rotate(Backups, item.Id, new List<string>()))
+            var removed = new List<string>();
+            if (rotate && !BackupStore.Rotate(Backups, item.Id, new List<string>(), removed))
                 notes.Add("Rotation skipped: a newer backup exists. Check the PC date and time");
-            rotateStaging?.Invoke();
+            // Written at once, so the log shows what was deleted even if a later step fails.
+            foreach (var entry in removed) File.AppendAllText(log, $"Nightly removed expired backup: {entry}\n");
+            foreach (var entry in rotateStaging?.Invoke() ?? [])
+                File.AppendAllText(log, $"Nightly removed: {entry}\n");
             foreach (var folder in damaged.Distinct()) notes.Add($"Damaged backup folder kept for review: {folder}");
             BackupStore.Write(marker, item.Id + mode, true);
             foreach (var note in notes) File.AppendAllText(log, $"Nightly warning: {note}\n");

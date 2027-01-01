@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
 
@@ -128,14 +128,26 @@ public static class BackupStore
         Directory.Delete(old.Folder);
     }
 
+    public const int KeepNightly = 5;
+    public const int KeepPreRelease = 3;
+    // "Back up now" in Manager and Setup's own backups. Without a limit they would pile up for years.
+    public const int KeepManual = 5;
+
     // Damaged folders are never counted or deleted. Returns false without deleting anything when the
     // backup just created is not the newest, which means the PC clock went backwards.
-    internal static bool Rotate(string folder, string? created = null, List<string>? damaged = null)
+    // Each removed backup is added to removed, so the caller can log it.
+    internal static bool Rotate(string folder, string? created = null, List<string>? damaged = null,
+        List<string>? removed = null)
     {
         var all = List(folder, damaged);
         if (created != null && all.FirstOrDefault()?.Id != created) return false;
-        foreach (var old in all.Where(x => x.Kind == "Nightly").Skip(5)
-            .Concat(all.Where(x => x.Kind == "PreRelease").Skip(3))) Expire(old);
+        foreach (var old in all.Where(x => x.Kind == "Nightly").Skip(KeepNightly)
+            .Concat(all.Where(x => x.Kind == "PreRelease").Skip(KeepPreRelease))
+            .Concat(all.Where(x => x.Kind == "Manual").Skip(KeepManual)))
+        {
+            Expire(old);
+            removed?.Add($"{old.Kind} {old.Id}");
+        }
         return true;
     }
 }

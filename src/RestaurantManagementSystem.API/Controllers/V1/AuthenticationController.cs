@@ -2,6 +2,7 @@ using Asp.Versioning;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using RestaurantManagementSystem.Application.CQRS.Authentication.Commands.ChangePassword;
 using RestaurantManagementSystem.Application.CQRS.Authentication.Commands.Login;
 using RestaurantManagementSystem.Application.CQRS.Authentication.Queries.GetCurrentUser;
@@ -24,6 +25,7 @@ public class AuthenticationController : ControllerBase
 
     [HttpPost("login")]
     [AllowAnonymous]
+    [EnableRateLimiting(LoginRateLimit.Policy)]
     public async Task<IActionResult> Login(
         [FromBody] LoginRequest request,
         CancellationToken cancellationToken)

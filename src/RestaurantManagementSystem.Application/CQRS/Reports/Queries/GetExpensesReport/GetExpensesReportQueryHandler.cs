@@ -22,7 +22,7 @@ public class GetExpensesReportQueryHandler(
         if (currentUser.Role != nameof(EmployeeRole.Admin) &&
             currentUser.Role != nameof(EmployeeRole.SystemAdmin))
         {
-            throw new UnauthorizedAccessException(
+            throw new ForbiddenException(
                 "You are not authorized to access reports.");
         }
 

@@ -2,7 +2,7 @@
 
 This page describes how the restaurant application behaves today. It is derived from the code, not from plans. "Not enforced" marks a rule the code does not check. Source paths are relative to `src/`.
 
-Planned changes from the pre-release audit (2026-12-31) are listed at the end. They are not yet implemented.
+Open items from the pre-release audit (2026-12-31) are listed at the end.
 
 ## Roles
 
@@ -10,7 +10,7 @@ Defined in `RestaurantManagementSystem.Domain/Enums/EmployeeRole.cs`:
 
 | Role | Purpose |
 |---|---|
-| SystemAdmin | Full access, including role changes. No screen creates one today (see Known gaps). |
+| SystemAdmin | Full access, including role changes. Reserved for the developer; no screen creates one today (see Known gaps). |
 | Admin | Restaurant owner or manager. Manages menu, staff (Cashier/Cook only), expenses, reports and settings. |
 | Cashier | Takes orders and payments. Sees only orders they created. |
 | Cook | Kitchen screen: starts and finishes preparation. |
@@ -57,7 +57,9 @@ Nobody can deactivate themselves or reset their own password through the reset e
 ### Creating an order (`CreateOrderCommandHandler`)
 
 - Order types: `DineIn`, `Takeaway`, `Delivery`. A delivery address is required for `Delivery`.
-- At least one item. `Quantity > 0`. **Not enforced:** an upper limit on quantity, and the lengths of customer fields (database limits apply: name 150, phone 30, address 500, instructions 500).
+- 1–100 lines, each with a quantity of 1–1000.
+- Customer fields are limited to the database sizes: name 150, phone 30, address 500, instructions 500.
+- Every product must be active and in an active category.
 - Each selected option must belong to the product and be active. Selecting the same option twice is rejected.
 - **Price snapshot:** each order item stores the product name, unit price, unit cost and selected options as they were at order time. Later menu changes do not alter existing orders.
 
@@ -96,14 +98,14 @@ PendingPayment ──confirm payment──► Paid ──start──► Preparin
 | Start preparing | SystemAdmin, Admin, Cook | Paid → Preparing. The order must have kitchen items |
 | Mark ready | SystemAdmin, Admin, Cook | Preparing → Ready |
 | Complete | SystemAdmin, Admin, Cashier (own) | Ready → Completed. Records `CompletedAtUtc`. Only completed orders count as revenue |
-| Cancel | SystemAdmin, Admin, Cashier (own) | Allowed from PendingPayment, Paid, Preparing and Ready. Reason optional (max 500). **The payment stays Succeeded; no refund is recorded** |
+| Cancel | SystemAdmin, Admin, Cashier (own) | Allowed from PendingPayment, Paid, Preparing and Ready. A reason (max 500) is **required once the order is paid**, optional before. **The payment stays Succeeded; no refund is recorded** (refunds are planned for v2) |
 
 ## Kitchen, hall and realtime updates
 
-- **Kitchen screen:** orders in Paid, Preparing or Ready that have kitchen items. Only kitchen items are shown, oldest first. **Not enforced:** a date limit, so a paid order that is never completed stays on the screen.
+- **Kitchen screen:** orders in Paid, Preparing or Ready that have kitchen items, from today and yesterday (business date). Only kitchen items are shown, oldest first. An older order nobody completed drops off the screen but is not completed automatically.
 - **Hall screen:** public, no login. Shows today's order numbers and statuses in Paid, Preparing or Ready.
 - **SignalR hub `/hubs/restaurant`:** anonymous connections are allowed.
-  - Groups are assigned when a connection starts: everyone joins `hall`; a Cashier joins `cashier:{employeeId}`; Cook, Admin and SystemAdmin join `kitchen`.
+  - Groups are assigned when a connection starts: everyone joins `hall`; Cashier, Admin and SystemAdmin join `cashier:{employeeId}`, so whoever rang up an order hears that it is ready; Cook, Admin and SystemAdmin join `kitchen`.
 
 | Event | Sent to | When |
 |---|---|---|
@@ -169,15 +171,29 @@ Paid orders that are never completed and cancelled orders are not revenue. A pai
   - Every request checks that the employee is still active and that the token version matches.
   - The version increases on password change, password reset, role change and deactivation, which immediately signs out that employee's other sessions.
   - Realtime connections are checked only when they start.
-- **Login:** the username is case-sensitive and the account must be active. **Not enforced:** rate limiting or lockout after failed attempts.
+- **Login:**
+  - The username is case-sensitive and the account must be active.
+  - A wrong username or password returns 401. Unknown usernames take as long as wrong passwords, so timing does not reveal which accounts exist.
+  - Each device (client IP) gets 10 attempts per minute; more return 429 "Too many login attempts".
+  - The response's `expiresAt` is the token's real expiry (30 minutes or 12 hours by role).
+- **Owner password reset:** Manager's "Reset owner password" runs `--reset-owner`, which sets a new password for `admin`, reactivates it and signs out its sessions.
+- **Role change:** only a SystemAdmin can change roles. Nobody can change their own role, and the last active SystemAdmin keeps the role.
+
+## Errors and concurrency
+
+- Error responses share one JSON shape (`statusCode`, `code`, `message`, `traceId`, optional `errors`).
+- 400 validation errors name the field. Upload problems (size, type, content) and wrong current passwords are validation errors.
+- 401 means not signed in or the session is no longer valid; the web app then signs out. 403 means the role may not do this.
+- 409 covers business rules (for example, an order that is already cancelled), a duplicate name, and **concurrent edits**: orders and payments carry a row version (PostgreSQL `xmin`), so when a cashier and a cook change the same order at once, the second save is refused with "Someone else changed this record at the same time. Refresh and try again."
+- Unexpected errors return 500 with a generic message. Their details are only in the API log.
+- Cost prices (`unitCost`) are 0 for cashiers in order details, as on the product endpoints.
 
 ## Known gaps (audit 2026-12-31)
 
 These rules are planned or under discussion, and not yet in the code:
 
-1. Concurrent changes to the same order (for example cancel and mark ready at once) are not detected. A row version is planned.
-2. Cancelling after payment should require a reason, be limited to Admin, and record a refund that reports show.
-3. There is no supported way to create a SystemAdmin or recover a forgotten owner password without editing the database.
-4. Revenue counts only completed orders, and the kitchen screen has no date limit, so forgotten orders stay on screen and out of revenue.
-5. Login has no attempt limit, and a wrong password returns 403 instead of 401.
-6. Some input limits are looser than the database limits (customer fields, employee full name, transaction reference). Data that breaks them returns a generic server error instead of a validation message.
+1. Cancelling after payment records no refund, and reports show the collected money only as a cancelled order. Refunds are planned for v2.
+2. There is no screen to create a SystemAdmin. A SystemAdmin page is planned.
+3. Revenue counts only completed orders. A paid order that is never completed is not revenue.
+4. Realtime connections are checked only when they start, so a deactivated cook keeps receiving kitchen events until they disconnect.
+5. Expenses cannot be edited, deleted or back-dated.

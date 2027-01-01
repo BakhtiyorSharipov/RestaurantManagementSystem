@@ -34,7 +34,7 @@ public class CancelOrderCommandHandler(
         if (currentUser.Role == nameof(EmployeeRole.Cashier) &&
             order.CreatedBy != currentUser.Id)
         {
-            throw new UnauthorizedAccessException(
+            throw new ForbiddenException(
                 "You cannot modify another cashier's order.");
         }
 
@@ -43,6 +43,19 @@ public class CancelOrderCommandHandler(
         {
             throw new InvalidOperationException(
                 "Completed or already cancelled orders cannot be cancelled.");
+        }
+
+        var reason = command.Request.CancellationReason?.Trim();
+
+        // Money has been taken once an order is past PendingPayment, so the reason is part of the cash record.
+        if (order.Status != OrderStatus.PendingPayment && string.IsNullOrEmpty(reason))
+        {
+            throw new FluentValidation.ValidationException(new[]
+            {
+                new FluentValidation.Results.ValidationFailure(
+                    "CancellationReason",
+                    "A reason is required to cancel a paid order.")
+            });
         }
         
         var hasKitchenItems = await context.OrderItems
@@ -59,7 +72,7 @@ public class CancelOrderCommandHandler(
         order.Status = OrderStatus.Cancelled;
         order.CancelledAtUtc = now;
         order.CancelledBy = currentUser.Id;
-        order.CancellationReason = command.Request.CancellationReason;
+        order.CancellationReason = string.IsNullOrEmpty(reason) ? null : reason;
 
         await context.SaveChangesAsync(cancellationToken);
 

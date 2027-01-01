@@ -2,6 +2,7 @@ using MediatR;
 using Microsoft.EntityFrameworkCore;
 using RestaurantManagementSystem.Application.Interfaces.Data;
 using RestaurantManagementSystem.Application.Responses.Orders;
+using RestaurantManagementSystem.Application.Services;
 using RestaurantManagementSystem.Domain.Enums;
 
 namespace RestaurantManagementSystem.Application.CQRS.Orders.Queries.GetHallActiveOrders;
@@ -14,8 +15,7 @@ public class GetHallActiveOrdersQueryHandler(
         GetHallActiveOrdersQuery query,
         CancellationToken cancellationToken)
     {
-        var businessTimeZone = TimeZoneInfo.FindSystemTimeZoneById(
-            "Asia/Dushanbe");
+        var businessTimeZone = BusinessClock.TimeZone;
 
         var businessDate = DateOnly.FromDateTime(
             TimeZoneInfo.ConvertTime(

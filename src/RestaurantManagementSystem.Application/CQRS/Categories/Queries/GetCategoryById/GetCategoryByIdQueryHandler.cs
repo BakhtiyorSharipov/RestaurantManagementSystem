@@ -28,7 +28,7 @@ public class GetCategoryByIdQueryHandler : IRequestHandler<GetCategoryByIdQuery,
 
         if (!Enum.TryParse<EmployeeRole>(currentUser.Role, out var currentRole))
         {
-            throw new UnauthorizedAccessException("Invalid user role.");
+            throw new ForbiddenException("Invalid user role.");
         }
 
         if (currentRole != EmployeeRole.SystemAdmin &&
@@ -36,7 +36,7 @@ public class GetCategoryByIdQueryHandler : IRequestHandler<GetCategoryByIdQuery,
             currentRole != EmployeeRole.Cashier &&
             currentRole != EmployeeRole.Cook)
         {
-            throw new UnauthorizedAccessException(
+            throw new ForbiddenException(
                 "You do not have permission to view categories.");
         }
 

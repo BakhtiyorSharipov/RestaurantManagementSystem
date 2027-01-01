@@ -24,7 +24,7 @@ public class UpdateProductCommandHandler(
         if (currentUser.Role != nameof(EmployeeRole.SystemAdmin) &&
             currentUser.Role != nameof(EmployeeRole.Admin))
         {
-            throw new UnauthorizedAccessException(
+            throw new ForbiddenException(
                 "You are not allowed to update products.");
         }
 
@@ -88,24 +88,43 @@ public class UpdateProductCommandHandler(
                     .Where(x => x.ProductId == product.Id)
                     .ToListAsync(cancellationToken);
 
-                context.ProductOptions.RemoveRange(existingOptions);
+                // Keep the ID of an option that stays (same name and type), so cashier screens
+                // that still show the old menu can order it until they refresh.
+                var kept = new HashSet<Guid>();
 
-                var newOptions = (request.Options ?? [])
-                    .Select(option => new ProductOptionEntity
+                foreach (var option in request.Options ?? [])
+                {
+                    var name = option.Name.Trim();
+                    var existing = existingOptions.FirstOrDefault(x =>
+                        x.Type == option.Type &&
+                        !kept.Contains(x.Id) &&
+                        string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase));
+
+                    if (existing is not null)
                     {
-                        Id = Guid.CreateVersion7(),
-                        ProductId = product.Id,
-                        Name = option.Name.Trim(),
-                        Type = option.Type,
-                        AdditionalPrice = option.AdditionalPrice,
-                        IsActive = true,
-                        CreatedAtUtc = now
-                    })
-                    .ToList();
+                        existing.Name = name;
+                        existing.AdditionalPrice = option.AdditionalPrice;
+                        existing.IsActive = true;
+                        kept.Add(existing.Id);
+                        continue;
+                    }
 
-                await context.ProductOptions.AddRangeAsync(
-                    newOptions,
-                    cancellationToken);
+                    await context.ProductOptions.AddAsync(
+                        new ProductOptionEntity
+                        {
+                            Id = Guid.CreateVersion7(),
+                            ProductId = product.Id,
+                            Name = name,
+                            Type = option.Type,
+                            AdditionalPrice = option.AdditionalPrice,
+                            IsActive = true,
+                            CreatedAtUtc = now
+                        },
+                        cancellationToken);
+                }
+
+                context.ProductOptions.RemoveRange(
+                    existingOptions.Where(x => !kept.Contains(x.Id)));
             }
 
             
@@ -150,13 +169,17 @@ public class UpdateProductCommandHandler(
             product.ImageUrl,
             product.CreatedAtUtc,
             product.UpdatedAtUtc,
-            product.Options
-                .Where(option => option.IsActive)
+            
+            await context.ProductOptions
+                .AsNoTracking()
+                .Where(option => option.ProductId == product.Id && option.IsActive)
+                .OrderBy(option => option.Type)
+                .ThenBy(option => option.Name)
                 .Select(option => new ProductOptionDto(
                     option.Id,
                     option.Name,
                     option.Type,
                     option.AdditionalPrice))
-                .ToList());
+                .ToListAsync(cancellationToken));
     }
 }

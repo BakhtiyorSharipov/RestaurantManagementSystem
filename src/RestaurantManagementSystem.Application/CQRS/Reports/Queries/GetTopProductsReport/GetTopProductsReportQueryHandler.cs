@@ -2,7 +2,6 @@ using MediatR;
 using Microsoft.EntityFrameworkCore;
 using RestaurantManagementSystem.Application.Interfaces.Authentication;
 using RestaurantManagementSystem.Application.Interfaces.Data;
-using RestaurantManagementSystem.Application.Responses.Reports;
 using RestaurantManagementSystem.Application.Services.Reports;
 using RestaurantManagementSystem.Domain.Enums;
 
@@ -22,7 +21,7 @@ public class GetTopProductsReportQueryHandler(
         if (currentUser.Role != nameof(EmployeeRole.Admin) &&
             currentUser.Role != nameof(EmployeeRole.SystemAdmin))
         {
-            throw new UnauthorizedAccessException(
+            throw new ForbiddenException(
                 "You are not authorized to access reports.");
         }
 

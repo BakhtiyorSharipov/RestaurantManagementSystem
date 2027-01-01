@@ -36,7 +36,7 @@ public class ChangePasswordCommandHandler
 
         if (employee == null)
         {
-            throw new UnauthorizedAccessException("Employee not found or inactive.");
+            throw new AuthenticationFailedException("Employee not found or inactive.");
         }
 
         bool isCurrentPasswordValid = _passwordService.VerifyPassword(
@@ -45,7 +45,12 @@ public class ChangePasswordCommandHandler
 
         if (!isCurrentPasswordValid)
         {
-            throw new UnauthorizedAccessException("Current password is incorrect.");
+            throw new FluentValidation.ValidationException(new[]
+            {
+                new FluentValidation.Results.ValidationFailure(
+                    nameof(request.CurrentPassword),
+                    "Current password is incorrect.")
+            });
         }
 
         employee.PasswordHash = _passwordService.HashPassword(

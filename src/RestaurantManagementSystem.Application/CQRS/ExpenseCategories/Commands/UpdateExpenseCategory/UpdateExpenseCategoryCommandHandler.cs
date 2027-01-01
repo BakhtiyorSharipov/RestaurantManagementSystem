@@ -21,7 +21,7 @@ public class UpdateExpenseCategoryCommandHandler(
         if (currentUser.Role != nameof(EmployeeRole.SystemAdmin) &&
             currentUser.Role != nameof(EmployeeRole.Admin))
         {
-            throw new UnauthorizedAccessException(
+            throw new ForbiddenException(
                 "You are not allowed to update expense categories.");
         }
 

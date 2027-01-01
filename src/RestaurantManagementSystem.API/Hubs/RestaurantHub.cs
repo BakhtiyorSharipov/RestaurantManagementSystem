@@ -30,8 +30,10 @@ public class RestaurantHub : Hub
                 Context.Abort();
                 return;
             }
-
-            if (role == nameof(EmployeeRole.Cashier))
+            
+            if (role == nameof(EmployeeRole.Cashier) ||
+                role == nameof(EmployeeRole.Admin) ||
+                role == nameof(EmployeeRole.SystemAdmin))
             {
                 await Groups.AddToGroupAsync(
                     Context.ConnectionId,
