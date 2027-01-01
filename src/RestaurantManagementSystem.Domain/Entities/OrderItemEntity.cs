@@ -12,6 +12,8 @@ public class OrderItemEntity
     public int Quantity { get; set; }
     public decimal LineTotal { get; set; }
     public bool SendToKitchen { get; set; }
+    // Free-text request for this line ("sauce separately"); no price, shown to the kitchen.
+    public string? Note { get; set; }
     
     public ICollection<OrderItemOptionEntity> Options { get; set; } = [];
 }

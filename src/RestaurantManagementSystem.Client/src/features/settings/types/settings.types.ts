@@ -11,6 +11,8 @@ export interface RestaurantSettingsDto {
     weatherLocation: string | null
     createdAtUtc: string
     updatedAtUtc: string | null
+    /** Non-cash payment providers offered at the till, e.g. ["Alif", "DC"]. */
+    nonCashProviders: string[] | null
 }
 
 export interface UpdateRestaurantSettingsRequest {
@@ -23,4 +25,6 @@ export interface UpdateRestaurantSettingsRequest {
     isWeatherEnabled: boolean
     weatherLocation: string
     image: File | null
+    /** Comma-separated provider names. */
+    nonCashProviders: string
 }

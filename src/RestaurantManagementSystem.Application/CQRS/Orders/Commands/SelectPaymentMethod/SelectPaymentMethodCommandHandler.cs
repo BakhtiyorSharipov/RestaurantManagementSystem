@@ -59,6 +59,7 @@ public class SelectPaymentMethodCommandHandler(
         }
 
         payment.Method = command.Request.Method;
+        payment.Provider = await ResolveProviderAsync(command.Request, cancellationToken);
 
         await context.SaveChangesAsync(cancellationToken);
 
@@ -67,6 +68,36 @@ public class SelectPaymentMethodCommandHandler(
             payment.Id,
             payment.Method.Value,
             payment.Status,
-            payment.Amount);
+            payment.Amount,
+            payment.Provider);
+    }
+
+    // Cash has no provider. A non-cash provider must be one of the names the owner set up,
+    // so reports group the same provider under one spelling.
+    private async Task<string?> ResolveProviderAsync(
+        Requests.Orders.SelectPaymentMethodRequest request,
+        CancellationToken cancellationToken)
+    {
+        var provider = request.Provider?.Trim();
+
+        if (request.Method != PaymentMethod.NonCash || string.IsNullOrEmpty(provider))
+        {
+            return null;
+        }
+
+        var configured = await context.RestaurantSettingsEntities
+            .AsNoTracking()
+            .Select(x => x.NonCashProviders)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        var match = Services.PaymentProviders.Parse(configured)
+            .FirstOrDefault(x => string.Equals(x, provider, StringComparison.OrdinalIgnoreCase));
+
+        return match ?? throw new FluentValidation.ValidationException(new[]
+        {
+            new FluentValidation.Results.ValidationFailure(
+                nameof(request.Provider),
+                "This payment provider is not set up in Settings.")
+        });
     }
 }

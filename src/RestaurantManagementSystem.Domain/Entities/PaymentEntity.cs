@@ -13,6 +13,9 @@ public class PaymentEntity
 
     public Guid? ConfirmedBy { get; set; }
     public string? TransactionReference { get; set; }
+    public string? Provider { get; set; }
+    public decimal? AmountReceived { get; set; }
+    public decimal? ChangeGiven { get; set; }
     public DateTimeOffset CreatedAtUtc { get; set; }
     public DateTimeOffset? ConfirmedAtUtc { get; set; }
 }

@@ -25,6 +25,15 @@ public class PaymentEntityConfiguration : IEntityTypeConfiguration<PaymentEntity
         builder.Property(x => x.TransactionReference)
             .HasMaxLength(150);
 
+        builder.Property(x => x.Provider)
+            .HasMaxLength(50);
+
+        builder.Property(x => x.AmountReceived)
+            .HasPrecision(18, 2);
+
+        builder.Property(x => x.ChangeGiven)
+            .HasPrecision(18, 2);
+
         builder.Property(x => x.CreatedAtUtc)
             .IsRequired();
 

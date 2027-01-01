@@ -2,4 +2,5 @@ using RestaurantManagementSystem.Domain.Enums;
 
 namespace RestaurantManagementSystem.Application.Requests.Orders;
 
-public record SelectPaymentMethodRequest(PaymentMethod Method);
+// Provider: for NonCash only, one of the names in the restaurant's settings (for example "Alif").
+public record SelectPaymentMethodRequest(PaymentMethod Method, string? Provider = null);

@@ -4,6 +4,7 @@ import apiClient from './apiClient'
 import type {
     CreateOrderRequest,
     CreateOrderResponse,
+    UpdateOrderItemsRequest,
     SelectPaymentMethodRequest,
     SelectPaymentMethodResponse,
     ConfirmPaymentRequest,
@@ -37,6 +38,19 @@ const orderApi = {
     ): Promise<SelectPaymentMethodResponse> => {
         const response = await apiClient.put<SelectPaymentMethodResponse>(
             `/orders/${orderId}/payment-method`,
+            request,
+        )
+
+        return response.data
+    },
+
+    // Corrects an order that is still awaiting payment; it keeps its order number.
+    updateItems: async (
+        orderId: string,
+        request: UpdateOrderItemsRequest,
+    ): Promise<CreateOrderResponse> => {
+        const response = await apiClient.put<CreateOrderResponse>(
+            `/orders/${orderId}/items`,
             request,
         )
 

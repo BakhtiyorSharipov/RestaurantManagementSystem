@@ -53,7 +53,8 @@ public class GetOrderByIdQueryHandler(
                     option.OptionName,
                     option.Type,
                     option.AdditionalPrice
-                )).ToList()
+                )).ToList(),
+                x.Note
             ))
             .ToListAsync(cancellationToken);
 
@@ -66,7 +67,10 @@ public class GetOrderByIdQueryHandler(
                 x.Amount,
                 x.TransactionReference,
                 x.CreatedAtUtc,
-                x.ConfirmedAtUtc))
+                x.ConfirmedAtUtc,
+                x.Provider,
+                x.AmountReceived,
+                x.ChangeGiven))
             .FirstOrDefaultAsync(cancellationToken);
 
         return new GetOrderByIdResponse(
@@ -86,6 +90,7 @@ public class GetOrderByIdQueryHandler(
             order.PaidAtUtc,
             order.CompletedAtUtc,
             order.CancelledAtUtc,
-            order.CancellationReason);
+            order.CancellationReason,
+            order.TableNumber);
     }
 }

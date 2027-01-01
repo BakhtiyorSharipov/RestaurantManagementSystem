@@ -7,12 +7,23 @@ export interface ExpenseDto {
     description: string | null
     createdBy: string
     createdAt: string
+    /** When the money was spent; reports use this date. */
+    spentAt: string
 }
 
 export interface CreateExpenseRequest {
     expenseCategoryId: string
     amount: number
     description: string | null
+    /** Business day (yyyy-MM-dd); empty means now. */
+    spentOn?: string | null
+}
+
+export interface UpdateExpenseRequest {
+    expenseCategoryId: string
+    amount: number
+    description: string | null
+    spentOn: string
 }
 
 export interface GetExpensesParams {

@@ -1,4 +1,5 @@
 using FluentValidation;
+using RestaurantManagementSystem.Application.Requests.Orders;
 using RestaurantManagementSystem.Domain.Enums;
 
 namespace RestaurantManagementSystem.Application.CQRS.Orders.Commands.CreateOrder;
@@ -6,8 +7,8 @@ namespace RestaurantManagementSystem.Application.CQRS.Orders.Commands.CreateOrde
 public class CreateOrderCommandValidator
     : AbstractValidator<CreateOrderCommand>
 {
-    public const int MaxItems = 100;
-    public const int MaxQuantity = 1000;
+    public const int MaxItems = OrderLineValidator.MaxLines;
+    public const int MaxQuantity = OrderLineValidator.MaxQuantity;
 
     public CreateOrderCommandValidator()
     {
@@ -19,6 +20,9 @@ public class CreateOrderCommandValidator
             .NotEmpty()
             .Must(items => items == null || items.Count <= MaxItems)
             .WithMessage($"An order can have at most {MaxItems} lines.");
+
+        RuleForEach(x => x.Request.Items)
+            .SetValidator(new OrderLineValidator());
 
         RuleFor(x => x.Request.CustomerName)
             .MaximumLength(150);
@@ -32,36 +36,45 @@ public class CreateOrderCommandValidator
         RuleFor(x => x.Request.DeliveryInstructions)
             .MaximumLength(500);
 
-        RuleForEach(x => x.Request.Items)
-            .ChildRules(item =>
-            {
-                item.RuleFor(x => x.ProductId)
-                    .NotEmpty();
-
-                item.RuleFor(x => x.Quantity)
-                    .GreaterThan(0)
-                    .LessThanOrEqualTo(MaxQuantity);
-
-                item.RuleFor(x => x.Options)
-                    .Must(options =>
-                        options == null ||
-                        options.All(option =>
-                            option.ProductOptionId != Guid.Empty))
-                    .WithMessage("Product option ID cannot be empty.");
-
-                item.RuleFor(x => x.Options)
-                    .Must(options =>
-                        options == null ||
-                        options.Select(option => option.ProductOptionId)
-                            .Distinct()
-                            .Count() == options.Count)
-                    .WithMessage("Duplicate product options are not allowed.");
-            });
+        RuleFor(x => x.Request.TableNumber)
+            .MaximumLength(20);
 
         When(x => x.Request.OrderType == OrderType.Delivery, () =>
         {
             RuleFor(x => x.Request.DeliveryAddress)
                 .NotEmpty();
         });
+    }
+}
+
+/// <summary>Checks one order line; shared by creating an order and changing its lines.</summary>
+public class OrderLineValidator : AbstractValidator<CreateOrderItemRequest>
+{
+    public const int MaxLines = 100;
+    public const int MaxQuantity = 1000;
+
+    public OrderLineValidator()
+    {
+        RuleFor(x => x.ProductId)
+            .NotEmpty();
+
+        RuleFor(x => x.Quantity)
+            .GreaterThan(0)
+            .LessThanOrEqualTo(MaxQuantity);
+
+        RuleFor(x => x.Note)
+            .MaximumLength(200);
+
+        RuleFor(x => x.Options)
+            .Must(options =>
+                options == null ||
+                options.All(option => option.ProductOptionId != Guid.Empty))
+            .WithMessage("Product option ID cannot be empty.");
+
+        RuleFor(x => x.Options)
+            .Must(options =>
+                options == null ||
+                options.Select(option => option.ProductOptionId).Distinct().Count() == options.Count)
+            .WithMessage("Duplicate product options are not allowed.");
     }
 }

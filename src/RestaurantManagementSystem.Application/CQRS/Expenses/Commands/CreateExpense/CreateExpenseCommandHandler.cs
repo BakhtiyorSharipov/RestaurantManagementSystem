@@ -48,7 +48,10 @@ public class CreateExpenseCommandHandler(
                 ? null
                 : command.Request.Description.Trim(),
             CreatedBy = currentUser.Id,
-            CreatedAtUtc = DateTimeOffset.UtcNow
+            CreatedAtUtc = DateTimeOffset.UtcNow,
+            SpentAtUtc = command.Request.SpentOn is { } day
+                ? Services.BusinessClock.MomentOn(day)
+                : DateTimeOffset.UtcNow
         };
 
         await context.Expenses.AddAsync(expense, cancellationToken);
@@ -62,6 +65,7 @@ public class CreateExpenseCommandHandler(
             expense.Amount,
             expense.Description,
             expense.CreatedBy,
-            expense.CreatedAtUtc);
+            expense.CreatedAtUtc,
+            expense.SpentAtUtc);
     }
 }

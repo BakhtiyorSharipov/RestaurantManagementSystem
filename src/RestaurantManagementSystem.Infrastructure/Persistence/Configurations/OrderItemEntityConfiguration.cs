@@ -32,6 +32,9 @@ public class OrderItemEntityConfiguration
         builder.Property(x => x.Quantity)
             .IsRequired();
 
+        builder.Property(x => x.Note)
+            .HasMaxLength(200);
+
         builder.Property(x => x.SendToKitchen)
             .IsRequired();
 

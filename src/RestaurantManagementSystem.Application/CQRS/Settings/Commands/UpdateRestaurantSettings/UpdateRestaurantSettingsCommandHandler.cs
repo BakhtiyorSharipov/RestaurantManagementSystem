@@ -43,6 +43,8 @@ public class UpdateRestaurantSettingsCommandHandler(
         settings.IsClockEnabled = request.IsClockEnabled;
         settings.IsWeatherEnabled = request.IsWeatherEnabled;
         settings.WeatherLocation = request.WeatherLocation?.Trim();
+        settings.NonCashProviders = Services.PaymentProviders.Join(
+            Services.PaymentProviders.Parse(request.NonCashProviders));
 
         if (newLogoUrl is not null)
         {
@@ -82,7 +84,8 @@ public class UpdateRestaurantSettingsCommandHandler(
             settings.IsWeatherEnabled,
             settings.WeatherLocation,
             settings.CreatedAtUtc,
-            settings.UpdatedAtUtc
+            settings.UpdatedAtUtc,
+            Services.PaymentProviders.Parse(settings.NonCashProviders)
         );
     }
 }

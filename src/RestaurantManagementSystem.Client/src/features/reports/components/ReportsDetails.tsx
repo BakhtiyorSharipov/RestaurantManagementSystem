@@ -168,6 +168,33 @@ export default function ReportsDetails({
                         iconClassName="bg-blue-500/10 text-blue-500"
                     />
                 </div>
+
+                {/* Revenue by payment type: cash, non-cash and each provider */}
+                {(sales?.byPayment?.length ?? 0) > 0 && (
+                    <div className="mt-5">
+                        <h3 className="mb-2 text-sm font-semibold text-muted-foreground">
+                            {t('reports.sales.byPayment')}
+                        </h3>
+                        <ul className="divide-y divide-border rounded-xl border border-border">
+                            {sales!.byPayment!.map((row) => (
+                                <li
+                                    key={`${row.method}-${row.provider ?? ''}`}
+                                    className="flex items-center justify-between gap-4 px-4 py-3 text-sm"
+                                >
+                                    <span>
+                                        {row.method === 0
+                                            ? t('cashier.cash')
+                                            : row.provider ?? t('cashier.nonCash')}
+                                        <span className="ml-2 text-muted-foreground">
+                                            ({t('reports.sales.ordersCount', { count: row.ordersCount })})
+                                        </span>
+                                    </span>
+                                    <span className="font-semibold">{formatCurrency(row.amount)}</span>
+                                </li>
+                            ))}
+                        </ul>
+                    </div>
+                )}
             </section>
 
             {/* Top products */}

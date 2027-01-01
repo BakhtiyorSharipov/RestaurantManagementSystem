@@ -60,8 +60,8 @@ public class GetDashboardSummaryQueryHandler(
         decimal totalExpenses = await context.Expenses
             .AsNoTracking()
             .Where(x =>
-                x.CreatedAtUtc >= startUtc &&
-                x.CreatedAtUtc < endUtc)
+                x.SpentAtUtc >= startUtc &&
+                x.SpentAtUtc < endUtc)
             .SumAsync(x => (decimal?)x.Amount, cancellationToken) ?? 0;
 
         int cancelledOrdersCount = await context.Orders

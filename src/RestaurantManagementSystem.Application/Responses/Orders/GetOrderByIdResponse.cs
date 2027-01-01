@@ -19,7 +19,8 @@ public record GetOrderByIdResponse(
     DateTimeOffset? PaidAtUtc,
     DateTimeOffset? CompletedAtUtc,
     DateTimeOffset? CancelledAtUtc,
-    string? CancellationReason);
+    string? CancellationReason,
+    string? TableNumber = null);
 
 public record GetOrderItemResponse(
     Guid ProductId,
@@ -29,7 +30,8 @@ public record GetOrderItemResponse(
     int Quantity,
     decimal LineTotal,
     bool SendToKitchen,
-    List<GetOrderItemOptionResponse> Options);
+    List<GetOrderItemOptionResponse> Options,
+    string? Note = null);
 
 public record GetOrderItemOptionResponse(
     string OptionName,
@@ -42,4 +44,7 @@ public record GetOrderPaymentResponse(
     decimal Amount,
     string? TransactionReference,
     DateTimeOffset CreatedAtUtc,
-    DateTimeOffset? ConfirmedAtUtc);
+    DateTimeOffset? ConfirmedAtUtc,
+    string? Provider = null,
+    decimal? AmountReceived = null,
+    decimal? ChangeGiven = null);

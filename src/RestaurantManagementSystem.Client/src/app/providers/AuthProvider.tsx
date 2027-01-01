@@ -26,6 +26,8 @@ interface AuthContextType {
     isServerUnreachable: boolean
     login: (request: LoginRequest) => Promise<EmployeeDto>
     logout: () => void
+    /** Replaces the token with a fresh one ("Stay signed in"). */
+    extendSession: () => Promise<void>
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined)
@@ -72,6 +74,13 @@ function localExpiry(token: string): number | null {
     return typeof claims.iat === 'number'
         ? Date.now() + (claims.exp - claims.iat) * 1000
         : claims.exp * 1000
+}
+
+/** When the current session ends, on this device's clock (ms), or null when signed out. */
+// eslint-disable-next-line react-refresh/only-export-components
+export function getSessionEndsAt(): number | null {
+    const value = Number(sessionStorage.getItem(EXPIRES_KEY))
+    return Number.isFinite(value) && value > 0 ? value : null
 }
 
 function clearStoredSession() {
@@ -210,6 +219,22 @@ export function AuthProvider({ children }: AuthProviderProps) {
         return response.employee
     }
 
+    const extendSession = async () => {
+        const response = await authenticationApi.refresh()
+
+        sessionStorage.setItem(TOKEN_KEY, response.accessToken)
+
+        const expiresAt = localExpiry(response.accessToken)
+
+        if (expiresAt !== null) {
+            sessionStorage.setItem(EXPIRES_KEY, String(expiresAt))
+        }
+
+        // Restarts the sign-out timer with the new expiry. The live connection keeps running:
+        // it is the same account, and it reads the new token when it next reconnects.
+        setAccessToken(response.accessToken)
+    }
+
     return (
         <AuthContext.Provider
             value={{
@@ -221,6 +246,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
                 isServerUnreachable,
                 login,
                 logout: endSession,
+                extendSession,
             }}
         >
             {children}

@@ -35,6 +35,11 @@ public class ExpenseEntityConfiguration : IEntityTypeConfiguration<ExpenseEntity
         builder.HasIndex(x => x.ExpenseCategoryId);
 
         builder.HasIndex(x => x.CreatedAtUtc);
+        builder.HasIndex(x => x.SpentAtUtc);
+
+        // Deleted expenses stay in the table for the owner's history but vanish from every list,
+        // report and dashboard.
+        builder.HasQueryFilter(x => x.DeletedAtUtc == null);
 
         builder.ToTable(table =>
         {

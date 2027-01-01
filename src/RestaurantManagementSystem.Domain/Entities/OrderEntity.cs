@@ -16,6 +16,7 @@ public class OrderEntity
     public string? CustomerPhone { get; set; }
     public string? DeliveryAddress { get; set; }
     public string? DeliveryInstructions { get; set; }
+    public string? TableNumber { get; set; }
 
     public Guid CreatedBy { get; set; }
     public Guid? ClientRequestId { get; set; }

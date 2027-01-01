@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using RestaurantManagementSystem.Application.CQRS.Authentication.Commands.ChangePassword;
 using RestaurantManagementSystem.Application.CQRS.Authentication.Commands.Login;
+using RestaurantManagementSystem.Application.CQRS.Authentication.Commands.RefreshSession;
 using RestaurantManagementSystem.Application.CQRS.Authentication.Queries.GetCurrentUser;
 using RestaurantManagementSystem.Application.Requests.Authentication;
 using RestaurantManagementSystem.Application.Responses.Dtos;
@@ -37,6 +38,15 @@ public class AuthenticationController : ControllerBase
         return Ok(response);
     }
     
+    [HttpPost("refresh")]
+    [Authorize]
+    public async Task<IActionResult> Refresh(CancellationToken cancellationToken)
+    {
+        var response = await _mediator.Send(new RefreshSessionCommand(), cancellationToken);
+
+        return Ok(response);
+    }
+
     [HttpGet("me")]
     [Authorize]
     public async Task<ActionResult<EmployeeDto>> GetCurrentUser(

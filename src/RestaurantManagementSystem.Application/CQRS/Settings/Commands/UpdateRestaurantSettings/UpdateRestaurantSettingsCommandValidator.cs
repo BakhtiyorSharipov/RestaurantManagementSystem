@@ -28,6 +28,16 @@ public class UpdateRestaurantSettingsCommandValidator
             .NotEmpty()
             .Matches("^#[0-9A-Fa-f]{6}$");
 
+        RuleFor(x => x.Request.NonCashProviders)
+            .Must(value =>
+            {
+                var names = Services.PaymentProviders.Parse(value);
+                return names.Count <= Services.PaymentProviders.MaxCount &&
+                       names.All(x => x.Length <= Services.PaymentProviders.MaxNameLength);
+            })
+            .WithMessage($"Up to {Services.PaymentProviders.MaxCount} providers, each at most {Services.PaymentProviders.MaxNameLength} characters.")
+            .MaximumLength(500);
+
         RuleFor(x => x.Request.WeatherLocation)
             .MaximumLength(150)
             .NotEmpty()

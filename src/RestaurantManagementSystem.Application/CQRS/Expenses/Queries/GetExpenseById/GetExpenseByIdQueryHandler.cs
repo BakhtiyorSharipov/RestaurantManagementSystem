@@ -37,7 +37,8 @@ public class GetExpenseByIdQueryHandler(
                 expenseEntity.Amount,
                 expenseEntity.Description,
                 expenseEntity.CreatedBy,
-                expenseEntity.CreatedAtUtc)
+                expenseEntity.CreatedAtUtc,
+                expenseEntity.SpentAtUtc)
         ).FirstOrDefaultAsync(cancellationToken);
 
         if (expense is null)

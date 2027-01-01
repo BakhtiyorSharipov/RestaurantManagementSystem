@@ -58,6 +58,11 @@ function KitchenOrderCard({
 
                     <p className="mt-1 text-sm text-gray-400">
                         {orderTypeLabels[order.orderType] ?? t('common.unknown')}
+                        {order.tableNumber && (
+                            <span className="ml-2 rounded bg-gray-800 px-2 py-0.5 font-semibold text-white">
+                                {t('cashier.table')} {order.tableNumber}
+                            </span>
+                        )}
                     </p>
                 </div>
 
@@ -114,6 +119,12 @@ function KitchenOrderCard({
                                     )
                                 })}
                             </div>
+                        )}
+
+                        {item.note && (
+                            <p className="ml-2 rounded-md bg-amber-500/15 px-3 py-1.5 text-sm font-semibold text-amber-300">
+                                “{item.note}”
+                            </p>
                         )}
                     </div>
                 ))}

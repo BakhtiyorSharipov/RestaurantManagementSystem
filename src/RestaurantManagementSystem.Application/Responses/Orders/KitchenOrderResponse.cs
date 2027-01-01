@@ -9,12 +9,14 @@ public record KitchenOrderResponse(
     OrderStatus Status,
     List<KitchenOrderItemResponse> Items,
     DateTimeOffset CreatedAtUtc,
-    DateTimeOffset? PaidAtUtc);
+    DateTimeOffset? PaidAtUtc,
+    string? TableNumber = null);
 
 public record KitchenOrderItemResponse(
     string ProductName,
     int Quantity,
-    List<KitchenOrderItemOptionResponse> Options);
+    List<KitchenOrderItemOptionResponse> Options,
+    string? Note = null);
 
 public record KitchenOrderItemOptionResponse(
     string OptionName,

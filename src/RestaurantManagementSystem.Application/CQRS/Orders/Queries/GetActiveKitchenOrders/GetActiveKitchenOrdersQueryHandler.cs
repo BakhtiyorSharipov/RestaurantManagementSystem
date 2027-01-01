@@ -55,7 +55,8 @@ public class GetActiveKitchenOrdersQueryHandler(
                             new KitchenOrderItemOptionResponse(
                                 option.OptionName,
                                 option.Type
-                            )).ToList()
+                            )).ToList(),
+                        item.Note
                     )).ToList()
             );
 
@@ -67,7 +68,8 @@ public class GetActiveKitchenOrdersQueryHandler(
                 order.Status,
                 itemsByOrderId[order.Id],
                 order.CreatedAtUtc,
-                order.PaidAtUtc
+                order.PaidAtUtc,
+                order.TableNumber
             ))
             .OrderBy(x => x.CreatedAtUtc)
             .ToList();

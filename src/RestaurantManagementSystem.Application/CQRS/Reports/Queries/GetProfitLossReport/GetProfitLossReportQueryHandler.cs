@@ -61,8 +61,8 @@ public class GetProfitLossReportQueryHandler(
         decimal totalExpenses = await context.Expenses
             .AsNoTracking()
             .Where(expense =>
-                expense.CreatedAtUtc >= startUtc &&
-                expense.CreatedAtUtc < endUtc)
+                expense.SpentAtUtc >= startUtc &&
+                expense.SpentAtUtc < endUtc)
             .SumAsync(
                 expense => (decimal?)expense.Amount,
                 cancellationToken) ?? 0;

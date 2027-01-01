@@ -67,6 +67,24 @@ public class ConfirmPaymentCommandHandler(
                 "Select a payment method before confirming payment.");
         }
 
+        var received = command.Request.AmountReceived;
+
+        if (payment.Method == PaymentMethod.Cash && received.HasValue)
+        {
+            if (received.Value < payment.Amount)
+            {
+                throw new FluentValidation.ValidationException(new[]
+                {
+                    new FluentValidation.Results.ValidationFailure(
+                        "AmountReceived",
+                        "The amount received is less than the order total.")
+                });
+            }
+
+            payment.AmountReceived = received.Value;
+            payment.ChangeGiven = received.Value - payment.Amount;
+        }
+
         var now = DateTimeOffset.UtcNow;
 
         payment.Status = PaymentStatus.Succeeded;
@@ -109,7 +127,8 @@ public class ConfirmPaymentCommandHandler(
                         new KitchenOrderPaidOptionNotification(
                             option.OptionName,
                             option.Type
-                        )).ToList()
+                        )).ToList(),
+                    x.Note
                 ))
                 .ToListAsync(CancellationToken.None);
 
@@ -119,7 +138,8 @@ public class ConfirmPaymentCommandHandler(
                     order.DailyOrderNumber,
                     order.OrderType,
                     kitchenItems,
-                    now),
+                    now,
+                    order.TableNumber),
                 CancellationToken.None);
         }
         else
@@ -143,6 +163,9 @@ public class ConfirmPaymentCommandHandler(
             payment.Status,
             payment.Method.Value,
             payment.Amount,
-            now);
+            now,
+            payment.Provider,
+            payment.AmountReceived,
+            payment.ChangeGiven);
     }
 }

@@ -62,9 +62,11 @@ import { fetchAllPages } from '../../../services/api/pagination'
 import { newRequestId } from '../../../utils/requestId'
 import { useLoadEffect } from '../../../hooks/useLoadEffect'
 import SoundUnlockBanner from '../../../components/status/SoundUnlockBanner'
+import { useRestaurantSettings } from '../../../app/providers/RestaurantSettingsProvider'
 
 function CashierPage() {
     const { t } = useTranslation()
+    const { settings } = useRestaurantSettings()
 
     const [categories, setCategories] = useState<CategoryDto[]>([])
     const [products, setProducts] = useState<ProductListDto[]>([])
@@ -100,6 +102,13 @@ function CashierPage() {
         getNotificationSoundPreference,
     )
 
+    // Dine-in table, and the cash handed over (for the change calculator).
+    const [tableNumber, setTableNumber] = useState('')
+    const [amountReceived, setAmountReceived] = useState('')
+
+    // The cart as it was when the order was last created or updated on the server.
+    const [syncedCartKey, setSyncedCartKey] = useState<string | null>(null)
+
     const [customizingCartItemId, setCustomizingCartItemId] =
         useState<string | null>(null)
     const [selectedOptionIds, setSelectedOptionIds] = useState<string[]>([])
@@ -121,11 +130,32 @@ function CashierPage() {
     const orderRequestIdRef = useRef<string | null>(null)
     const isBusy = isSubmitting || isSelectingPaymentMethod || isConfirmingPayment
 
+    // Lets the menu warn before logging out while an order on this till is unpaid.
+    useEffect(() => {
+        if (createdOrder && !confirmedPayment) {
+            sessionStorage.setItem('rms:unpaidOrder', String(createdOrder.dailyOrderNumber))
+        } else {
+            sessionStorage.removeItem('rms:unpaidOrder')
+        }
+
+        return () => sessionStorage.removeItem('rms:unpaidOrder')
+    }, [createdOrder, confirmedPayment])
+
     useEffect(() => {
         createdOrderRef.current = createdOrder
         confirmedPaymentRef.current = confirmedPayment
         isBusyRef.current = isBusy
     }, [createdOrder, confirmedPayment, isBusy])
+
+    const cartKey = JSON.stringify(cartItems.map((item) => [
+        item.productId,
+        item.quantity,
+        item.options.map((option) => option.productOptionId).sort(),
+        item.note.trim(),
+    ]))
+    // The order on screen is unpaid and the cart differs from what the server has.
+    const isOrderChanged =
+        createdOrder !== null && confirmedPayment === null && syncedCartKey !== cartKey
 
     const customizingCartItem = cartItems.find(
         (item) => item.id === customizingCartItemId,
@@ -270,19 +300,6 @@ function CashierPage() {
             : t('cashier.unknown')
     }
 
-    const getPaymentStatus = (status: number) => {
-        switch (status) {
-            case 0:
-                return t('cashier.paymentPending')
-            case 1:
-                return t('cashier.paymentSucceeded')
-            case 2:
-                return t('cashier.paymentFailed')
-            default:
-                return t('cashier.unknown')
-        }
-    }
-
     // Notification handlers.
     const handleToggleSound = async () => {
         if (isSoundEnabled) {
@@ -315,10 +332,8 @@ function CashierPage() {
         }
     }
 
-    // Reset order and payment information.
-    // Changing the cart after an order was created starts a new order. If the old one was never
-    // paid, cancel it on the server, so it does not stay "awaiting payment" with nobody to finish it.
-    // Reads the latest state (not the render's copy), because it runs after awaits.
+    // Cancels the order on screen if it was never paid (used by "Clear cart", after a confirmation).
+    // Reads the latest state (not the render's copy), because it can run after awaits.
     const discardPendingOrder = () => {
         const order = createdOrderRef.current
 
@@ -327,7 +342,7 @@ function CashierPage() {
                 // The server refuses if the payment went through meanwhile, so a slow
                 // "confirm payment" can never be cancelled by this.
                 .cancel(order.id, {
-                    cancellationReason: 'Cart changed before payment',
+                    cancellationReason: 'Cart cleared before payment',
                     onlyIfUnpaid: true,
                 })
                 .catch((cancelError) => {
@@ -341,6 +356,14 @@ function CashierPage() {
         resetCreatedOrder()
     }
 
+    // After a paid order, the next tap starts a new one. Before payment, cart changes simply make
+    // the order "changed", and "Update order" saves them under the same order number.
+    const startNextOrderIfPaid = () => {
+        if (confirmedPaymentRef.current) {
+            resetCreatedOrder()
+        }
+    }
+
     const resetCreatedOrder = () => {
         setCreatedOrder(null)
         setSubmitError(null)
@@ -352,6 +375,8 @@ function CashierPage() {
 
         setConfirmedPayment(null)
         setConfirmationError(null)
+        setAmountReceived('')
+        setSyncedCartKey(null)
     }
 
     // Add product to cart.
@@ -376,7 +401,7 @@ function CashierPage() {
                     additionalPrice: option.additionalPrice,
                 }))
 
-            discardPendingOrder()
+            startNextOrderIfPaid()
 
             setCartItems((currentItems) => [
                 ...currentItems,
@@ -391,6 +416,7 @@ function CashierPage() {
                     quantity: 1,
                     options: [],
                     availableOptions,
+                    note: '',
                 },
             ])
         } catch (productError) {
@@ -401,7 +427,7 @@ function CashierPage() {
 
     // Quantity handlers.
     const increaseQuantity = (cartItemId: string) => {
-        discardPendingOrder()
+        startNextOrderIfPaid()
 
         setCartItems((items) =>
             items.map((item) =>
@@ -413,7 +439,7 @@ function CashierPage() {
     }
 
     const decreaseQuantity = (cartItemId: string) => {
-        discardPendingOrder()
+        startNextOrderIfPaid()
 
         setCartItems((items) =>
             items
@@ -427,7 +453,7 @@ function CashierPage() {
     }
 
     const removeFromCart = (cartItemId: string) => {
-        discardPendingOrder()
+        startNextOrderIfPaid()
 
         setCartItems((items) =>
             items.filter((item) => item.id !== cartItemId),
@@ -440,6 +466,19 @@ function CashierPage() {
     }
 
     const clearCart = () => {
+        const order = createdOrderRef.current
+        const unpaid = order && !confirmedPaymentRef.current
+
+        if (cartItems.length > 0 || unpaid) {
+            const question = unpaid
+                ? t('cashier.confirmClearWithOrder', { orderNumber: order.dailyOrderNumber })
+                : t('cashier.confirmClear')
+
+            if (!window.confirm(question)) {
+                return
+            }
+        }
+
         discardPendingOrder()
         setCartItems([])
         setCustomizingCartItemId(null)
@@ -503,7 +542,7 @@ function CashierPage() {
             ),
         )
 
-        discardPendingOrder()
+        startNextOrderIfPaid()
         setCustomizingCartItemId(null)
         setSelectedOptionIds([])
     }
@@ -514,8 +553,9 @@ function CashierPage() {
     }
 
     // Select payment method.
-    const handleSelectPaymentMethod = async (method: PaymentMethod) => {
-        if (!createdOrder || isSelectingPaymentMethod || selectedPayment) {
+    // Can be changed until the payment is confirmed (the customer switches from cash to card).
+    const handleSelectPaymentMethod = async (method: PaymentMethod, provider: string | null = null) => {
+        if (!createdOrder || isSelectingPaymentMethod || confirmedPayment || isOrderChanged) {
             return
         }
 
@@ -527,10 +567,12 @@ function CashierPage() {
                 createdOrder.id,
                 {
                     method: PaymentMethodValue[method],
+                    provider,
                 },
             )
 
             setSelectedPayment(response)
+            setAmountReceived('')
         } catch (paymentSelectionError) {
             setPaymentError(
                 getApiErrorMessage(
@@ -549,7 +591,9 @@ function CashierPage() {
             !createdOrder ||
             !selectedPayment ||
             isConfirmingPayment ||
-            confirmedPayment
+            confirmedPayment ||
+            isOrderChanged ||
+            cashShortfall
         ) {
             return
         }
@@ -562,10 +606,14 @@ function CashierPage() {
                 createdOrder.id,
                 {
                     transactionReference: null,
+                    amountReceived: selectedPayment.method === 0 ? receivedValue : null,
                 },
             )
 
             setConfirmedPayment(response)
+            // The order is paid and kept on screen; the cart is ready for the next customer.
+            setCartItems([])
+            setTableNumber('')
 
             setCreatedOrder((currentOrder) =>
                 currentOrder
@@ -594,6 +642,8 @@ function CashierPage() {
                     setCreatedOrder((currentOrder) =>
                         currentOrder ? { ...currentOrder, status: order.status } : null,
                     )
+                    setCartItems([])
+                    setTableNumber('')
                     return
                 }
             } catch {
@@ -611,11 +661,81 @@ function CashierPage() {
         }
     }
 
+    const orderLines = () => cartItems.map((item) => ({
+        productId: item.productId,
+        quantity: item.quantity,
+        options: item.options.map((option) => ({
+            productOptionId: option.productOptionId,
+        })),
+        note: item.note.trim() || null,
+    }))
+
+    const handleUpdateOrder = async () => {
+        if (!createdOrder) return
+
+        try {
+            setIsSubmitting(true)
+
+            const response = await orderApi.updateItems(createdOrder.id, { items: orderLines() })
+
+            setCreatedOrder(response)
+            setSyncedCartKey(cartKey)
+            // A new total: the cash handed over must be entered again.
+            setAmountReceived('')
+            setSelectedPayment((payment) => payment ? { ...payment, amount: response.totalAmount } : payment)
+        } catch (updateError) {
+            setSubmitError(getApiErrorMessage(updateError, t('cashier.updateOrderError')))
+        } finally {
+            setIsSubmitting(false)
+        }
+    }
+
+    // Providers the owner set up in Settings; without any, one "Non-cash" button.
+    const providers = settings?.nonCashProviders ?? []
+    const paymentChoices: { key: string; method: PaymentMethod; provider: string | null; label: string }[] = [
+        { key: 'cash', method: 'Cash', provider: null, label: t('cashier.cash') },
+        ...(providers.length === 0
+            ? [{ key: 'noncash', method: 'NonCash' as PaymentMethod, provider: null, label: t('cashier.nonCash') }]
+            : providers.map((name) => ({ key: 'noncash-' + name, method: 'NonCash' as PaymentMethod, provider: name, label: name }))),
+    ]
+
+    const paymentLabel = (method: number, provider: string | null) =>
+        method === 0 ? t('cashier.cash') : provider ?? t('cashier.nonCash')
+
+    const changeNote = (cartItemId: string, note: string) => {
+        startNextOrderIfPaid()
+        setCartItems((items) =>
+            items.map((item) => (item.id === cartItemId ? { ...item, note } : item)),
+        )
+    }
+
+    // Change calculator (cash only). Empty means "exact amount".
+    const orderTotal = createdOrder?.totalAmount ?? 0
+    const receivedValue = amountReceived.trim() === '' ? null : Number(amountReceived.replace(',', '.'))
+    const cashShortfall =
+        selectedPayment?.method === 0 && receivedValue !== null &&
+        (!Number.isFinite(receivedValue) || receivedValue < orderTotal)
+    const changeDue =
+        receivedValue !== null && Number.isFinite(receivedValue) && receivedValue >= orderTotal
+            ? Math.round((receivedValue - orderTotal) * 100) / 100
+            : null
+    // Common somoni notes above the total, for one-tap entry.
+    const quickAmounts = [20, 50, 100, 200, 500, 1000]
+        .filter((note) => note > orderTotal)
+        .slice(0, 4)
+
     // Create order.
     const handleCreateOrder = async () => {
         if (cartItems.length === 0 || isSubmitting) return
 
         setSubmitError(null)
+
+        // An unpaid order on screen is corrected in place and keeps its number.
+        if (createdOrder && !confirmedPayment) {
+            await handleUpdateOrder()
+            return
+        }
+
         setCreatedOrder(null)
         setSelectedPayment(null)
         setPaymentError(null)
@@ -653,13 +773,8 @@ function CashierPage() {
             deliveryInstructions: orderType === 'Delivery'
                 ? deliveryInstructions.trim() || null
                 : null,
-            items: cartItems.map((item) => ({
-                productId: item.productId,
-                quantity: item.quantity,
-                options: item.options.map((option) => ({
-                    productOptionId: option.productOptionId,
-                })),
-            })),
+            items: orderLines(),
+            tableNumber: orderType === 'DineIn' ? tableNumber.trim() || null : null,
         }
 
         // Reused on every retry of this cart, so a lost reply cannot create a second order.
@@ -674,7 +789,8 @@ function CashierPage() {
             })
 
             setCreatedOrder(response)
-            setCartItems([])
+            // The cart stays, so the order can still be corrected until it is paid.
+            setSyncedCartKey(cartKey)
 
             setCustomerName('')
             setCustomerPhone('')
@@ -953,6 +1069,19 @@ function CashierPage() {
                                 {t('cashier.delivery')}
                             </button>
                         </div>
+
+                        {orderType === 'DineIn' && (
+                            <input
+                                type="text"
+                                value={tableNumber}
+                                onChange={(event) => setTableNumber(event.target.value)}
+                                maxLength={20}
+                                disabled={createdOrder !== null && confirmedPayment === null}
+                                placeholder={t('cashier.tableNumber')}
+                                aria-label={t('cashier.tableNumber')}
+                                className="w-full rounded-lg border border-white/10 bg-surface-light px-3 py-2 text-sm text-text-primary outline-none focus:border-brand-yellow disabled:opacity-60"
+                            />
+                        )}
                     </div>
 
                     {/* Everything below Order Type scrolls together */}
@@ -984,60 +1113,52 @@ function CashierPage() {
                                         {t('cashier.total')}:{' '}
                                         {formatCurrency(createdOrder.totalAmount)}
                                     </p>
+
+                                    {createdOrder.tableNumber && (
+                                        <p className="mt-1 text-sm text-text-secondary">
+                                            {t('cashier.table')}: {createdOrder.tableNumber}
+                                        </p>
+                                    )}
                                 </div>
                             )}
 
-                            {/* Payment method selection and confirmation */}
-                            {createdOrder && (
+                            {/* Payment: method (changeable until confirmed), cash change, confirm */}
+                            {createdOrder && !confirmedPayment && (
                                 <div className="space-y-3 rounded-xl border border-white/10 bg-surface p-4">
                                     <h2 className="font-semibold">
                                         {t('cashier.paymentMethod')}
                                     </h2>
 
-                                    {selectedPayment ? (
-                                        <div className="rounded-lg bg-green-500/10 p-3">
-                                            <p className="font-semibold text-green-500">
-                                                {t('cashier.paymentMethodSelected')}
-                                            </p>
-
-                                            <p className="mt-1 text-sm text-text-primary">
-                                                {t('cashier.method')}:{' '}
-                                                {selectedPayment.method === 0
-                                                    ? t('cashier.cash')
-                                                    : t('cashier.qrPayment')}
-                                            </p>
-
-                                            <p className="mt-1 text-sm text-text-secondary">
-                                                {t('cashier.paymentStatus')}:{' '}
-                                                {getPaymentStatus(selectedPayment.status)}
-                                            </p>
-
-                                            <p className="mt-1 text-sm text-text-secondary">
-                                                {t('cashier.amount')}:{' '}
-                                                {formatCurrency(selectedPayment.amount)}
-                                            </p>
-                                        </div>
-                                    ) : (
-                                        <div className="grid grid-cols-2 gap-3">
-                                            <button
-                                                type="button"
-                                                onClick={() => handleSelectPaymentMethod('Cash')}
-                                                disabled={isSelectingPaymentMethod}
-                                                className="rounded-xl border border-white/10 bg-surface-light p-4 font-semibold transition hover:border-brand-yellow disabled:opacity-50"
-                                            >
-                                                {t('cashier.cash')}
-                                            </button>
-
-                                            <button
-                                                type="button"
-                                                onClick={() => handleSelectPaymentMethod('QR')}
-                                                disabled={isSelectingPaymentMethod}
-                                                className="rounded-xl border border-white/10 bg-surface-light p-4 font-semibold transition hover:border-brand-yellow disabled:opacity-50"
-                                            >
-                                                {t('cashier.qrPayment')}
-                                            </button>
-                                        </div>
+                                    {isOrderChanged && (
+                                        <p className="rounded-lg bg-amber-500/10 p-3 text-sm text-amber-500">
+                                            {t('cashier.orderChangedHint')}
+                                        </p>
                                     )}
+
+                                    <div className="grid grid-cols-2 gap-3">
+                                        {paymentChoices.map((choice) => {
+                                            const isSelected =
+                                                selectedPayment?.method === PaymentMethodValue[choice.method] &&
+                                                (selectedPayment?.provider ?? null) === choice.provider
+
+                                            return (
+                                                <button
+                                                    key={choice.key}
+                                                    type="button"
+                                                    onClick={() => void handleSelectPaymentMethod(choice.method, choice.provider)}
+                                                    disabled={isSelectingPaymentMethod || isConfirmingPayment || isOrderChanged}
+                                                    aria-pressed={isSelected}
+                                                    className={`min-h-14 rounded-xl border p-4 font-semibold transition disabled:opacity-50 ${
+                                                        isSelected
+                                                            ? 'border-brand-yellow bg-brand-yellow/15 text-brand-yellow'
+                                                            : 'border-white/10 bg-surface-light hover:border-brand-yellow'
+                                                    }`}
+                                                >
+                                                    {choice.label}
+                                                </button>
+                                            )
+                                        })}
+                                    </div>
 
                                     {isSelectingPaymentMethod && (
                                         <p className="text-sm text-text-secondary">
@@ -1051,35 +1172,76 @@ function CashierPage() {
                                         </p>
                                     )}
 
-                                    {selectedPayment && !confirmedPayment && (
+                                    {/* Change calculator: cash only; empty means the exact amount */}
+                                    {selectedPayment?.method === 0 && (
+                                        <div className="space-y-2 rounded-lg bg-surface-light p-3">
+                                            <label className="block text-sm font-medium" htmlFor="amount-received">
+                                                {t('cashier.amountReceived')}
+                                            </label>
+
+                                            <input
+                                                id="amount-received"
+                                                type="number"
+                                                inputMode="decimal"
+                                                min={0}
+                                                step="0.01"
+                                                value={amountReceived}
+                                                onChange={(event) => setAmountReceived(event.target.value)}
+                                                placeholder={formatCurrency(orderTotal)}
+                                                className="w-full rounded-lg border border-white/10 bg-surface px-3 py-3 text-lg font-semibold text-text-primary outline-none focus:border-brand-yellow"
+                                            />
+
+                                            <div className="flex flex-wrap gap-2">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setAmountReceived(String(orderTotal))}
+                                                    className="min-h-11 rounded-lg border border-white/10 px-3 text-sm font-semibold hover:border-brand-yellow"
+                                                >
+                                                    {t('cashier.exactAmount')}
+                                                </button>
+
+                                                {quickAmounts.map((note) => (
+                                                    <button
+                                                        key={note}
+                                                        type="button"
+                                                        onClick={() => setAmountReceived(String(note))}
+                                                        className="min-h-11 rounded-lg border border-white/10 px-3 text-sm font-semibold hover:border-brand-yellow"
+                                                    >
+                                                        {note}
+                                                    </button>
+                                                ))}
+                                            </div>
+
+                                            {changeDue !== null && (
+                                                <div className="flex items-baseline justify-between pt-1">
+                                                    <span className="text-sm text-text-secondary">
+                                                        {t('cashier.change')}
+                                                    </span>
+                                                    <span className="text-3xl font-black text-brand-yellow tabular-nums">
+                                                        {formatCurrency(changeDue)}
+                                                    </span>
+                                                </div>
+                                            )}
+
+                                            {cashShortfall && (
+                                                <p className="text-sm text-red-500">
+                                                    {t('cashier.amountTooLow')}
+                                                </p>
+                                            )}
+                                        </div>
+                                    )}
+
+                                    {selectedPayment && (
                                         <button
                                             type="button"
-                                            onClick={handleConfirmPayment}
-                                            disabled={isConfirmingPayment}
-                                            className="w-full rounded-xl bg-brand-yellow p-3 font-bold text-black transition hover:opacity-90 disabled:opacity-50"
+                                            onClick={() => void handleConfirmPayment()}
+                                            disabled={isConfirmingPayment || isOrderChanged || cashShortfall}
+                                            className="min-h-12 w-full rounded-xl bg-brand-yellow p-3 font-bold text-black transition hover:opacity-90 disabled:opacity-50"
                                         >
                                             {isConfirmingPayment
                                                 ? t('cashier.confirmingPayment')
-                                                : t('cashier.confirmPayment')}
+                                                : t('cashier.confirmPaymentAmount', { amount: formatCurrency(orderTotal) })}
                                         </button>
-                                    )}
-
-                                    {confirmedPayment && (
-                                        <div className="rounded-lg bg-green-500/10 p-3">
-                                            <p className="font-semibold text-green-500">
-                                                {t('cashier.paymentConfirmed')}
-                                            </p>
-
-                                            <p className="mt-1 text-sm text-text-primary">
-                                                {t('cashier.orderStatus')}:{' '}
-                                                {getOrderStatus(confirmedPayment.orderStatus)}
-                                            </p>
-
-                                            <p className="mt-1 text-sm text-text-secondary">
-                                                {t('cashier.paymentStatus')}:{' '}
-                                                {t('cashier.paymentSucceeded')}
-                                            </p>
-                                        </div>
                                     )}
 
                                     {confirmationError && (
@@ -1087,6 +1249,35 @@ function CashierPage() {
                                             {confirmationError}
                                         </p>
                                     )}
+                                </div>
+                            )}
+
+                            {/* Paid: result stays until the next order starts */}
+                            {confirmedPayment && (
+                                <div className="space-y-1 rounded-xl border border-green-500/30 bg-green-500/10 p-4">
+                                    <p className="font-semibold text-green-500">
+                                        {t('cashier.paymentConfirmed')}
+                                    </p>
+
+                                    <p className="text-sm text-text-primary">
+                                        {t('cashier.orderStatus')}:{' '}
+                                        {getOrderStatus(confirmedPayment.orderStatus)}
+                                    </p>
+
+                                    <p className="text-sm text-text-secondary">
+                                        {t('cashier.method')}:{' '}
+                                        {paymentLabel(confirmedPayment.method, confirmedPayment.provider ?? null)}
+                                    </p>
+
+                                    {confirmedPayment.changeGiven != null && (
+                                        <p className="text-lg font-bold text-brand-yellow">
+                                            {t('cashier.change')}: {formatCurrency(confirmedPayment.changeGiven)}
+                                        </p>
+                                    )}
+
+                                    <p className="pt-1 text-xs text-text-secondary">
+                                        {t('cashier.nextOrderHint')}
+                                    </p>
                                 </div>
                             )}
 
@@ -1150,9 +1341,16 @@ function CashierPage() {
                                     onDecrease={decreaseQuantity}
                                     onRemove={removeFromCart}
                                     onCustomize={openCustomization}
+                                    onNoteChange={changeNote}
                                     onClear={clearCart}
-                                    onContinue={handleCreateOrder}
-                                    isSubmitting={isSubmitting}
+                                    onContinue={() => void handleCreateOrder()}
+                                    isSubmitting={isSubmitting || isConfirmingPayment}
+                                    continueLabel={
+                                        createdOrder && !confirmedPayment
+                                            ? t('cashier.updateOrder', { orderNumber: createdOrder.dailyOrderNumber })
+                                            : undefined
+                                    }
+                                    canContinue={!createdOrder || confirmedPayment !== null || isOrderChanged}
                                 />
                             </div>
                         </div>

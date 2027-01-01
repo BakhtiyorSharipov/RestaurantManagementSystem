@@ -61,6 +61,21 @@ public class GetSalesReportQueryHandler(
                 payment => (decimal?)payment.Amount,
                 cancellationToken) ?? 0;
 
+        var byPayment = await completedOrdersQuery
+            .Join(
+                context.Payments.AsNoTracking(),
+                order => order.Id,
+                payment => payment.OrderId,
+                (order, payment) => payment)
+            .Where(payment => payment.Status == PaymentStatus.Succeeded)
+            .GroupBy(payment => new { payment.Method, payment.Provider })
+            .Select(group => new SalesByPaymentDto(
+                group.Key.Method,
+                group.Key.Provider,
+                group.Count(),
+                group.Sum(payment => payment.Amount)))
+            .ToListAsync(cancellationToken);
+
         decimal averageOrderValue = completedOrdersCount == 0
             ? 0
             : totalRevenue / completedOrdersCount;
@@ -71,6 +86,9 @@ public class GetSalesReportQueryHandler(
             totalRevenue,
             completedOrdersCount,
             cancelledOrdersCount,
-            Math.Round(averageOrderValue, 2));
+            Math.Round(averageOrderValue, 2),
+            byPayment
+                .OrderByDescending(x => x.Amount)
+                .ToList());
     }
 }

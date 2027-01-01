@@ -1,5 +1,6 @@
 
-import { Minus, Plus, ShoppingCart, Trash2 } from 'lucide-react'
+import { useState } from 'react'
+import { MessageSquare, Minus, Plus, ShoppingCart, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import type { CartItem } from '../types/cart.types'
@@ -10,9 +11,14 @@ interface OrderCartProps {
     onDecrease: (cartItemId: string) => void
     onRemove: (cartItemId: string) => void
     onCustomize: (cartItemId: string) => void
+    onNoteChange: (cartItemId: string, note: string) => void
     onClear: () => void
     onContinue: () => void
     isSubmitting: boolean
+    /** Replaces "Continue to payment", e.g. "Update order #12" while an unpaid order is on screen. */
+    continueLabel?: string
+    /** False when there is nothing new to send (the order on screen already matches the cart). */
+    canContinue?: boolean
 }
 
 function OrderCart({
@@ -21,11 +27,16 @@ function OrderCart({
                        onDecrease,
                        onRemove,
                        onCustomize,
+                       onNoteChange,
                        onClear,
                        onContinue,
                        isSubmitting,
+                       continueLabel,
+                       canContinue = true,
                    }: OrderCartProps) {
     const { t } = useTranslation()
+    // Lines whose note field is open (a line with a note always shows it).
+    const [openNotes, setOpenNotes] = useState<string[]>([])
 
     const totalQuantity = items.reduce(
         (total, item) => total + item.quantity,
@@ -100,7 +111,7 @@ function OrderCart({
                                         type="button"
                                         onClick={() => onRemove(item.id)}
                                         disabled={isSubmitting}
-                                        className="shrink-0 rounded-lg p-2 text-text-secondary transition hover:bg-red-500/10 hover:text-red-500 disabled:opacity-50"
+                                        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-text-secondary transition hover:bg-red-500/10 hover:text-red-500 disabled:opacity-50"
                                         aria-label={t('cashier.removeItem', {
                                             name: item.name,
                                         })}
@@ -132,16 +143,44 @@ function OrderCart({
                                     </div>
                                 )}
 
-                                {/* Customize */}
-                                {item.availableOptions.length > 0 && (
-                                    <button
-                                        type="button"
-                                        onClick={() => onCustomize(item.id)}
+                                {/* Customize and note */}
+                                <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
+                                    {item.availableOptions.length > 0 && (
+                                        <button
+                                            type="button"
+                                            onClick={() => onCustomize(item.id)}
+                                            disabled={isSubmitting}
+                                            className="min-h-9 text-sm font-semibold text-brand-yellow transition hover:underline disabled:opacity-50"
+                                        >
+                                            {t('cashier.customize')}
+                                        </button>
+                                    )}
+
+                                    {!item.note && !openNotes.includes(item.id) && (
+                                        <button
+                                            type="button"
+                                            onClick={() => setOpenNotes((ids) => [...ids, item.id])}
+                                            disabled={isSubmitting}
+                                            className="flex min-h-9 items-center gap-1 text-sm font-semibold text-text-secondary transition hover:text-brand-yellow disabled:opacity-50"
+                                        >
+                                            <MessageSquare size={14} />
+                                            {t('cashier.addNote')}
+                                        </button>
+                                    )}
+                                </div>
+
+                                {(item.note || openNotes.includes(item.id)) && (
+                                    <input
+                                        type="text"
+                                        value={item.note}
+                                        onChange={(event) => onNoteChange(item.id, event.target.value)}
+                                        maxLength={200}
                                         disabled={isSubmitting}
-                                        className="mt-2 text-sm font-semibold text-brand-yellow transition hover:underline disabled:opacity-50"
-                                    >
-                                        {t('cashier.customize')}
-                                    </button>
+                                        autoFocus={!item.note}
+                                        placeholder={t('cashier.notePlaceholder')}
+                                        aria-label={t('cashier.addNote')}
+                                        className="mt-2 w-full rounded-lg border border-white/10 bg-surface px-3 py-2 text-sm text-text-primary outline-none focus:border-brand-yellow"
+                                    />
                                 )}
 
                                 {/* Quantity and line total */}
@@ -151,7 +190,7 @@ function OrderCart({
                                             type="button"
                                             onClick={() => onDecrease(item.id)}
                                             disabled={isSubmitting}
-                                            className="rounded-lg bg-surface p-2 hover:text-brand-yellow disabled:opacity-50"
+                                            className="flex h-11 w-11 items-center justify-center rounded-lg bg-surface hover:text-brand-yellow disabled:opacity-50"
                                             aria-label={t('cashier.decreaseQuantity')}
                                         >
                                             <Minus size={16} />
@@ -165,7 +204,7 @@ function OrderCart({
                                             type="button"
                                             onClick={() => onIncrease(item.id)}
                                             disabled={isSubmitting}
-                                            className="rounded-lg bg-surface p-2 hover:text-brand-yellow disabled:opacity-50"
+                                            className="flex h-11 w-11 items-center justify-center rounded-lg bg-surface hover:text-brand-yellow disabled:opacity-50"
                                             aria-label={t('cashier.increaseQuantity')}
                                         >
                                             <Plus size={16} />
@@ -206,12 +245,12 @@ function OrderCart({
                 <button
                     type="button"
                     onClick={onContinue}
-                    disabled={items.length === 0 || isSubmitting}
-                    className="mt-2 w-full rounded-xl bg-brand-yellow py-2.5 font-bold text-black transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-40"
+                    disabled={items.length === 0 || isSubmitting || !canContinue}
+                    className="mt-2 min-h-12 w-full rounded-xl bg-brand-yellow py-2.5 font-bold text-black transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-40"
                 >
                     {isSubmitting
                         ? t('cashier.creatingOrder')
-                        : t('cashier.continueToPayment')}
+                        : continueLabel ?? t('cashier.continueToPayment')}
                 </button>
             </div>
         </div>

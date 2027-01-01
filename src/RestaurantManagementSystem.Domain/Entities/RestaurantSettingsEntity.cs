@@ -16,6 +16,7 @@ public class RestaurantSettingsEntity
     public bool IsClockEnabled { get; set; } = true;
     public bool IsWeatherEnabled { get; set; } = false;
     public string? WeatherLocation { get; set; }
+    public string? NonCashProviders { get; set; }
 
     public DateTimeOffset CreatedAtUtc { get; set; }
     public DateTimeOffset? UpdatedAtUtc { get; set; }
