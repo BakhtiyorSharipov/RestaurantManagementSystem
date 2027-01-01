@@ -1,4 +1,4 @@
-import apiClient from './apiClient'
+import apiClient, { UPLOAD_TIMEOUT_MS } from './apiClient'
 
 import type {
     RestaurantSettingsDto,
@@ -45,6 +45,8 @@ const settingsApi = {
         const response = await apiClient.put<RestaurantSettingsDto>(
             '/settings',
             formData,
+            // The logo upload can take longer than the default 15 s over Wi-Fi.
+            { timeout: UPLOAD_TIMEOUT_MS },
         )
 
         return response.data

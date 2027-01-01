@@ -32,6 +32,8 @@ import type {
 import type { PaginationResponse } from '../../../types/pagination.types'
 import { getApiErrorMessage as getErrorMessage } from '../../../utils/apiError'
 import { useLoadEffect } from '../../../hooks/useLoadEffect'
+import { useLatestRequest } from '../../../hooks/useLatestRequest'
+import { useDebouncedValue } from '../../../hooks/useDebouncedValue'
 
 type Tab = 'expenses' | 'categories'
 type CategoryStatus = 'all' | 'active' | 'inactive'
@@ -91,6 +93,10 @@ const ExpensesPage = () => {
         useState<PaginationResponse<ExpenseCategoryDto> | null>(null)
     const [categoryPage, setCategoryPage] = useState(1)
     const [categorySearch, setCategorySearch] = useState('')
+    // Search waits until typing pauses; only the newest answer may update each list.
+    const debouncedCategorySearch = useDebouncedValue(categorySearch)
+    const beginExpensesRequest = useLatestRequest()
+    const beginCategoriesRequest = useLatestRequest()
     const [categoryStatus, setCategoryStatus] =
         useState<CategoryStatus>('all')
     const [categoriesLoading, setCategoriesLoading] = useState(true)
@@ -127,6 +133,7 @@ const ExpensesPage = () => {
     }
 
     const loadExpenses = useCallback(async () => {
+        const isCurrent = beginExpensesRequest()
         setExpensesLoading(true)
 
         try {
@@ -157,8 +164,11 @@ const ExpensesPage = () => {
             }
 
             const response = await expenseApi.getExpenses(params)
+            if (!isCurrent()) return
             setExpenses(response)
         } catch (error) {
+            if (!isCurrent()) return
+
             notify(
                 'error',
                 getErrorMessage(
@@ -169,26 +179,30 @@ const ExpensesPage = () => {
                 ),
             )
         } finally {
-            setExpensesLoading(false)
+            if (isCurrent()) setExpensesLoading(false)
         }
-    }, [expensePage, appliedExpenseFilters, t])
+    }, [expensePage, appliedExpenseFilters, t, beginExpensesRequest])
 
     const loadCategories = useCallback(async () => {
+        const isCurrent = beginCategoriesRequest()
         setCategoriesLoading(true)
 
         try {
             const response = await expenseCategoryApi.getExpenseCategories({
                 page: categoryPage,
                 pageSize: PAGE_SIZE,
-                search: categorySearch.trim() || undefined,
+                search: debouncedCategorySearch.trim() || undefined,
                 isActive:
                     categoryStatus === 'all'
                         ? undefined
                         : categoryStatus === 'active',
             })
 
+            if (!isCurrent()) return
             setCategories(response)
         } catch (error) {
+            if (!isCurrent()) return
+
             notify(
                 'error',
                 getErrorMessage(
@@ -199,9 +213,9 @@ const ExpensesPage = () => {
                 ),
             )
         } finally {
-            setCategoriesLoading(false)
+            if (isCurrent()) setCategoriesLoading(false)
         }
-    }, [categoryPage, categorySearch, categoryStatus, t])
+    }, [categoryPage, debouncedCategorySearch, categoryStatus, t, beginCategoriesRequest])
 
     const loadActiveCategories = useCallback(async () => {
         try {

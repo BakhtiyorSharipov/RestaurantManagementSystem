@@ -12,14 +12,63 @@ export function saveNotificationSoundPreference(enabled: boolean): void {
     localStorage.setItem(SOUND_PREFERENCE_KEY, String(enabled))
 }
 
+const readyCallbacks = new Set<(ready: boolean) => void>()
+
+export function isNotificationSoundReady(): boolean {
+    return audioContext?.state === 'running'
+}
+
+export function onNotificationSoundReadyChange(
+    callback: (ready: boolean) => void,
+): () => void {
+    readyCallbacks.add(callback)
+    return () => {
+        readyCallbacks.delete(callback)
+    }
+}
+
+function notifyReady() {
+    const ready = isNotificationSoundReady()
+    readyCallbacks.forEach((callback) => callback(ready))
+}
+
 export async function enableNotificationSound(): Promise<void> {
     if (!audioContext) {
         audioContext = new AudioContext()
+        audioContext.onstatechange = notifyReady
     }
 
     if (audioContext.state !== 'running') {
         await audioContext.resume()
     }
+
+    notifyReady()
+}
+
+// Browsers start audio only after the user touches the page. After a reload the saved
+// "sound on" choice would otherwise stay silent, so the first tap anywhere turns it back on.
+function unlockOnFirstInteraction() {
+    const unlock = () => {
+        if (!getNotificationSoundPreference()) {
+            return
+        }
+
+        void enableNotificationSound()
+            .then(() => {
+                if (isNotificationSoundReady()) {
+                    document.removeEventListener('pointerdown', unlock)
+                    document.removeEventListener('keydown', unlock)
+                }
+            })
+            .catch(() => undefined)
+    }
+
+    document.addEventListener('pointerdown', unlock)
+    document.addEventListener('keydown', unlock)
+}
+
+if (typeof document !== 'undefined') {
+    unlockOnFirstInteraction()
 }
 
 function playTone(

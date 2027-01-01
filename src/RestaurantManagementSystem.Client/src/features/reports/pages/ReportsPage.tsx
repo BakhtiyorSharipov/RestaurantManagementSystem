@@ -10,7 +10,6 @@ import {
     CalendarDays,
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import axios from 'axios'
 
 import reportApi from '../../../services/api/reportApi'
 import ReportsDetails from '../components/ReportsDetails'
@@ -23,6 +22,8 @@ import type {
     ProfitLossReportDto,
 } from '../types/report.types'
 import { useLoadEffect } from '../../../hooks/useLoadEffect'
+import { useLatestRequest } from '../../../hooks/useLatestRequest'
+import { getApiErrorMessage } from '../../../utils/apiError'
 
 interface SummaryCardProps {
     title: string
@@ -97,11 +98,16 @@ export default function ReportsPage() {
     const [isRefreshing, setIsRefreshing] = useState(false)
     const [error, setError] = useState<string | null>(null)
 
+    // Only the newest request may update the screen.
+    const beginRequest = useLatestRequest()
+
     const loadReports = useCallback(async (showLoading = false) => {
         if (fromDate > toDate) {
             setError(t('reports.errors.invalidDateRange'))
             return
         }
+
+        const isCurrent = beginRequest()
 
         try {
             if (showLoading) {
@@ -129,26 +135,25 @@ export default function ReportsPage() {
                 reportApi.getProfitLoss(params),
             ])
 
+            // A newer request (other period or dates) owns the screen now.
+            if (!isCurrent()) return
+
             setSales(salesResponse)
             setTopProducts(topProductsResponse)
             setExpenses(expensesResponse)
             setProfitLoss(profitLossResponse)
         } catch (err) {
-            console.error('Failed to load reports:', err)
+            if (!isCurrent()) return
 
-            if (axios.isAxiosError(err)) {
-                setError(
-                    err.response?.data?.message ??
-                    t('reports.errors.loadFailed'),
-                )
-            } else {
-                setError(t('reports.errors.loadFailed'))
-            }
+            console.error('Failed to load reports:', err)
+            setError(getApiErrorMessage(err, t('reports.errors.loadFailed')))
         } finally {
-            setIsLoading(false)
-            setIsRefreshing(false)
+            if (isCurrent()) {
+                setIsLoading(false)
+                setIsRefreshing(false)
+            }
         }
-    }, [fromDate, toDate, t])
+    }, [fromDate, toDate, t, beginRequest])
 
     useLoadEffect(useCallback(() => loadReports(true), [loadReports]))
 

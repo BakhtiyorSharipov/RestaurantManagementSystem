@@ -1,4 +1,4 @@
-import apiClient from './apiClient'
+import apiClient, { UPLOAD_TIMEOUT_MS } from './apiClient'
 
 import type {
     ProductDto,
@@ -71,6 +71,8 @@ const productApi = {
                 headers: {
                     'Content-Type': 'multipart/form-data',
                 },
+                // A 5 MB photo over restaurant Wi-Fi can take longer than the default 15 s.
+                timeout: UPLOAD_TIMEOUT_MS,
             },
         )
 
@@ -103,6 +105,8 @@ const productApi = {
                 headers: {
                     'Content-Type': 'multipart/form-data',
                 },
+                // A 5 MB photo over restaurant Wi-Fi can take longer than the default 15 s.
+                timeout: UPLOAD_TIMEOUT_MS,
             },
         )
 

@@ -5,8 +5,13 @@ export const API_BASE_URL = '/api/v1'
 
 export const AUTH_SESSION_EXPIRED_EVENT = 'auth:session-expired'
 
+export const UPLOAD_TIMEOUT_MS = 120000
+
 const apiClient = axios.create({
     baseURL: API_BASE_URL,
+    // On a Wi-Fi dead spot a request would otherwise hang for minutes with no way to retry.
+    // Image uploads get more time where they are sent.
+    timeout: 15000,
 })
 
 apiClient.interceptors.request.use((config) => {

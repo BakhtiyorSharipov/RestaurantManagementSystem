@@ -10,7 +10,7 @@ import {
     Sun,
     Moon,
 } from 'lucide-react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import axios from 'axios'
 
 import { useAuth } from '../../../app/providers/AuthProvider'
@@ -29,6 +29,8 @@ function LoginPage() {
     const restaurantName = settings?.restaurantName ?? ''
     const logoUrl = getImageUrl(settings?.logoUrl)
     const navigate = useNavigate()
+    // Set by pages that sign the user out on purpose, e.g. after a password change.
+    const notice = (useLocation().state as { notice?: string } | null)?.notice
 
     const [username, setUsername] = useState('')
     const [password, setPassword] = useState('')
@@ -128,6 +130,15 @@ function LoginPage() {
                             {t('auth.loginDescription')}
                         </p>
                     </div>
+
+                    {notice && !error && (
+                        <div
+                            role="status"
+                            className="mb-5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-500"
+                        >
+                            {notice}
+                        </div>
+                    )}
 
                     <form onSubmit={handleSubmit} className="space-y-5">
 

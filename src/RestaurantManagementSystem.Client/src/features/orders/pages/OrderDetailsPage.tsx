@@ -17,7 +17,8 @@ import { useRestaurantSettings } from '../../../app/providers/RestaurantSettings
 
 import OrderReceipt from '../components/OrderReceipt'
 
-import type { GetOrderByIdResponse } from '../types/order.types'
+import { PaymentMethodValue } from '../types/order.types'
+import type { GetOrderByIdResponse, PaymentMethod } from '../types/order.types'
 import { getApiErrorMessage } from '../../../utils/apiError'
 import { useLoadEffect } from '../../../hooks/useLoadEffect'
 
@@ -73,13 +74,14 @@ function OrderDetailsPage() {
         }
 
         try {
-            setIsLoading(true)
+            // The full-page "Loading…" is only for the first load; refreshing after an action
+            // keeps the order on screen.
             setError(null)
 
             const response = await orderApi.getOrderById(orderId)
             setOrder(response)
-        } catch {
-            setError(t('orderDetails.loadError'))
+        } catch (loadError) {
+            setError(getApiErrorMessage(loadError, t('orderDetails.loadError')))
         } finally {
             setIsLoading(false)
         }
@@ -90,8 +92,8 @@ function OrderDetailsPage() {
     const executeAction = async (
         action: () => Promise<unknown>,
         successMessage: string,
-    ) => {
-        if (!orderId || isProcessing) return
+    ): Promise<boolean> => {
+        if (!orderId || isProcessing) return false
 
         try {
             setIsProcessing(true)
@@ -102,11 +104,38 @@ function OrderDetailsPage() {
 
             setActionMessage(successMessage)
             await loadOrder()
+            return true
         } catch (actionError) {
             setError(getApiErrorMessage(actionError, t('orderDetails.actionError')))
+            // Show the order's real state (for example, someone else already changed it).
+            await loadOrder()
+            return false
         } finally {
             setIsProcessing(false)
         }
+    }
+
+    // An order still awaiting payment (for example, the till was reloaded after "Create order")
+    // can be paid here.
+    const handlePay = async (method: PaymentMethod) => {
+        if (!window.confirm(t('orderDetails.payConfirmation', {
+            orderNumber: order?.dailyOrderNumber,
+        }))) {
+            return
+        }
+
+        await executeAction(
+            async () => {
+                if (order?.payment?.method !== PaymentMethodValue[method]) {
+                    await orderApi.selectPaymentMethod(orderId!, {
+                        method: PaymentMethodValue[method],
+                    })
+                }
+
+                await orderApi.confirmPayment(orderId!, { transactionReference: null })
+            },
+            t('cashier.paymentConfirmed'),
+        )
     }
 
     const handleStartPreparing = async () => {
@@ -135,7 +164,7 @@ function OrderDetailsPage() {
             return
         }
 
-        await executeAction(
+        const cancelled = await executeAction(
             () =>
                 orderApi.cancel(orderId!, {
                     cancellationReason: cancellationReason.trim() || null,
@@ -143,7 +172,10 @@ function OrderDetailsPage() {
             t('orderDetails.cancelled'),
         )
 
-        setCancellationReason('')
+        // Keep the typed reason if the cancel failed, so it can be retried.
+        if (cancelled) {
+            setCancellationReason('')
+        }
     }
 
     if (isLoading) {
@@ -287,6 +319,27 @@ function OrderDetailsPage() {
                         </h2>
 
                         <div className="flex flex-wrap gap-3">
+                            {order.status === 0 && canComplete && (
+                                <>
+                                    <button
+                                        onClick={() => void handlePay('Cash')}
+                                        disabled={isProcessing}
+                                        className="flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-3 font-semibold text-white disabled:opacity-50"
+                                    >
+                                        <CheckCircle size={18} />
+                                        {t('orderDetails.payWith', { method: t('cashier.cash') })}
+                                    </button>
+                                    <button
+                                        onClick={() => void handlePay('QR')}
+                                        disabled={isProcessing}
+                                        className="flex items-center gap-2 rounded-lg bg-sky-600 px-4 py-3 font-semibold text-white disabled:opacity-50"
+                                    >
+                                        <CheckCircle size={18} />
+                                        {t('orderDetails.payWith', { method: t('cashier.qrPayment') })}
+                                    </button>
+                                </>
+                            )}
+
                             {order.status === 1 && canStartPreparing && (
                                 <button
                                     onClick={() => void handleStartPreparing()}

@@ -43,6 +43,8 @@ import type {
 } from '../types/product.types'
 import { getApiErrorMessage as getErrorMessage } from '../../../utils/apiError'
 import { useLoadEffect } from '../../../hooks/useLoadEffect'
+import { useDebouncedValue } from '../../../hooks/useDebouncedValue'
+import { useLatestRequest } from '../../../hooks/useLatestRequest'
 
 const PAGE_SIZE = 10
 const MAX_IMAGE_SIZE = 5 * 1024 * 1024
@@ -105,10 +107,13 @@ const ProductsPage = () => {
         useState<KitchenFilter>('all')
 
     const [page, setPage] = useState(1)
+    // Search waits until typing pauses, and only the newest answer may update the list.
+    const debouncedSearch = useDebouncedValue(search)
+    const beginRequest = useLatestRequest()
 
     // Back to the first page when a filter changes. Done while rendering (not in an effect),
     // so the list is never fetched with the old page number first.
-    const filterKey = JSON.stringify([search, categoryFilter, statusFilter, kitchenFilter])
+    const filterKey = JSON.stringify([debouncedSearch, categoryFilter, statusFilter, kitchenFilter])
     const [pageFilterKey, setPageFilterKey] = useState(filterKey)
 
     if (pageFilterKey !== filterKey) {
@@ -178,6 +183,7 @@ const ProductsPage = () => {
     }, [t])
 
     const loadProducts = useCallback(async () => {
+        const isCurrent = beginRequest()
         setLoading(true)
         setError(null)
 
@@ -185,7 +191,7 @@ const ProductsPage = () => {
             const response = await productApi.getProducts({
                 page,
                 pageSize: PAGE_SIZE,
-                search: search.trim() || undefined,
+                search: debouncedSearch.trim() || undefined,
                 categoryId:
                     categoryFilter === 'all'
                         ? undefined
@@ -200,20 +206,25 @@ const ProductsPage = () => {
                         : kitchenFilter === 'yes',
             })
 
+            if (!isCurrent()) return
+
             setProducts(response.items)
             setTotalCount(response.totalCount)
             setTotalPages(response.totalPages)
         } catch (err) {
+            if (!isCurrent()) return
+
             setError(getErrorMessage(err, t('products.errors.load')))
             setProducts([])
             setTotalCount(0)
             setTotalPages(0)
         } finally {
-            setLoading(false)
+            if (isCurrent()) setLoading(false)
         }
     }, [
+        beginRequest,
         page,
-        search,
+        debouncedSearch,
         categoryFilter,
         statusFilter,
         kitchenFilter,

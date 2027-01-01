@@ -30,6 +30,8 @@ import {
 } from '../types/employee.types'
 import { getApiErrorMessage as getErrorMessage } from '../../../utils/apiError'
 import { useLoadEffect } from '../../../hooks/useLoadEffect'
+import { useDebouncedValue } from '../../../hooks/useDebouncedValue'
+import { useLatestRequest } from '../../../hooks/useLatestRequest'
 
 const PAGE_SIZE = 10
 
@@ -64,6 +66,9 @@ export default function EmployeesPage() {
 
     const [page, setPage] = useState(1)
     const [search, setSearch] = useState('')
+    // Search waits until typing pauses, and only the newest answer may update the list.
+    const debouncedSearch = useDebouncedValue(search)
+    const beginRequest = useLatestRequest()
     const [roleFilter, setRoleFilter] = useState('')
     const [statusFilter, setStatusFilter] = useState<StatusFilter>('active')
 
@@ -84,6 +89,7 @@ export default function EmployeesPage() {
     const [actionEmployeeId, setActionEmployeeId] = useState<string | null>(null)
 
     const loadEmployees = useCallback(async () => {
+        const isCurrent = beginRequest()
         setLoading(true)
         setError('')
 
@@ -91,7 +97,7 @@ export default function EmployeesPage() {
             const response = await employeeApi.getEmployees({
                 page,
                 pageSize: PAGE_SIZE,
-                search: search.trim() || undefined,
+                search: debouncedSearch.trim() || undefined,
                 role: roleFilter
                     ? getRoleValue(roleFilter as EmployeeRoleName)
                     : undefined,
@@ -101,17 +107,21 @@ export default function EmployeesPage() {
                         : statusFilter === 'active',
             })
 
+            if (!isCurrent()) return
+
             setEmployees(response.items)
             setTotalCount(response.totalCount)
             setTotalPages(response.totalPages)
         } catch (err) {
+            if (!isCurrent()) return
+
             setError(
                 getErrorMessage(err, t('employees.errors.load')),
             )
         } finally {
-            setLoading(false)
+            if (isCurrent()) setLoading(false)
         }
-    }, [page, search, roleFilter, statusFilter, t])
+    }, [page, debouncedSearch, roleFilter, statusFilter, t, beginRequest])
 
     useLoadEffect(loadEmployees)
 

@@ -23,6 +23,8 @@ import DashboardWidgets from '../components/DashboardWidgets'
 
 import type { UpdateRestaurantSettingsRequest } from '../types/settings.types'
 import { getApiErrorMessage } from '../../../utils/apiError'
+import { useNavigate } from 'react-router-dom'
+import { useAuth } from '../../../app/providers/AuthProvider'
 
 interface PasswordForm {
     currentPassword: string
@@ -65,6 +67,8 @@ function isValidHexColor(value: string): boolean {
 }
 
 export default function SettingsPage() {
+    const navigate = useNavigate()
+    const { logout } = useAuth()
     const { t } = useTranslation()
 
     const { settings, refreshSettings } = useRestaurantSettings()
@@ -177,15 +181,15 @@ export default function SettingsPage() {
 
             await settingsApi.update(request)
 
-            // Reload settings and apply the saved configuration globally.
-            await refreshSettings()
-
             setSelectedImage(null)
             setSettingsSuccess(t('settings.savedSuccessfully'))
+
+            // Apply the saved settings everywhere. The save already succeeded, so a failed
+            // reload here must not be reported as a failed save; the provider retries by itself.
+            void refreshSettings().catch(() => undefined)
         } catch (error) {
             setSettingsError(
-                getApiErrorMessage(error, '') ||
-                t('settings.errors.saveFailed'),
+                getApiErrorMessage(error, t('settings.errors.saveFailed')),
             )
         } finally {
             setIsSavingSettings(false)
@@ -265,13 +269,16 @@ export default function SettingsPage() {
                 confirmNewPassword: false,
             })
 
-            setPasswordSuccess(
-                t('settings.passwordChangedSuccessfully'),
-            )
+            // Changing the password signs out every session, this one included (the server
+            // invalidates the token). Say so and go to the login page instead of failing later.
+            logout()
+            navigate('/login', {
+                replace: true,
+                state: { notice: t('settings.signInWithNewPassword') },
+            })
         } catch (error) {
             setPasswordError(
-                getApiErrorMessage(error, '') ||
-                t('settings.passwordChangeFailed'),
+                getApiErrorMessage(error, t('settings.passwordChangeFailed')),
             )
         } finally {
             setIsSubmittingPassword(false)
