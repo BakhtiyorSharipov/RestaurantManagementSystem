@@ -7,4 +7,6 @@ public record ExpenseDto(
     decimal Amount,
     string? Description,
     Guid CreatedBy,
-    DateTimeOffset CreatedAt);
+    DateTimeOffset CreatedAt,
+    // When the money was spent; reports and filters use this date.
+    DateTimeOffset SpentAt);

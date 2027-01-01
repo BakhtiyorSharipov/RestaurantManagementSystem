@@ -3,6 +3,8 @@ using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using RestaurantManagementSystem.Application.CQRS.Expenses.Commands.CreateExpense;
+using RestaurantManagementSystem.Application.CQRS.Expenses.Commands.DeleteExpense;
+using RestaurantManagementSystem.Application.CQRS.Expenses.Commands.UpdateExpense;
 using RestaurantManagementSystem.Application.CQRS.Expenses.Queries.GetExpenseById;
 using RestaurantManagementSystem.Application.CQRS.Expenses.Queries.GetExpenses;
 using RestaurantManagementSystem.Application.Requests.Expenses;
@@ -63,5 +65,28 @@ public class ExpensesController : ControllerBase
         var response = await _mediator.Send(query, cancellationToken);
 
         return Ok(response);
+    }
+
+    [HttpPut("{id}")]
+    [ProducesResponseType(typeof(ExpenseDto), StatusCodes.Status200OK)]
+    public async Task<ActionResult<ExpenseDto>> UpdateExpense(
+        Guid id,
+        [FromBody] UpdateExpenseRequest request,
+        CancellationToken cancellationToken)
+    {
+        var response = await _mediator.Send(new UpdateExpenseCommand(id, request), cancellationToken);
+
+        return Ok(response);
+    }
+
+    [HttpDelete("{id}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> DeleteExpense(
+        Guid id,
+        CancellationToken cancellationToken)
+    {
+        await _mediator.Send(new DeleteExpenseCommand(id), cancellationToken);
+
+        return NoContent();
     }
 }

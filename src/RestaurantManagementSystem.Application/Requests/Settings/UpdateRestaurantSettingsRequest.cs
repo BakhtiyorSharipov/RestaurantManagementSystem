@@ -11,5 +11,8 @@ public record UpdateRestaurantSettingsRequest(
     bool IsClockEnabled,
     bool IsWeatherEnabled,
     string? WeatherLocation,
-    IFormFile? Image
+    IFormFile? Image,
+    // Comma-separated non-cash providers offered at the till, for example "Alif, DC, Card".
+    // Empty means the till shows a single "Non-cash" button.
+    string? NonCashProviders = null
 );

@@ -35,8 +35,8 @@ public class GetExpensesReportQueryHandler(
         var expensesData = await context.Expenses
             .AsNoTracking()
             .Where(expense =>
-                expense.CreatedAtUtc >= startUtc &&
-                expense.CreatedAtUtc < endUtc)
+                expense.SpentAtUtc >= startUtc &&
+                expense.SpentAtUtc < endUtc)
             .GroupBy(expense => new
             {
                 expense.ExpenseCategoryId,

@@ -44,6 +44,9 @@ public class OrderEntityConfiguration : IEntityTypeConfiguration<OrderEntity>
         builder.Property(x => x.CancellationReason)
             .HasMaxLength(500);
 
+        builder.Property(x => x.TableNumber)
+            .HasMaxLength(20);
+
         builder.Property(x => x.CreatedAtUtc)
             .IsRequired();
 

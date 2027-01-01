@@ -61,6 +61,9 @@ Nobody can deactivate themselves or reset their own password through the reset e
 - Customer fields are limited to the database sizes: name 150, phone 30, address 500, instructions 500.
 - Every product must be active and in an active category.
 - Each selected option must belong to the product and be active. Selecting the same option twice is rejected.
+- Each line can carry a free-text **note** (max 200, for example "sauce separately"). It has no price and is shown on the kitchen screen, in order details and on the receipt. Owner-defined options remain the way to offer priced or common choices.
+- A **table number** (max 20) can be given for `DineIn` orders; it is ignored for other types.
+- **Correcting an unpaid order:** `PUT orders/{id}/items` replaces all lines of an order that is still PendingPayment with a Pending payment. The order keeps its number; the total and the payment amount are recalculated.
 - **Price snapshot:** each order item stores the product name, unit price, unit cost and selected options as they were at order time. Later menu changes do not alter existing orders.
 
 ### Pricing
@@ -93,8 +96,8 @@ PendingPayment ──confirm payment──► Paid ──start──► Preparin
 | Step | Who | Rule |
 |---|---|---|
 | Create | SystemAdmin, Admin, Cashier | Creates the order, its items and a Pending payment without a method, in one save |
-| Set payment method (Cash or QR) | Same, Cashier own orders only | Order must be PendingPayment. The method can be changed until payment is confirmed |
-| Confirm payment | Same | A method must be set. Payment becomes Succeeded; `PaidAtUtc`, `ConfirmedBy` and `ConfirmedAtUtc` are recorded. The transaction reference is optional, including for QR. Goes to Paid, or straight to Ready when no item is sent to the kitchen |
+| Set payment method (Cash or Non-cash) | Same, Cashier own orders only | Order must be PendingPayment. The method can be changed until payment is confirmed. Non-cash can name a provider, which must be one of the providers set up in Settings |
+| Confirm payment | Same | A method must be set. Payment becomes Succeeded; `PaidAtUtc`, `ConfirmedBy` and `ConfirmedAtUtc` are recorded. For cash, the amount received can be given: it must cover the total, and the received amount and change are saved. Goes to Paid, or straight to Ready when no item is sent to the kitchen |
 | Start preparing | SystemAdmin, Admin, Cook | Paid → Preparing. The order must have kitchen items |
 | Mark ready | SystemAdmin, Admin, Cook | Preparing → Ready |
 | Complete | SystemAdmin, Admin, Cashier (own) | Ready → Completed. Records `CompletedAtUtc`. Only completed orders count as revenue |
@@ -119,8 +122,9 @@ Events are sent after the database save. A failed send is logged and does not un
 ## Expenses
 
 - Expense category: name 1–100, unique ignoring case. It can be deactivated, never deleted.
-- Expense: an active category, `Amount > 0` with at most 2 decimals, description up to 500.
-- **The expense date is the moment it is recorded.** There is no way to back-date, edit or delete an expense.
+- A new restaurant starts with ready-made categories (ingredients, meat, bread, drinks, packaging, salaries, rent, utilities, transport, repairs, other). They are created only while no category exists, and can be renamed or deactivated. A category can also be created from inside the expense form.
+- Expense: an active category, `Amount > 0` with at most 2 decimals, description up to 500, and the **day it was spent** (today or up to a year back, never in the future). Reports and the dashboard use that day.
+- Expenses can be **edited** (category, amount, description, day) and **deleted**. A deleted expense disappears from every list, report and the dashboard, but stays in the database with who deleted it and when.
 - The list can be filtered by text, category, author, amount range and date range (start inclusive, end exclusive). Pages hold up to 100 rows.
 
 ## Dashboard and reports
@@ -145,6 +149,8 @@ All periods are calculated in **Asia/Dushanbe** time and converted to a half-ope
 
 Paid orders that are never completed and cancelled orders are not revenue. A paid order that is later cancelled is shown only in the cancelled count.
 
+The sales report also splits revenue by payment type: cash, non-cash, and each non-cash provider set up in Settings.
+
 ## Settings
 
 - A single settings record is created on first start: name "Restaurant", colours `#171717` / `#FACC15` / `#FFFFFF`, clock on, weather off.
@@ -153,6 +159,7 @@ Paid orders that are never completed and cancelled orders are not revenue. A pai
   - Primary and accent colours use the format `#RRGGBB`.
   - A weather location (max 150) is required when weather is on.
   - A logo upload replaces the old logo.
+- **Non-cash payment types:** a comma-separated list (up to 10 names of 50 characters, for example "Alif, DC, Eskhata"). Each becomes a button at the till and a line in the sales report. Empty means a single "Non-cash" button.
 - **Not supported:** changing the background colour or removing the logo.
 - Weather is the only feature that uses the internet (open-meteo.com). It is off by default.
 
@@ -194,9 +201,13 @@ Paid orders that are never completed and cancelled orders are not revenue. A pai
 - The live connection is closed on login and logout, so a shared tablet never keeps the previous person's kitchen or cashier notifications.
 - **Sign-in survives reloads and short outages:** only a 401 signs a device out. If the server is unreachable while a page reloads (for example during an update), the device keeps its session and retries every 5 seconds.
 - Session length is measured from when the device received its token, so a wrong tablet clock does not sign staff out early.
+- Two minutes before a session ends, a banner counts down and offers "Stay signed in", which gets a new token (`POST authentication/refresh`) without losing the page.
 - **Cashier:**
   - Each "Create order" attempt carries an ID. If the answer is lost and the cashier taps again, the server returns the order already created instead of a second one.
-  - Editing the cart after "Create order" and before payment cancels the unpaid order on the server (reason "Cart changed before payment"). The server refuses if the order was paid meanwhile, and product buttons are blocked while an order is being created or paid.
+  - The cart stays after "Create order". Changing it shows "Update order #N", which corrects the same order; payment waits until the order matches the cart.
+  - The payment method can be changed until payment is confirmed. For cash, a change calculator offers quick buttons for the exact amount and common notes and shows the change in large digits.
+  - "Clear cart" asks for confirmation; with an unpaid order on screen it also cancels that order (the server refuses if it was paid meanwhile). Logging out with an unpaid order asks for confirmation too.
+  - Product buttons are blocked while an order is being created or paid.
   - If the answer to "Confirm payment" is lost, the app checks the order and continues when the payment did go through.
   - An order still awaiting payment (for example after the till was reloaded) can be paid from Order details.
 - Requests time out after 15 seconds (photo uploads after 2 minutes), so a Wi-Fi dead spot shows an error that can be retried instead of hanging.
@@ -215,4 +226,4 @@ These rules are planned or under discussion, and not yet in the code:
 2. There is no screen to create a SystemAdmin. A SystemAdmin page is planned.
 3. Revenue counts only completed orders. A paid order that is never completed is not revenue.
 4. Realtime connections are checked only when they start, so a deactivated cook keeps receiving kitchen events until they disconnect.
-5. Expenses cannot be edited, deleted or back-dated.
+5. Free ("on the house") orders and discounts are not supported yet (planned with cash shifts).

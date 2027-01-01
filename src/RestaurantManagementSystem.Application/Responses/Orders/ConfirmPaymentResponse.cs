@@ -9,4 +9,7 @@ public record ConfirmPaymentResponse(
     PaymentStatus PaymentStatus,
     PaymentMethod Method,
     decimal Amount,
-    DateTimeOffset PaidAtUtc);
+    DateTimeOffset PaidAtUtc,
+    string? Provider = null,
+    decimal? AmountReceived = null,
+    decimal? ChangeGiven = null);

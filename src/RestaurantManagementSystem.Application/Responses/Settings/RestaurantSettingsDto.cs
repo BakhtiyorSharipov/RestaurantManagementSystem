@@ -12,5 +12,6 @@ public record RestaurantSettingsDto(
     bool IsWeatherEnabled,
     string? WeatherLocation,
     DateTimeOffset CreatedAtUtc,
-    DateTimeOffset? UpdatedAtUtc
+    DateTimeOffset? UpdatedAtUtc,
+    IReadOnlyList<string>? NonCashProviders = null
 );

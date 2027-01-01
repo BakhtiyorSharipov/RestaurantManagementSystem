@@ -7,4 +7,5 @@ public record SelectPaymentMethodResponse(
     Guid PaymentId,
     PaymentMethod Method,
     PaymentStatus Status,
-    decimal Amount);
+    decimal Amount,
+    string? Provider = null);

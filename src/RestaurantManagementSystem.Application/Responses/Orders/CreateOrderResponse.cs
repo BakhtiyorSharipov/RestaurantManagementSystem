@@ -10,7 +10,8 @@ public record CreateOrderResponse(
     decimal TotalAmount,
     List<CreateOrderItemResponse> Items,
     CreateOrderPaymentResponse Payment,
-    DateTimeOffset CreatedAtUtc);
+    DateTimeOffset CreatedAtUtc,
+    string? TableNumber = null);
 
 public record CreateOrderItemResponse(
     Guid ProductId,
@@ -19,7 +20,8 @@ public record CreateOrderItemResponse(
     int Quantity,
     decimal LineTotal,
     bool SendToKitchen,
-    List<CreateOrderItemOptionResponse> Options);
+    List<CreateOrderItemOptionResponse> Options,
+    string? Note = null);
 
 public record CreateOrderItemOptionResponse(
     string OptionName,

@@ -35,7 +35,8 @@ public class GetRestaurantSettingsQueryHandler(
             settings.IsWeatherEnabled,
             settings.WeatherLocation,
             settings.CreatedAtUtc,
-            settings.UpdatedAtUtc
+            settings.UpdatedAtUtc,
+            Services.PaymentProviders.Parse(settings.NonCashProviders)
         );
     }
 }

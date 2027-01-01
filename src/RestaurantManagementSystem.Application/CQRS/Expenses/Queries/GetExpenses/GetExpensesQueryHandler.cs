@@ -79,19 +79,19 @@ public class GetExpensesQueryHandler(
         if (request.StartDate.HasValue)
         {
             expensesQuery = expensesQuery.Where(
-                x => x.Expense.CreatedAtUtc >= startUtc);
+                x => x.Expense.SpentAtUtc >= startUtc);
         }
 
         if (request.EndDate.HasValue)
         {
             expensesQuery = expensesQuery.Where(
-                x => x.Expense.CreatedAtUtc < endUtc);
+                x => x.Expense.SpentAtUtc < endUtc);
         }
 
         var totalCount = await expensesQuery.CountAsync(cancellationToken);
 
         var expenses = await expensesQuery
-            .OrderByDescending(x => x.Expense.CreatedAtUtc)
+            .OrderByDescending(x => x.Expense.SpentAtUtc)
             .ThenByDescending(x => x.Expense.Id)
             .Skip((request.Page - 1) * request.PageSize)
             .Take(request.PageSize)
@@ -102,7 +102,8 @@ public class GetExpensesQueryHandler(
                 x.Expense.Amount,
                 x.Expense.Description,
                 x.Expense.CreatedBy,
-                x.Expense.CreatedAtUtc))
+                x.Expense.CreatedAtUtc,
+                x.Expense.SpentAtUtc))
             .ToListAsync(cancellationToken);
 
         return new PaginationResponse<ExpenseDto>(

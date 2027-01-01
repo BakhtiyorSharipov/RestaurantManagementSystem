@@ -19,5 +19,9 @@ public class CreateExpenseCommandValidator
 
         RuleFor(x => x.Request.Description)
             .MaximumLength(500);
+
+        RuleFor(x => x.Request.SpentOn)
+            .Must(day => day == null || ExpenseDates.IsAllowed(day.Value))
+            .WithMessage(ExpenseDates.Message);
     }
 }

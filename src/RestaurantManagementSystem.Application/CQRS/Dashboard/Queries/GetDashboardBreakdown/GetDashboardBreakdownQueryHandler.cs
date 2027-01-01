@@ -83,8 +83,8 @@ public class GetDashboardBreakdownQueryHandler(
         var expensesByCategoryData = await context.Expenses
             .AsNoTracking()
             .Where(x =>
-                x.CreatedAtUtc >= startUtc &&
-                x.CreatedAtUtc < endUtc)
+                x.SpentAtUtc >= startUtc &&
+                x.SpentAtUtc < endUtc)
             .GroupBy(x => x.ExpenseCategoryId)
             .Select(group => new
             {

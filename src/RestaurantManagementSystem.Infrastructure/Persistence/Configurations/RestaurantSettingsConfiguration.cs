@@ -41,6 +41,9 @@ public class RestaurantSettingsConfiguration
         builder.Property(x => x.WeatherLocation)
             .HasMaxLength(150);
 
+        builder.Property(x => x.NonCashProviders)
+            .HasMaxLength(500);
+
         builder.Property(x => x.CreatedAtUtc)
             .IsRequired();
 

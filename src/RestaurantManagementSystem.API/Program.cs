@@ -79,6 +79,7 @@ using (IServiceScope scope = app.Services.CreateScope())
     if (setupOwner) return;
 
     await RestaurantSettingsInitializer.InitializeAsync(dbContext);
+    await ExpenseCategoryInitializer.InitializeAsync(dbContext);
 }
 
 app.UseHttpsRedirection();

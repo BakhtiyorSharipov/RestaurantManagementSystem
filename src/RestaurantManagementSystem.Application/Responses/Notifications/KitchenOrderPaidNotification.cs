@@ -7,12 +7,14 @@ public record KitchenOrderPaidNotification(
     int DailyOrderNumber,
     OrderType OrderType,
     List<KitchenOrderPaidItemNotification> Items,
-    DateTimeOffset PaidAtUtc);
+    DateTimeOffset PaidAtUtc,
+    string? TableNumber = null);
 
 public record KitchenOrderPaidItemNotification(
     string ProductName,
     int Quantity,
-    List<KitchenOrderPaidOptionNotification> Options);
+    List<KitchenOrderPaidOptionNotification> Options,
+    string? Note = null);
 
 public record KitchenOrderPaidOptionNotification(
     string OptionName,

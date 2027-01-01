@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 using RestaurantManagementSystem.Application.CQRS.Orders.Commands.CancelOrder;
 using RestaurantManagementSystem.Application.CQRS.Orders.Commands.CompleteOrder;
 using RestaurantManagementSystem.Application.CQRS.Orders.Commands.ConfirmPayment;
+using RestaurantManagementSystem.Application.CQRS.Orders.Commands.UpdateOrderItems;
 using RestaurantManagementSystem.Application.CQRS.Orders.Commands.CreateOrder;
 using RestaurantManagementSystem.Application.CQRS.Orders.Commands.MarkOrderReady;
 using RestaurantManagementSystem.Application.CQRS.Orders.Commands.SelectPaymentMethod;
@@ -63,6 +64,21 @@ public class OrdersController : ControllerBase
         return Ok(response);
     }
     
+    // Corrects the lines of an order that is still awaiting payment; it keeps its order number.
+    [HttpPut("{orderId}/items")]
+    [Authorize(Roles = "SystemAdmin,Admin,Cashier")]
+    [ProducesResponseType(typeof(CreateOrderResponse), StatusCodes.Status200OK)]
+    public async Task<IActionResult> UpdateItems(
+        Guid orderId,
+        [FromBody] UpdateOrderItemsRequest request,
+        CancellationToken cancellationToken)
+    {
+        var response = await _mediator.Send(
+            new UpdateOrderItemsCommand(orderId, request), cancellationToken);
+
+        return Ok(response);
+    }
+
     [HttpPut("{orderId}/confirm-payment")]
     [Authorize(Roles = "SystemAdmin,Admin,Cashier")]
     [ProducesResponseType(typeof(ConfirmPaymentResponse), StatusCodes.Status200OK)]

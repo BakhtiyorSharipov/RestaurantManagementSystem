@@ -4,6 +4,7 @@ using RestaurantManagementSystem.Application.Interfaces.Authentication;
 using RestaurantManagementSystem.Application.Interfaces.Data;
 using RestaurantManagementSystem.Application.Responses.Orders;
 using RestaurantManagementSystem.Application.Services;
+using RestaurantManagementSystem.Application.Services.Orders;
 using RestaurantManagementSystem.Domain.Entities;
 using RestaurantManagementSystem.Domain.Enums;
 
@@ -27,25 +28,6 @@ public class CreateOrderCommandHandler(
             return repeat;
         }
 
-        var productIds = request.Items
-            .Select(x => x.ProductId)
-            .Distinct()
-            .ToList();
-
-        var products = await context.Products
-            .AsNoTracking()
-            .Include(x => x.Options)
-            .Where(x => productIds.Contains(x.Id) && x.IsActive && x.CategoryEntity.IsActive)
-            .ToListAsync(cancellationToken);
-
-        if (products.Count != productIds.Count)
-        {
-            throw new InvalidOperationException(
-                "One or more products do not exist or are not on the menu.");
-        }
-
-        var productsById = products.ToDictionary(x => x.Id);
-
         var now = DateTimeOffset.UtcNow;
 
         var businessTimeZone = BusinessClock.TimeZone;
@@ -57,66 +39,14 @@ public class CreateOrderCommandHandler(
             businessDate,
             cancellationToken);
 
-        var orderItems = new List<OrderItemEntity>();
-
-        foreach (var itemRequest in request.Items)
-        {
-            var product = productsById[itemRequest.ProductId];
-
-            var selectedOptionIds = itemRequest.Options?
-                .Select(x => x.ProductOptionId)
-                .ToHashSet() ?? [];
-
-            var selectedOptions = product.Options
-                .Where(x =>
-                    x.IsActive &&
-                    selectedOptionIds.Contains(x.Id))
-                .ToList();
-
-            if (selectedOptions.Count != selectedOptionIds.Count)
-            {
-                throw new InvalidOperationException(
-                    $"One or more selected options are invalid for product '{product.Name}'.");
-            }
-
-            var orderItemId = Guid.NewGuid();
-
-            var additionalPrice = selectedOptions
-                .Sum(x => x.AdditionalPrice);
-
-            var unitPrice = product.Price + additionalPrice;
-
-            var orderItem = new OrderItemEntity
-            {
-                Id = orderItemId,
-                ProductId = product.Id,
-                ProductName = product.Name,
-                UnitPrice = unitPrice,
-                UnitCost = product.UnitCost,
-                Quantity = itemRequest.Quantity,
-                LineTotal = unitPrice * itemRequest.Quantity,
-                SendToKitchen = product.SendToKitchen,
-
-                Options = selectedOptions
-                    .Select(option => new OrderItemOptionEntity
-                    {
-                        Id = Guid.NewGuid(),
-                        OrderItemId = orderItemId,
-                        OptionName = option.Name,
-                        Type = option.Type,
-                        AdditionalPrice = option.AdditionalPrice
-                    })
-                    .ToList()
-            };
-
-            orderItems.Add(orderItem);
-        }
+        var orderId = Guid.NewGuid();
+        var orderItems = await OrderPricing.BuildItemsAsync(context, request.Items, orderId, cancellationToken);
 
         var totalAmount = orderItems.Sum(x => x.LineTotal);
 
         var order = new OrderEntity
         {
-            Id = Guid.NewGuid(),
+            Id = orderId,
             BusinessDate = businessDate,
             DailyOrderNumber = dailyOrderNumber,
             OrderType = request.OrderType,
@@ -126,15 +56,13 @@ public class CreateOrderCommandHandler(
             CustomerPhone = request.CustomerPhone,
             DeliveryAddress = request.DeliveryAddress,
             DeliveryInstructions = request.DeliveryInstructions,
+            TableNumber = request.OrderType == OrderType.DineIn
+                ? string.IsNullOrWhiteSpace(request.TableNumber) ? null : request.TableNumber.Trim()
+                : null,
             CreatedBy = currentUserId,
             ClientRequestId = request.ClientRequestId,
             CreatedAtUtc = now
         };
-
-        foreach (var item in orderItems)
-        {
-            item.OrderId = order.Id;
-        }
 
         var payment = new PaymentEntity
         {
@@ -173,32 +101,7 @@ public class CreateOrderCommandHandler(
             throw;
         }
 
-        return new CreateOrderResponse(
-            order.Id,
-            order.DailyOrderNumber,
-            order.OrderType,
-            order.Status,
-            order.TotalAmount,
-            orderItems.Select(x => new CreateOrderItemResponse(
-                x.ProductId,
-                x.ProductName,
-                x.UnitPrice,
-                x.Quantity,
-                x.LineTotal,
-                x.SendToKitchen,
-                x.Options.Select(option => new CreateOrderItemOptionResponse(
-                    option.OptionName,
-                    option.Type,
-                    option.AdditionalPrice
-                )).ToList()
-            )).ToList(),
-            new CreateOrderPaymentResponse(
-                payment.Method,
-                payment.Status,
-                payment.Amount
-            ),
-            order.CreatedAtUtc
-        );
+        return OrderResponses.ToCreateResponse(order, orderItems, payment);
     }
 
     private async Task<CreateOrderResponse?> FindRepeatAsync(
@@ -227,30 +130,6 @@ public class CreateOrderCommandHandler(
             .AsNoTracking()
             .SingleAsync(x => x.OrderId == order.Id, cancellationToken);
 
-        return new CreateOrderResponse(
-            order.Id,
-            order.DailyOrderNumber,
-            order.OrderType,
-            order.Status,
-            order.TotalAmount,
-            items.Select(x => new CreateOrderItemResponse(
-                x.ProductId,
-                x.ProductName,
-                x.UnitPrice,
-                x.Quantity,
-                x.LineTotal,
-                x.SendToKitchen,
-                x.Options.Select(option => new CreateOrderItemOptionResponse(
-                    option.OptionName,
-                    option.Type,
-                    option.AdditionalPrice
-                )).ToList()
-            )).ToList(),
-            new CreateOrderPaymentResponse(
-                payment.Method,
-                payment.Status,
-                payment.Amount
-            ),
-            order.CreatedAtUtc);
+        return OrderResponses.ToCreateResponse(order, items, payment);
     }
 }
