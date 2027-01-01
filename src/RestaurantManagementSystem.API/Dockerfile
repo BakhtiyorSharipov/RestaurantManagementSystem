@@ -59,6 +59,12 @@ WORKDIR /app
 COPY --from=build /app/publish .
 
 COPY --from=build --chmod=0755 /app/efbundle /app/efbundle
+COPY --chmod=0755 src/RestaurantManagementSystem.API/docker-entrypoint.sh /app/docker-entrypoint.sh
+
+# Keep the uploads folder empty: restore requires a new uploads volume to be empty.
+# The API creates its subfolders at startup.
+RUN mkdir -p /app/wwwroot/uploads \
+    && chown -R app:app /app/wwwroot
 
 ENV ASPNETCORE_URLS=http://+:8080
 ENV ASPNETCORE_HTTP_PORTS=8080
@@ -68,4 +74,5 @@ EXPOSE 8080
 # Manager offers the owner password reset only for images that support --reset-owner.
 LABEL org.rms.owner-reset="1"
 
-ENTRYPOINT ["dotnet", "RestaurantManagementSystem.API.dll"]
+# The entrypoint fixes upload ownership, then runs the API as "app" (not root).
+ENTRYPOINT ["/app/docker-entrypoint.sh"]
