@@ -63,6 +63,8 @@ import { newRequestId } from '../../../utils/requestId'
 import { useLoadEffect } from '../../../hooks/useLoadEffect'
 import SoundUnlockBanner from '../../../components/status/SoundUnlockBanner'
 import { useRestaurantSettings } from '../../../app/providers/RestaurantSettingsProvider'
+import AmountDialog from '../components/AmountDialog'
+import { isWholeUnit, unitLabel } from '../../../utils/units'
 
 function CashierPage() {
     const { t } = useTranslation()
@@ -108,6 +110,9 @@ function CashierPage() {
 
     // The cart as it was when the order was last created or updated on the server.
     const [syncedCartKey, setSyncedCartKey] = useState<string | null>(null)
+
+    // The product whose amount is being picked (new line) or changed (existing line).
+    const [amountDialog, setAmountDialog] = useState<{ item: CartItem; isNew: boolean } | null>(null)
 
     const [customizingCartItemId, setCustomizingCartItemId] =
         useState<string | null>(null)
@@ -401,28 +406,54 @@ function CashierPage() {
                     additionalPrice: option.additionalPrice,
                 }))
 
-            startNextOrderIfPaid()
+            const newItem: CartItem = {
+                // Cart rows are local UI keys. randomUUID requires HTTPS on LAN devices.
+                id: crypto.getRandomValues(new Uint32Array(4)).join('-'),
+                productId: product.id,
+                name: product.name,
+                basePrice: product.price,
+                price: product.price,
+                sendToKitchen: product.sendToKitchen,
+                quantity: 1,
+                options: [],
+                availableOptions,
+                note: '',
+                unit: details.unit ?? 0,
+                quickAmounts: details.quickAmounts ?? [],
+            }
 
-            setCartItems((currentItems) => [
-                ...currentItems,
-                {
-                    // Cart rows are local UI keys. randomUUID requires HTTPS on LAN devices.
-                    id: crypto.getRandomValues(new Uint32Array(4)).join('-'),
-                    productId: product.id,
-                    name: product.name,
-                    basePrice: product.price,
-                    price: product.price,
-                    sendToKitchen: product.sendToKitchen,
-                    quantity: 1,
-                    options: [],
-                    availableOptions,
-                    note: '',
-                },
-            ])
+            // Weight, volume and bulk products ask how much first.
+            if (!isWholeUnit(newItem.unit) || newItem.quickAmounts.length > 0) {
+                setAmountDialog({ item: newItem, isNew: true })
+                return
+            }
+
+            startNextOrderIfPaid()
+            setCartItems((currentItems) => [...currentItems, newItem])
         } catch (productError) {
             console.error('Could not load product details:', productError)
             setSubmitError(t('cashier.loadProductOptionsError'))
         }
+    }
+
+    // Adds the line picked in the amount dialog, or changes the amount of an existing line.
+    const confirmAmount = (amount: number) => {
+        if (!amountDialog) return
+
+        startNextOrderIfPaid()
+
+        const { item, isNew } = amountDialog
+        setCartItems((items) =>
+            isNew
+                ? [...items, { ...item, quantity: amount }]
+                : items.map((line) => (line.id === item.id ? { ...line, quantity: amount } : line)),
+        )
+        setAmountDialog(null)
+    }
+
+    const editQuantity = (cartItemId: string) => {
+        const item = cartItems.find((line) => line.id === cartItemId)
+        if (item) setAmountDialog({ item, isNew: false })
     }
 
     // Quantity handlers.
@@ -1009,6 +1040,11 @@ function CashierPage() {
 
                                         <p className="px-4 pb-4 font-bold text-brand-yellow">
                                             {formatCurrency(product.price)}
+                                            {(product.unit ?? 0) !== 0 && (
+                                                <span className="text-sm font-medium text-text-secondary">
+                                                    {' '}/ {unitLabel(product.unit)}
+                                                </span>
+                                            )}
                                         </p>
                                     </button>
                                 )
@@ -1342,6 +1378,8 @@ function CashierPage() {
                                     onRemove={removeFromCart}
                                     onCustomize={openCustomization}
                                     onNoteChange={changeNote}
+                                    onEditQuantity={editQuantity}
+                                    formatCurrency={formatCurrency}
                                     onClear={clearCart}
                                     onContinue={() => void handleCreateOrder()}
                                     isSubmitting={isSubmitting || isConfirmingPayment}
@@ -1357,6 +1395,19 @@ function CashierPage() {
                     </div>
                 </div>
             </div>
+
+            {amountDialog && (
+                <AmountDialog
+                    productName={amountDialog.item.name}
+                    unit={amountDialog.item.unit}
+                    unitPrice={amountDialog.item.price}
+                    quickAmounts={amountDialog.item.quickAmounts}
+                    initialAmount={amountDialog.isNew ? undefined : amountDialog.item.quantity}
+                    formatCurrency={formatCurrency}
+                    onConfirm={confirmAmount}
+                    onClose={() => setAmountDialog(null)}
+                />
+            )}
 
             {/* Product customization modal */}
             {customizingCartItem && (

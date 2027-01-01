@@ -32,6 +32,8 @@ import { getApiErrorMessage } from '../../../utils/apiError'
 import { useLoadEffect } from '../../../hooks/useLoadEffect'
 import LiveStatusBadge from '../../../components/status/LiveStatusBadge'
 import SoundUnlockBanner from '../../../components/status/SoundUnlockBanner'
+import { formatQuantity } from '../../../utils/units'
+import type { KitchenProductionResponse } from '../types/kitchen.types'
 
 const FALLBACK_REFRESH_MS = 30000
 
@@ -41,6 +43,7 @@ function KitchenPage() {
     const [orders, setOrders] = useState<KitchenOrderResponse[]>([])
     const [isLoading, setIsLoading] = useState(true)
     const [hasLoaded, setHasLoaded] = useState(false)
+    const [production, setProduction] = useState<KitchenProductionResponse[]>([])
     const [isRefreshing, setIsRefreshing] = useState(false)
     const [isSoundEnabled, setIsSoundEnabled] = useState(
         getNotificationSoundPreference,
@@ -63,10 +66,15 @@ function KitchenPage() {
         }
 
         try {
-            const data = await orderApi.getActiveKitchenOrders()
+            const [data, totals] = await Promise.all([
+                orderApi.getActiveKitchenOrders(),
+                // Totals are a helper: if they fail, the orders still show.
+                orderApi.getKitchenProduction().catch(() => null),
+            ])
 
             if (requestId === latestRequestRef.current) {
                 setOrders(data)
+                if (totals) setProduction(totals)
                 setHasLoaded(true)
                 setError('')
             }
@@ -310,6 +318,31 @@ function KitchenPage() {
                 </div>
             ) : (
                 <>
+                {/* Today's totals per product, e.g. "Strips 42.5 kg" */}
+                {production.length > 0 && (
+                    <section className="rounded-xl border border-gray-800 bg-gray-900 p-4">
+                        <h2 className="mb-3 text-sm font-semibold text-gray-300">
+                            {t('kitchen.productionToday')}
+                        </h2>
+                        <div className="flex flex-wrap gap-2">
+                            {production.map((row) => (
+                                <div
+                                    key={`${row.productId}-${row.unit}`}
+                                    className="rounded-lg bg-gray-800 px-3 py-2 text-sm text-white"
+                                >
+                                    <span className="font-semibold">{row.productName}</span>{' '}
+                                    <span className="text-[#FFD60A]">{formatQuantity(row.quantity, row.unit)}</span>
+                                    {row.done > 0 && (
+                                        <span className="ml-1 text-xs text-gray-400">
+                                            ({t('kitchen.productionDone', { amount: formatQuantity(row.done, row.unit) })})
+                                        </span>
+                                    )}
+                                </div>
+                            ))}
+                        </div>
+                    </section>
+                )}
+
                 {/* A failed background refresh keeps the board; the poll retries in 30 s. */}
                 {error && (
                     <div

@@ -84,5 +84,6 @@ export interface TopSellingProductDto {
     productId: string
     productName: string
     quantitySold: number
+    unit: number
     totalRevenue: number
 }

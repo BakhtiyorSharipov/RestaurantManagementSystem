@@ -99,6 +99,7 @@ export interface CreateOrderItemResponse {
     sendToKitchen: boolean
     options: CreateOrderItemOptionResponse[]
     note: string | null
+    unit: number
 }
 
 export interface CreateOrderPaymentResponse {
@@ -195,6 +196,7 @@ export interface GetOrderItemResponse {
     sendToKitchen: boolean
     options: GetOrderItemOptionResponse[]
     note: string | null
+    unit: number
 }
 
 export interface GetOrderPaymentResponse {

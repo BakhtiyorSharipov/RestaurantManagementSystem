@@ -13,6 +13,7 @@ import type {
     ExpensesReportDto,
     ProfitLossReportDto,
 } from '../types/report.types'
+import { formatQuantity } from '../../../utils/units'
 
 interface ReportsDetailsProps {
     sales: SalesReportDto | null
@@ -246,7 +247,7 @@ export default function ReportsDetails({
                                     </td>
 
                                     <td className="px-3 py-4 text-right tabular-nums">
-                                        {product.quantitySold.toLocaleString('tg-TJ')}
+                                        {formatQuantity(product.quantitySold, product.unit)}
                                     </td>
 
                                     <td className="px-3 py-4 text-right font-semibold tabular-nums">

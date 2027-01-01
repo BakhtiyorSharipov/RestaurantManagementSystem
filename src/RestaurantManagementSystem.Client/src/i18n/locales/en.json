@@ -148,7 +148,13 @@
     "table": "Table",
     "tableNumber": "Table number (optional)",
     "updateOrder": "Update order #{{orderNumber}}",
-    "updateOrderError": "Could not update the order."
+    "updateOrderError": "Could not update the order.",
+    "addAmount": "Add {{amount}} · {{total}}",
+    "addToOrder": "Add to order",
+    "changeAmount": "Change amount",
+    "invalidAmount": "Enter an amount greater than 0 with at most 3 decimals.",
+    "otherAmount": "Other amount ({{unit}})",
+    "wholeAmountOnly": "This product is sold in whole numbers."
   },
   "orders": {
     "title": "Orders",
@@ -253,7 +259,9 @@
     "startPreparing": "Start Preparing",
     "markReady": "Mark as Ready",
     "enableSound": "Enable sound",
-    "disableSound": "Disable sound"
+    "disableSound": "Disable sound",
+    "productionDone": "{{amount}} done",
+    "productionToday": "To prepare today"
   },
   "hall": {
     "title": "Order Status",
@@ -388,7 +396,11 @@
       "selectImage": "Select an image",
       "replaceImage": "Replace image",
       "removeImage": "Remove image",
-      "imageHint": "JPEG, PNG or WebP. Maximum size: 5 MB"
+      "imageHint": "JPEG, PNG or WebP. Maximum size: 5 MB",
+      "quickAmounts": "Quick amounts at the till",
+      "quickAmountsHint": "Optional, comma-separated, in {{unit}}. Each becomes a one-tap button, e.g. 1, 5, 10, 25.",
+      "unit": "Sold by",
+      "unitHint": "Kilograms, grams and litres allow amounts like 5.5; pieces, portions and boxes are whole numbers."
     },
     "confirm": {
       "deactivate": "Are you sure you want to deactivate \"{{name}}\"?",
@@ -799,5 +811,21 @@
     "endingSoon": "Your session ends in {{time}}.",
     "extendFailed": "Could not extend the session. Save your work.",
     "staySignedIn": "Stay signed in"
+  },
+  "units": {
+    "piece": "pcs",
+    "kilogram": "kg",
+    "gram": "g",
+    "litre": "L",
+    "portion": "portion",
+    "box": "box",
+    "long": {
+      "0": "Piece",
+      "1": "Kilogram (kg)",
+      "2": "Gram (g)",
+      "3": "Litre (L)",
+      "4": "Portion",
+      "5": "Box"
+    }
   }
 }

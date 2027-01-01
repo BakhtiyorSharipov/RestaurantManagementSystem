@@ -25,4 +25,7 @@ export interface CartItem {
     availableOptions: CartItemAvailableOption[]
     /** Free-text request for this line ("sauce separately"). */
     note: string
+    /** SalesUnit of the product; decimals allowed for kg, g and litres. */
+    unit: number
+    quickAmounts: number[]
 }

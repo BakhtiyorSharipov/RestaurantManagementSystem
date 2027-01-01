@@ -21,6 +21,7 @@ import { PaymentMethodValue } from '../types/order.types'
 import type { GetOrderByIdResponse, PaymentMethod } from '../types/order.types'
 import { getApiErrorMessage } from '../../../utils/apiError'
 import { useLoadEffect } from '../../../hooks/useLoadEffect'
+import { formatQuantity } from '../../../utils/units'
 
 function formatCurrency(amount: number) {
     return new Intl.NumberFormat('tg-TJ', {
@@ -616,7 +617,7 @@ function OrderDetailsPage() {
                                 </td>
 
                                 <td className="p-4">
-                                    {item.quantity}
+                                    {item.unit ? formatQuantity(item.quantity, item.unit) : item.quantity}
                                 </td>
 
                                 <td className="p-4">
