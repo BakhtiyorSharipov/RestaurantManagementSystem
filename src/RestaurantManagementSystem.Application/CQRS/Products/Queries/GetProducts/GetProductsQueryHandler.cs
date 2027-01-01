@@ -97,7 +97,9 @@ public class GetProductsQueryHandler(
                 x.Product.IsActive,
                 x.Product.ImageUrl,
                 x.Product.CreatedAtUtc,
-                x.Product.UpdatedAtUtc))
+                x.Product.UpdatedAtUtc,
+                x.Product.Unit,
+                Services.SalesUnits.ParseAmounts(x.Product.QuickAmounts, x.Product.Unit)))
             .ToListAsync(cancellationToken);
 
         return new PaginationResponse<ProductListDto>(

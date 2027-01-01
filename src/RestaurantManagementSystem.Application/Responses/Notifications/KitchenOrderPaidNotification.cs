@@ -12,9 +12,10 @@ public record KitchenOrderPaidNotification(
 
 public record KitchenOrderPaidItemNotification(
     string ProductName,
-    int Quantity,
+    decimal Quantity,
     List<KitchenOrderPaidOptionNotification> Options,
-    string? Note = null);
+    string? Note = null,
+    SalesUnit Unit = SalesUnit.Piece);
 
 public record KitchenOrderPaidOptionNotification(
     string OptionName,

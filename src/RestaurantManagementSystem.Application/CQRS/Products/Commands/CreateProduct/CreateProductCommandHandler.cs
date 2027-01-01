@@ -64,6 +64,9 @@ public class CreateProductCommandHandler(
                 Price = request.Price,
                 UnitCost = request.UnitCost,
                 SendToKitchen = request.SendToKitchen,
+                Unit = request.Unit,
+                QuickAmounts = Services.SalesUnits.JoinAmounts(
+                    Services.SalesUnits.ParseAmounts(request.QuickAmounts, request.Unit)),
                 IsActive = true,
                 ImageUrl = imageUrl,
                 CreatedAtUtc = now,
@@ -107,7 +110,9 @@ public class CreateProductCommandHandler(
                         option.Name,
                         option.Type,
                         option.AdditionalPrice))
-                    .ToList());
+                    .ToList(),
+                product.Unit,
+                Services.SalesUnits.ParseAmounts(product.QuickAmounts, product.Unit));
         }
         catch
         {

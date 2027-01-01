@@ -27,7 +27,8 @@ public static class OrderResponses
                     option.OptionName,
                     option.Type,
                     option.AdditionalPrice)).ToList(),
-                x.Note)).ToList(),
+                x.Note,
+                x.Unit)).ToList(),
             new CreateOrderPaymentResponse(
                 payment.Method,
                 payment.Status,

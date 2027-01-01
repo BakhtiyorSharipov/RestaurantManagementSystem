@@ -17,11 +17,12 @@ public record CreateOrderItemResponse(
     Guid ProductId,
     string ProductName,
     decimal UnitPrice,
-    int Quantity,
+    decimal Quantity,
     decimal LineTotal,
     bool SendToKitchen,
     List<CreateOrderItemOptionResponse> Options,
-    string? Note = null);
+    string? Note = null,
+    SalesUnit Unit = SalesUnit.Piece);
 
 public record CreateOrderItemOptionResponse(
     string OptionName,

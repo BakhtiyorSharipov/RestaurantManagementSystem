@@ -6,5 +6,6 @@ public record TopProductsReportDto(
 public record ReportTopSellingProductDto(
     Guid ProductId,
     string ProductName,
-    int QuantitySold,
-    decimal TotalRevenue);
+    decimal QuantitySold,
+    decimal TotalRevenue,
+    RestaurantManagementSystem.Domain.Enums.SalesUnit Unit = RestaurantManagementSystem.Domain.Enums.SalesUnit.Piece);

@@ -1,3 +1,4 @@
+using RestaurantManagementSystem.Domain.Enums;
 namespace RestaurantManagementSystem.Application.Requests.Products;
 using Microsoft.AspNetCore.Http;
 
@@ -10,4 +11,6 @@ public record UpdateProductRequest(
     IFormFile? Image,
     bool RemoveImage,
     List<ProductOptionRequest>? Options = null,
-    bool ReplaceOptions = false);
+    bool ReplaceOptions = false,
+    SalesUnit Unit = SalesUnit.Piece,
+    string? QuickAmounts = null);

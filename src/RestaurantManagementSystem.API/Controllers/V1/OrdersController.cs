@@ -12,6 +12,7 @@ using RestaurantManagementSystem.Application.CQRS.Orders.Commands.SelectPaymentM
 using RestaurantManagementSystem.Application.CQRS.Orders.Commands.StartPreparingOrder;
 using RestaurantManagementSystem.Application.CQRS.Orders.Queries.GetActiveKitchenOrders;
 using RestaurantManagementSystem.Application.CQRS.Orders.Queries.GetHallActiveOrders;
+using RestaurantManagementSystem.Application.CQRS.Orders.Queries.GetKitchenProduction;
 using RestaurantManagementSystem.Application.CQRS.Orders.Queries.GetOrderById;
 using RestaurantManagementSystem.Application.CQRS.Orders.Queries.GetOrders;
 using RestaurantManagementSystem.Application.Requests.Common;
@@ -94,6 +95,17 @@ public class OrdersController : ControllerBase
         return Ok(response);
     }
     
+    // Today's totals per kitchen product ("Strips: 42.5 kg"), for planning production.
+    [HttpGet("kitchen/production")]
+    [Authorize(Roles = "SystemAdmin,Admin,Cook")]
+    [ProducesResponseType(typeof(List<KitchenProductionResponse>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetKitchenProduction(CancellationToken cancellationToken)
+    {
+        var response = await _mediator.Send(new GetKitchenProductionQuery(), cancellationToken);
+
+        return Ok(response);
+    }
+
     [HttpGet("kitchen/active")]
     [Authorize(Roles = "SystemAdmin,Admin,Cook")]
     [ProducesResponseType(typeof(List<KitchenOrderResponse>), StatusCodes.Status200OK)]

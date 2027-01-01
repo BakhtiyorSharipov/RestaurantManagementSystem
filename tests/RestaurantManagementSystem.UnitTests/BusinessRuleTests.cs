@@ -166,7 +166,7 @@ public class BusinessRuleTests
     public void OrderInputMustFitTheDatabase()
     {
         var validator = new CreateOrderCommandValidator();
-        CreateOrderCommand Command(string? name = null, int quantity = 1, int lines = 1) => new(new CreateOrderRequest(
+        CreateOrderCommand Command(string? name = null, decimal quantity = 1, int lines = 1) => new(new CreateOrderRequest(
             OrderType.Takeaway, name, null, null, null,
             Enumerable.Range(0, lines).Select(_ => new CreateOrderItemRequest(Guid.NewGuid(), quantity)).ToList()));
 

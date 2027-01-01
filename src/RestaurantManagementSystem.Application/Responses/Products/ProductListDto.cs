@@ -10,4 +10,6 @@ public record ProductListDto(
     bool IsActive,
     string? ImageUrl,
     DateTimeOffset CreatedAtUtc,
-    DateTimeOffset? UpdatedAtUtc);
+    DateTimeOffset? UpdatedAtUtc,
+    RestaurantManagementSystem.Domain.Enums.SalesUnit Unit = RestaurantManagementSystem.Domain.Enums.SalesUnit.Piece,
+    IReadOnlyList<decimal>? QuickAmounts = null);

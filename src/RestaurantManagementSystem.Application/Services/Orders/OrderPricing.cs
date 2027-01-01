@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using RestaurantManagementSystem.Application.Interfaces.Data;
 using RestaurantManagementSystem.Application.Requests.Orders;
+using RestaurantManagementSystem.Application.Services;
 using RestaurantManagementSystem.Domain.Entities;
 
 namespace RestaurantManagementSystem.Application.Services.Orders;
@@ -56,6 +57,18 @@ public static class OrderPricing
                     $"One or more selected options are invalid for product '{product.Name}'.");
             }
 
+            if (!SalesUnits.IsValidQuantity(product.Unit, line.Quantity))
+            {
+                throw new FluentValidation.ValidationException(new[]
+                {
+                    new FluentValidation.Results.ValidationFailure(
+                        "Quantity",
+                        SalesUnits.IsWhole(product.Unit)
+                            ? $"'{product.Name}' is sold in whole numbers."
+                            : $"'{product.Name}' allows at most 3 decimals.")
+                });
+            }
+
             var itemId = Guid.NewGuid();
             var unitPrice = product.Price + selectedOptions.Sum(x => x.AdditionalPrice);
             var note = line.Note?.Trim();
@@ -69,7 +82,9 @@ public static class OrderPricing
                 UnitPrice = unitPrice,
                 UnitCost = product.UnitCost,
                 Quantity = line.Quantity,
-                LineTotal = unitPrice * line.Quantity,
+                Unit = product.Unit,
+                // Money is kept to 2 decimals: 5.5 kg × 12.99 is rounded per line.
+                LineTotal = decimal.Round(unitPrice * line.Quantity, 2, MidpointRounding.AwayFromZero),
                 SendToKitchen = product.SendToKitchen,
                 Note = string.IsNullOrEmpty(note) ? null : note,
                 Options = selectedOptions

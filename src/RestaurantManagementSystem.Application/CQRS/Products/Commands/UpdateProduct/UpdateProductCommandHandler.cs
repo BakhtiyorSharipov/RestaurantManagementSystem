@@ -71,6 +71,9 @@ public class UpdateProductCommandHandler(
             product.Price = request.Price;
             product.UnitCost = request.UnitCost;
             product.SendToKitchen = request.SendToKitchen;
+            product.Unit = request.Unit;
+            product.QuickAmounts = Services.SalesUnits.JoinAmounts(
+                Services.SalesUnits.ParseAmounts(request.QuickAmounts, request.Unit));
             product.UpdatedAtUtc = now;
 
             if (newImageUrl is not null)
@@ -180,6 +183,8 @@ public class UpdateProductCommandHandler(
                     option.Name,
                     option.Type,
                     option.AdditionalPrice))
-                .ToListAsync(cancellationToken));
+                .ToListAsync(cancellationToken),
+            product.Unit,
+            Services.SalesUnits.ParseAmounts(product.QuickAmounts, product.Unit));
     }
 }
