@@ -1,7 +1,6 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import axios from 'axios'
 import {
     Search,
     RefreshCw,
@@ -57,6 +56,8 @@ import {
 } from '../../orders/types/order.types'
 
 import OrderCart from '../components/OrderCart'
+import { getApiErrorMessage } from '../../../utils/apiError'
+import LiveStatusBadge from '../../../components/status/LiveStatusBadge'
 
 function CashierPage() {
     const { t } = useTranslation()
@@ -296,6 +297,22 @@ function CashierPage() {
     }
 
     // Reset order and payment information.
+    // Changing the cart after an order was created starts a new order. If the old one was never
+    // paid, cancel it on the server, so it does not stay "awaiting payment" with nobody to finish it.
+    const discardPendingOrder = () => {
+        if (createdOrder && !confirmedPayment) {
+            const orderId = createdOrder.id
+
+            void orderApi
+                .cancel(orderId, { cancellationReason: 'Cart changed before payment' })
+                .catch((cancelError) => {
+                    console.warn('Could not cancel the unpaid order:', orderId, cancelError)
+                })
+        }
+
+        resetCreatedOrder()
+    }
+
     const resetCreatedOrder = () => {
         setCreatedOrder(null)
         setSubmitError(null)
@@ -320,7 +337,7 @@ function CashierPage() {
                     additionalPrice: option.additionalPrice,
                 }))
 
-            resetCreatedOrder()
+            discardPendingOrder()
 
             setCartItems((currentItems) => [
                 ...currentItems,
@@ -345,7 +362,7 @@ function CashierPage() {
 
     // Quantity handlers.
     const increaseQuantity = (cartItemId: string) => {
-        resetCreatedOrder()
+        discardPendingOrder()
 
         setCartItems((items) =>
             items.map((item) =>
@@ -357,7 +374,7 @@ function CashierPage() {
     }
 
     const decreaseQuantity = (cartItemId: string) => {
-        resetCreatedOrder()
+        discardPendingOrder()
 
         setCartItems((items) =>
             items
@@ -371,7 +388,7 @@ function CashierPage() {
     }
 
     const removeFromCart = (cartItemId: string) => {
-        resetCreatedOrder()
+        discardPendingOrder()
 
         setCartItems((items) =>
             items.filter((item) => item.id !== cartItemId),
@@ -384,7 +401,7 @@ function CashierPage() {
     }
 
     const clearCart = () => {
-        resetCreatedOrder()
+        discardPendingOrder()
         setCartItems([])
         setCustomizingCartItemId(null)
         setSelectedOptionIds([])
@@ -447,7 +464,7 @@ function CashierPage() {
             ),
         )
 
-        resetCreatedOrder()
+        discardPendingOrder()
         setCustomizingCartItemId(null)
         setSelectedOptionIds([])
     }
@@ -455,33 +472,6 @@ function CashierPage() {
     const closeCustomization = () => {
         setCustomizingCartItemId(null)
         setSelectedOptionIds([])
-    }
-
-    // API error handling.
-    const getApiErrorMessage = (
-        apiError: unknown,
-        fallback: string,
-    ): string => {
-        if (axios.isAxiosError(apiError)) {
-            const responseData = apiError.response?.data as {
-                title?: string
-                message?: string
-                errors?: Record<string, string[]>
-            } | undefined
-
-            const validationMessage = responseData?.errors
-                ? Object.values(responseData.errors).flat()[0]
-                : undefined
-
-            return (
-                validationMessage ||
-                responseData?.message ||
-                responseData?.title ||
-                fallback
-            )
-        }
-
-        return fallback
     }
 
     // Select payment method.
@@ -547,6 +537,30 @@ function CashierPage() {
                     : null,
             )
         } catch (paymentConfirmationError) {
+            // On bad Wi-Fi the payment may have gone through while the answer was lost.
+            // Check the order's real state before asking the cashier to try again.
+            try {
+                const order = await orderApi.getOrderById(createdOrder.id)
+
+                if (order.payment?.status === 1) {
+                    setConfirmedPayment({
+                        orderId: order.id,
+                        paymentId: selectedPayment.paymentId,
+                        orderStatus: order.status,
+                        paymentStatus: order.payment.status,
+                        method: order.payment.method ?? selectedPayment.method,
+                        amount: order.payment.amount,
+                        paidAtUtc: order.paidAtUtc ?? order.payment.confirmedAtUtc ?? '',
+                    })
+                    setCreatedOrder((currentOrder) =>
+                        currentOrder ? { ...currentOrder, status: order.status } : null,
+                    )
+                    return
+                }
+            } catch {
+                // Still offline; show the original error below.
+            }
+
             setConfirmationError(
                 getApiErrorMessage(
                     paymentConfirmationError,
@@ -662,6 +676,7 @@ function CashierPage() {
 
     return (
         <div className="flex h-full min-h-0 flex-col gap-4 overflow-hidden">
+            <LiveStatusBadge />
             {/* Header */}
             <div className="flex shrink-0 flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                 <div>

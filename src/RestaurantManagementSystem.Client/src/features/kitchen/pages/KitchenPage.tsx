@@ -1,5 +1,5 @@
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
     ChefHat,
     Clock,
@@ -28,6 +28,11 @@ import {
 
 import type { KitchenOrderResponse } from '../types/kitchen.types'
 import KitchenOrderCard from '../components/KitchenOrderCard'
+import { getApiErrorMessage } from '../../../utils/apiError'
+import { useLoadEffect } from '../../../hooks/useLoadEffect'
+import LiveStatusBadge from '../../../components/status/LiveStatusBadge'
+
+const FALLBACK_REFRESH_MS = 30000
 
 function KitchenPage() {
     const { t } = useTranslation()
@@ -45,7 +50,12 @@ function KitchenPage() {
     const [actionError, setActionError] = useState('')
     const [successMessage, setSuccessMessage] = useState('')
 
+    // Several refreshes can overlap (events, reconnect, polling); only the newest may win.
+    const latestRequestRef = useRef(0)
+
     const loadOrders = useCallback(async (showLoading = true) => {
+        const requestId = ++latestRequestRef.current
+
         if (showLoading) {
             setIsLoading(true)
         }
@@ -54,20 +64,23 @@ function KitchenPage() {
 
         try {
             const data = await orderApi.getActiveKitchenOrders()
-            setOrders(data)
-        } catch {
-            setError(t('kitchen.loadError'))
+
+            if (requestId === latestRequestRef.current) {
+                setOrders(data)
+            }
+        } catch (loadError) {
+            if (requestId === latestRequestRef.current) {
+                setError(getApiErrorMessage(loadError, t('kitchen.loadError')))
+            }
         } finally {
-            if (showLoading) {
+            if (showLoading && requestId === latestRequestRef.current) {
                 setIsLoading(false)
             }
         }
     }, [t])
 
     // Initial load
-    useEffect(() => {
-        void loadOrders()
-    }, [loadOrders])
+    useLoadEffect(loadOrders)
 
     // SignalR subscriptions
     useEffect(() => {
@@ -101,8 +114,12 @@ function KitchenPage() {
             console.error('Could not connect to restaurant hub:', error)
         })
 
+        // Safety net: even if live updates are down, new orders appear within 30 seconds.
+        const poll = window.setInterval(refreshOrders, FALLBACK_REFRESH_MS)
+
         return () => {
             isActive = false
+            window.clearInterval(poll)
 
             unsubscribePaid()
             unsubscribeStatusChanged()
@@ -150,8 +167,8 @@ function KitchenPage() {
             await action(orderId)
             setSuccessMessage(message)
             await loadOrders(false)
-        } catch {
-            setActionError(t('kitchen.actionError'))
+        } catch (error) {
+            setActionError(getApiErrorMessage(error, t('kitchen.actionError')))
         } finally {
             setProcessingOrderId(null)
         }
@@ -209,6 +226,7 @@ function KitchenPage() {
 
     return (
         <div className="space-y-6">
+            <LiveStatusBadge />
             <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex items-center gap-3">
                     <div className="rounded-xl bg-[#FFD60A]/10 p-3">

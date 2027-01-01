@@ -1,6 +1,5 @@
 
-import { useEffect, useState, type FormEvent } from 'react'
-import axios from 'axios'
+import { useState, type FormEvent } from 'react'
 import {
     AlertCircle,
     CheckCircle2,
@@ -23,6 +22,7 @@ import AppearanceSettings from '../components/AppearanceSettings'
 import DashboardWidgets from '../components/DashboardWidgets'
 
 import type { UpdateRestaurantSettingsRequest } from '../types/settings.types'
+import { getApiErrorMessage } from '../../../utils/apiError'
 
 interface PasswordForm {
     currentPassword: string
@@ -58,37 +58,6 @@ const initialRestaurantForm: RestaurantForm = {
     isClockEnabled: true,
     isWeatherEnabled: false,
     weatherLocation: '',
-}
-
-function getApiErrorMessage(error: unknown): string | null {
-    if (!axios.isAxiosError(error)) return null
-
-    const data = error.response?.data
-
-    if (typeof data === 'string') return data
-
-    if (data && typeof data === 'object') {
-        const response = data as {
-            message?: string
-            title?: string
-            detail?: string
-            errors?: Record<string, string[]>
-        }
-
-        if (response.message) return response.message
-        if (response.detail) return response.detail
-        if (response.title) return response.title
-
-        if (response.errors) {
-            const firstError = Object.values(response.errors)
-                .flat()
-                .find(Boolean)
-
-            if (firstError) return firstError
-        }
-    }
-
-    return null
 }
 
 function isValidHexColor(value: string): boolean {
@@ -127,10 +96,12 @@ export default function SettingsPage() {
     const [passwordSuccess, setPasswordSuccess] = useState('')
     const [passwordError, setPasswordError] = useState('')
 
-    // Synchronize the form with globally loaded restaurant settings.
-    useEffect(() => {
-        if (!settings) return
+    // Fill the form whenever the restaurant settings load or change. Done while rendering,
+    // as React recommends for state that follows a prop.
+    const [syncedSettings, setSyncedSettings] = useState<typeof settings>(null)
 
+    if (settings && settings !== syncedSettings) {
+        setSyncedSettings(settings)
         setRestaurantForm({
             restaurantName: settings.restaurantName,
             phoneNumber: settings.phoneNumber ?? '',
@@ -143,7 +114,7 @@ export default function SettingsPage() {
         })
 
         setLogoUrl(settings.logoUrl)
-    }, [settings])
+    }
 
     // Restaurant form helpers
     const updateRestaurantField = <K extends keyof RestaurantForm>(
@@ -213,7 +184,7 @@ export default function SettingsPage() {
             setSettingsSuccess(t('settings.savedSuccessfully'))
         } catch (error) {
             setSettingsError(
-                getApiErrorMessage(error) ??
+                getApiErrorMessage(error, '') ||
                 t('settings.errors.saveFailed'),
             )
         } finally {
@@ -299,7 +270,7 @@ export default function SettingsPage() {
             )
         } catch (error) {
             setPasswordError(
-                getApiErrorMessage(error) ??
+                getApiErrorMessage(error, '') ||
                 t('settings.passwordChangeFailed'),
             )
         } finally {

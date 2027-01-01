@@ -188,6 +188,18 @@ Paid orders that are never completed and cancelled orders are not revenue. A pai
 - Unexpected errors return 500 with a generic message. Their details are only in the API log.
 - Cost prices (`unitCost`) are 0 for cashiers in order details, as on the product endpoints.
 
+## Web app behaviour
+
+- **Live updates** reconnect by themselves for as long as it takes (quick retries, then every 15 seconds). While they are down, the cashier, kitchen and hall screens show a red "reconnecting" badge, and the kitchen and hall screens also refresh every 30 seconds.
+- The live connection is closed on login and logout, so a shared tablet never keeps the previous person's kitchen or cashier notifications.
+- **Sign-in survives reloads and short outages:** only a 401 signs a device out. If the server is unreachable while a page reloads (for example during an update), the device keeps its session and retries every 5 seconds.
+- Session length is measured from when the device received its token, so a wrong tablet clock does not sign staff out early.
+- **Cashier:** editing the cart after "Create order" and before payment cancels the unpaid order on the server (reason "Cart changed before payment"). If the answer to "Confirm payment" is lost, the app checks the order and continues when the payment did go through.
+- Error messages show the real cause: the field that failed, a concurrent edit, no connection, too many login attempts, or a server fault.
+- The restaurant name and logo on the login page, receipt and browser tab come from Settings. Nothing is hard-coded.
+- Each device remembers its language. Photos up to 5 MB can be uploaded.
+- After an update, devices load the new version on the next page load: the page is never cached, built files are cached permanently under unique names.
+
 ## Known gaps (audit 2026-12-31)
 
 These rules are planned or under discussion, and not yet in the code:

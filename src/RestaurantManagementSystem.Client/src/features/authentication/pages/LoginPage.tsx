@@ -11,15 +11,23 @@ import {
     Moon,
 } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
+import axios from 'axios'
 
 import { useAuth } from '../../../app/providers/AuthProvider'
 import { useTheme } from '../../../app/providers/ThemeProvider'
+import { useRestaurantSettings } from '../../../app/providers/RestaurantSettingsProvider'
+import { getImageUrl } from '../../../utils/imageUtils'
 import { getDefaultRoute } from '../utils/employeeRole.utils'
+import { getApiErrorMessage } from '../../../utils/apiError'
 
 function LoginPage() {
     const { login } = useAuth()
     const { t, i18n } = useTranslation()
     const { theme, toggleTheme } = useTheme()
+    const { settings } = useRestaurantSettings()
+    // Each restaurant sets its own name and logo in Settings; nothing is hard-coded.
+    const restaurantName = settings?.restaurantName ?? ''
+    const logoUrl = getImageUrl(settings?.logoUrl)
     const navigate = useNavigate()
 
     const [username, setUsername] = useState('')
@@ -58,8 +66,13 @@ function LoginPage() {
             navigate(getDefaultRoute(employee.role), {
                 replace: true,
             })
-        } catch {
-            setError(t('auth.invalidCredentials'))
+        } catch (loginError) {
+            // A wrong password is 401; anything else (offline, server down, too many tries) says so.
+            setError(
+                axios.isAxiosError(loginError) && loginError.response?.status === 401
+                    ? t('auth.invalidCredentials')
+                    : getApiErrorMessage(loginError, t('auth.invalidCredentials')),
+            )
         } finally {
             setIsSubmitting(false)
         }
@@ -73,7 +86,7 @@ function LoginPage() {
                 type="button"
                 onClick={toggleTheme}
                 className="absolute right-5 top-5 rounded-lg border border-black/10 bg-surface p-3 transition hover:bg-surface-light"
-                aria-label="Toggle theme"
+                aria-label={t('common.toggleTheme')}
             >
                 {theme === 'dark' ? <Sun size={20} /> : <Moon size={20} />}
             </button>
@@ -82,12 +95,20 @@ function LoginPage() {
 
                 {/* Brand */}
                 <div className="mb-8 flex flex-col items-center">
-                    <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-brand-yellow text-black">
-                        <Utensils size={32} />
-                    </div>
+                    {logoUrl ? (
+                        <img
+                            src={logoUrl}
+                            alt={restaurantName}
+                            className="mb-4 h-16 w-16 rounded-2xl object-cover"
+                        />
+                    ) : (
+                        <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-brand-yellow text-black">
+                            <Utensils size={32} />
+                        </div>
+                    )}
 
-                    <h1 className="text-3xl font-black tracking-tight text-brand-yellow">
-                        SHEFBURGER
+                    <h1 className="min-h-9 text-center text-3xl font-black tracking-tight text-brand-yellow">
+                        {restaurantName}
                     </h1>
 
                     <p className="mt-2 text-sm text-text-secondary">
@@ -225,7 +246,7 @@ function LoginPage() {
 
                 {/* Footer */}
                 <p className="mt-6 text-center text-xs text-text-secondary">
-                    SHEFBURGER © {new Date().getFullYear()}
+                    {restaurantName && `${restaurantName} © `}{new Date().getFullYear()}
                 </p>
 
             </div>

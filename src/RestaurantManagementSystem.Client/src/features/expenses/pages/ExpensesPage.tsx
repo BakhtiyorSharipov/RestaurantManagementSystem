@@ -1,6 +1,5 @@
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import axios from 'axios'
+import { useCallback, useMemo, useState } from 'react'
 import {
     CalendarDays,
     Check,
@@ -31,6 +30,8 @@ import type {
 } from '../types/expense.types'
 
 import type { PaginationResponse } from '../../../types/pagination.types'
+import { getApiErrorMessage as getErrorMessage } from '../../../utils/apiError'
+import { useLoadEffect } from '../../../hooks/useLoadEffect'
 
 type Tab = 'expenses' | 'categories'
 type CategoryStatus = 'all' | 'active' | 'inactive'
@@ -53,18 +54,6 @@ const emptyExpenseFilters: ExpenseFilters = {
     endDate: '',
     minAmount: '',
     maxAmount: '',
-}
-
-const getErrorMessage = (error: unknown, fallback: string): string => {
-    if (axios.isAxiosError(error)) {
-        const data = error.response?.data as
-            | { message?: string; title?: string; detail?: string }
-            | undefined
-
-        return data?.message ?? data?.detail ?? data?.title ?? fallback
-    }
-
-    return fallback
 }
 
 const formatAmount = (amount: number, language: string): string => {
@@ -236,17 +225,9 @@ const ExpensesPage = () => {
         }
     }, [t])
 
-    useEffect(() => {
-        void loadExpenses()
-    }, [loadExpenses])
-
-    useEffect(() => {
-        void loadCategories()
-    }, [loadCategories])
-
-    useEffect(() => {
-        void loadActiveCategories()
-    }, [loadActiveCategories])
+    useLoadEffect(loadExpenses)
+    useLoadEffect(loadCategories)
+    useLoadEffect(loadActiveCategories)
 
     const currentPageTotal = useMemo(() => {
         return expenses?.items.reduce(

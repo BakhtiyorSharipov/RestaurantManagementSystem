@@ -40,16 +40,17 @@ const routes: RouteObject[] = [
                 element: <AppLayout />,
                 children: [
                     {
-                        path: '/settings',
-                        element: <SettingsPage />,
-                    },
-                    {
                         element: (
                             <RoleProtectedRoute
                                 allowedRoles={['SystemAdmin', 'Admin']}
                             />
                         ),
                         children: [
+                            {
+                                // Restaurant settings are for owners, as in the menu and the API.
+                                path: '/settings',
+                                element: <SettingsPage />,
+                            },
                             {
                                 path: '/admin',
                                 element: <DashboardPage />,

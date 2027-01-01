@@ -1,6 +1,5 @@
 {
   "app": {
-    "name": "SHEFBURGER",
     "description": "Restaurant Management System"
   },
   "navigation": {
@@ -29,7 +28,24 @@
     "previous": "Previous",
     "yes": "Yes",
     "no": "No",
-    "unknown": "Unknown"
+    "unknown": "Unknown",
+    "actions": "Actions",
+    "activate": "Activate",
+    "active": "Active",
+    "allStatuses": "All statuses",
+    "apply": "Apply",
+    "close": "Close",
+    "createdAt": "Created",
+    "deactivate": "Deactivate",
+    "filters": "Filters",
+    "inactive": "Inactive",
+    "name": "Name",
+    "of": "of",
+    "page": "Page",
+    "reset": "Reset",
+    "saving": "Saving…",
+    "status": "Status",
+    "toggleTheme": "Toggle theme"
   },
   "auth": {
     "welcome": "Welcome!",
@@ -42,7 +58,8 @@
     "usernameMaxLength": "Username cannot exceed 100 characters.",
     "passwordRequired": "Password is required.",
     "invalidCredentials": "Invalid username or password.",
-    "login": "Sign in"
+    "login": "Sign in",
+    "serverUnreachable": "Cannot reach the server. You stay signed in; retrying…"
   },
   "cashier": {
     "title": "Cashier POS",
@@ -700,6 +717,39 @@
       "grossProfit": "Gross Profit",
       "expenses": "Expenses",
       "netProfit": "Net Profit"
+    }
+  },
+  "errors": {
+    "concurrency": "Someone else changed this at the same time. The screen was refreshed; check and try again.",
+    "network": "No connection to the server. Check the Wi-Fi and try again.",
+    "server": "The server had a problem. Try again in a moment.",
+    "tooManyAttempts": "Too many attempts. Wait a minute and try again."
+  },
+  "live": {
+    "reconnecting": "Live updates lost — reconnecting…"
+  },
+  "recovery": {
+    "title": "This screen couldn’t be displayed",
+    "body": "Turn off browser translation and reload. Check whether your last change was saved before repeating an order or payment.",
+    "reload": "Reload application"
+  },
+  "weather": {
+    "unavailable": "Weather unavailable",
+    "feelsLike": "Feels like {{temperature}}°C",
+    "windSpeed": "{{speed}} km/h",
+    "conditions": {
+      "clearSky": "Clear sky",
+      "clearNight": "Clear night",
+      "partlyCloudy": "Partly cloudy",
+      "overcast": "Overcast",
+      "foggy": "Foggy",
+      "drizzle": "Drizzle",
+      "rain": "Rain",
+      "snow": "Snow",
+      "rainShowers": "Rain showers",
+      "snowShowers": "Snow showers",
+      "thunderstorm": "Thunderstorm",
+      "unknown": "Unknown"
     }
   }
 }

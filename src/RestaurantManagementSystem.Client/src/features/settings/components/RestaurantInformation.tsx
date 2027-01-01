@@ -1,5 +1,5 @@
 
-import { useEffect, useState, type ChangeEvent } from 'react'
+import { useEffect, useMemo, useState, type ChangeEvent } from 'react'
 import { ImagePlus, Store, Upload, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
@@ -29,19 +29,20 @@ export default function RestaurantInformation({
                                                   disabled = false,
                                               }: RestaurantInformationProps) {
     const { t } = useTranslation()
-    const [previewUrl, setPreviewUrl] = useState<string | null>(null)
+    const [imageError, setImageError] = useState('')
+    const previewUrl = useMemo(
+        () => (selectedImage ? URL.createObjectURL(selectedImage) : null),
+        [selectedImage],
+    )
 
+    // Release the temporary preview URL when the image changes or the form closes.
     useEffect(() => {
-        if (!selectedImage) {
-            setPreviewUrl(null)
-            return
+        return () => {
+            if (previewUrl) {
+                URL.revokeObjectURL(previewUrl)
+            }
         }
-
-        const url = URL.createObjectURL(selectedImage)
-        setPreviewUrl(url)
-
-        return () => URL.revokeObjectURL(url)
-    }, [selectedImage])
+    }, [previewUrl])
 
     const handleImageChange = (event: ChangeEvent<HTMLInputElement>) => {
         const file = event.target.files?.[0] ?? null
@@ -49,11 +50,20 @@ export default function RestaurantInformation({
 
         const allowedTypes = ['image/jpeg', 'image/png', 'image/webp']
 
-        if (!allowedTypes.includes(file.type) || file.size > 5 * 1024 * 1024) {
+        // Say why a file is refused instead of ignoring it.
+        if (!allowedTypes.includes(file.type)) {
+            setImageError(t('products.validation.imageType'))
             event.target.value = ''
             return
         }
 
+        if (file.size > 5 * 1024 * 1024) {
+            setImageError(t('products.validation.imageSize'))
+            event.target.value = ''
+            return
+        }
+
+        setImageError('')
         onImageChange(file)
         event.target.value = ''
     }
@@ -115,6 +125,12 @@ export default function RestaurantInformation({
                                     className="hidden"
                                 />
                             </label>
+
+                            {imageError && (
+                                <p role="alert" className="text-sm text-red-500">
+                                    {imageError}
+                                </p>
+                            )}
 
                             {selectedImage && (
                                 <button
