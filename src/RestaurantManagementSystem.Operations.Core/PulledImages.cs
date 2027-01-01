@@ -31,12 +31,59 @@ public static class PulledImages
             .Where(f => f.Length == 2 && f[0] is "ghcr.io/bakhtiyorsharipov/rms-api" or "ghcr.io/bakhtiyorsharipov/rms-client" && Id.IsMatch(f[1]))
             .Select(f => f[1]).Distinct().Order(StringComparer.Ordinal).ToArray();
 
-    // A build pulled in the last two days may be a deployment that will retry on the next poll.
-    // Unreadable dates count as recent, so the image stays.
-    public static bool Recent(Func<string[], string> run, string id, DateTimeOffset now) =>
-        !DateTimeOffset.TryParse(run(["image", "inspect", "--format", "{{.Created}}", id]),
-            System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out var created) ||
-        now - created < TimeSpan.FromDays(2);
+    // An image downloaded in the last two days may belong to a deployment that will retry on the
+    // next poll; deleting it would mean downloading it again. Docker keeps no pull date, so each
+    // download is recorded in a small journal (RecordPull). Images not in the journal fall back to
+    // their build date. Unreadable dates count as recent, so the image stays.
+    public static bool Recent(Func<string[], string> run, string id, DateTimeOffset now, string? journalFolder = null)
+    {
+        if (journalFolder != null && ReadJournal(journalFolder).TryGetValue(id, out var pulled))
+            return now - pulled < TimeSpan.FromDays(2);
+
+        return !DateTimeOffset.TryParse(run(["image", "inspect", "--format", "{{.Created}}", id]),
+                System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out var created) ||
+            now - created < TimeSpan.FromDays(2);
+    }
+
+    private const string JournalName = "pulled-images.json";
+
+    public static void RecordPull(string journalFolder, string id, DateTimeOffset now)
+    {
+        try
+        {
+            Directory.CreateDirectory(journalFolder);
+            var entries = ReadJournal(journalFolder)
+                .Where(p => now - p.Value < TimeSpan.FromDays(30))
+                .ToDictionary(p => p.Key, p => p.Value);
+            entries[id] = now;
+            File.WriteAllText(Path.Combine(journalFolder, JournalName),
+                System.Text.Json.JsonSerializer.Serialize(entries.ToDictionary(p => p.Key, p => p.Value.ToString("O"))));
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            // The journal only protects downloads; without it the build-date rule still applies.
+        }
+    }
+
+    private static Dictionary<string, DateTimeOffset> ReadJournal(string journalFolder)
+    {
+        try
+        {
+            var path = Path.Combine(journalFolder, JournalName);
+            if (!File.Exists(path) || new FileInfo(path).Length > 65536) return [];
+            var raw = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(path)) ?? [];
+            var result = new Dictionary<string, DateTimeOffset>();
+            foreach (var (key, value) in raw)
+                if (DateTimeOffset.TryParse(value, System.Globalization.CultureInfo.InvariantCulture,
+                        System.Globalization.DateTimeStyles.RoundtripKind, out var time))
+                    result[key] = time;
+            return result;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            return [];
+        }
+    }
 
     public static int Release(Func<string[], string> run, string id, IReadOnlyCollection<string> expected)
     {

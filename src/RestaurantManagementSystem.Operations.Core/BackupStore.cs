@@ -121,6 +121,29 @@ public static class BackupStore
         return copy.Hash == source.Hash ? copy : throw new InvalidDataException();
     }
 
+    // Removes only the files a backup writes; anything unexpected keeps the folder for review.
+    internal static void Discard(string folder)
+    {
+        try
+        {
+            foreach (var name in Names.Append(Receipt))
+            {
+                var path = Path.Combine(folder, name);
+                if (File.Exists(path)) File.Delete(path);
+            }
+
+            if (Directory.Exists(folder) && !Directory.EnumerateFileSystemEntries(folder).Any())
+                Directory.Delete(folder);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            // Cleanup must never hide the original failure.
+        }
+    }
+
+    private static DateTime Stamp(string id) =>
+        DateTime.ParseExact(id[..23], "yyyy-MM-dd_HH-mm-ss-fff", System.Globalization.CultureInfo.InvariantCulture);
+
     internal static void Expire(BackupSnapshot old)
     {
         if (Verify(old.Folder).Hash != old.Hash) throw new InvalidDataException();
@@ -134,13 +157,23 @@ public static class BackupStore
     public const int KeepManual = 5;
 
     // Damaged folders are never counted or deleted. Returns false without deleting anything when the
-    // backup just created is not the newest, which means the PC clock went backwards.
-    // Each removed backup is added to removed, so the caller can log it.
+    // backup just created is not the newest of its kind, which means the PC clock went backwards.
+    // Each removed backup is added to removed, so the caller can log it. Backups dated more than a
+    // day ahead (made while the clock was wrong) are kept, named in futureDated, and left out of
+    // both the newest check and the counts, so one wrong date cannot stop rotation for good.
     internal static bool Rotate(string folder, string? created = null, List<string>? damaged = null,
-        List<string>? removed = null)
+        List<string>? removed = null, List<string>? futureDated = null, DateTime? now = null)
     {
-        var all = List(folder, damaged);
-        if (created != null && all.FirstOrDefault()?.Id != created) return false;
+        var limit = (now ?? DateTime.Now).AddDays(1);
+        var listed = List(folder, damaged);
+        var future = listed.Where(x => Stamp(x.Id) > limit).ToArray();
+        futureDated?.AddRange(future.Select(x => x.Id));
+        var all = listed.Except(future).ToArray();
+        if (created != null)
+        {
+            var kind = all.FirstOrDefault(x => x.Id == created)?.Kind;
+            if (kind == null || all.First(x => x.Kind == kind).Id != created) return false;
+        }
         foreach (var old in all.Where(x => x.Kind == "Nightly").Skip(KeepNightly)
             .Concat(all.Where(x => x.Kind == "PreRelease").Skip(KeepPreRelease))
             .Concat(all.Where(x => x.Kind == "Manual").Skip(KeepManual)))

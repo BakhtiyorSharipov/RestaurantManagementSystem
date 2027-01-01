@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -208,6 +208,7 @@ public sealed partial class Lifecycle(string root, string storage, IDockerComman
             if (!download) continue;
             Require(Field("RepoDigests").EnumerateArray().Any(x => x.GetString() == reference));
             images[service] = Image(reference);
+            PulledImages.RecordPull(Logs, images[service], DateTimeOffset.UtcNow);
         }
         return images;
     }

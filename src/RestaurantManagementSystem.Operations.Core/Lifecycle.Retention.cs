@@ -1,4 +1,4 @@
-﻿using System.Text.Json;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 
 namespace RestaurantManagementSystem.Operations.Core;
@@ -95,7 +95,7 @@ public sealed partial class Lifecycle
                 var keep = live.Values.Concat(prior.Values).Concat(plans.Select(p => p.Id)).ToHashSet();
                 foreach (var id in PulledImages.Images(Run))
                 {
-                    if (keep.Contains(id) || !Unused(id) || PulledImages.Recent(Run, id, DateTimeOffset.UtcNow)) continue;
+                    if (keep.Contains(id) || !Unused(id) || PulledImages.Recent(Run, id, DateTimeOffset.UtcNow, Logs)) continue;
                     var pulled = PulledImages.Releasable(Run, id);
                     if (pulled.Length == 0) continue;
                     Protect();

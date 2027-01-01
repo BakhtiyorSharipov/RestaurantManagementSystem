@@ -37,33 +37,43 @@ public sealed partial class Lifecycle
             Thread.Sleep(5);
         }
         Directory.CreateDirectory(folder);
-        var dump = Path.Combine(folder, "database.dump");
-        var file = $"/tmp/rms-{Guid.NewGuid():N}.dump";
         try
         {
-            Run("exec", db, "sh", "-c", "exec pg_dump -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\" -Fc -f \"$1\"", "sh", file);
-            Run("exec", db, "pg_restore", "--list", file);
-            Run("cp", $"{db}:{file}", dump);
-            CheckTransfer(db, file, BackupStore.Digest(dump));
-        }
-        finally { Run("exec", db, "rm", "-f", file); }
+            var dump = Path.Combine(folder, "database.dump");
+            var file = $"/tmp/rms-{Guid.NewGuid():N}.dump";
+            try
+            {
+                Run("exec", db, "sh", "-c", "exec pg_dump -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\" -Fc -f \"$1\"", "sh", file);
+                Run("exec", db, "pg_restore", "--list", file);
+                Run("cp", $"{db}:{file}", dump);
+                CheckTransfer(db, file, BackupStore.Digest(dump));
+            }
+            finally { Run("exec", db, "rm", "-f", file); }
 
-        var helper = VolumeHelper(false);
-        try
-        {
-            Run("start", helper);
-            Run("exec", helper, "tar", "-czf", "/tmp/uploads.tgz", "-C", "/files", ".");
-            Run("exec", helper, "gzip", "-t", "/tmp/uploads.tgz");
-            var archive = Path.Combine(folder, "uploads.tar.gz");
-            Run("cp", $"{helper}:/tmp/uploads.tgz", archive);
-            CheckTransfer(helper, "/tmp/uploads.tgz", BackupStore.Digest(archive));
-            CheckArchive(archive);
+            var helper = VolumeHelper(false);
+            try
+            {
+                Run("start", helper);
+                Run("exec", helper, "tar", "-czf", "/tmp/uploads.tgz", "-C", "/files", ".");
+                Run("exec", helper, "gzip", "-t", "/tmp/uploads.tgz");
+                var archive = Path.Combine(folder, "uploads.tar.gz");
+                Run("cp", $"{helper}:/tmp/uploads.tgz", archive);
+                CheckTransfer(helper, "/tmp/uploads.tgz", BackupStore.Digest(archive));
+                CheckArchive(archive);
+            }
+            finally { Run("rm", "-f", helper); }
+            var metadata = Compose(version, "images");
+            CheckMetadata(metadata);
+            BackupStore.Write(Path.Combine(folder, "images.txt"), metadata);
+            return BackupStore.Publish(folder, kind);
         }
-        finally { Run("rm", "-f", helper); }
-        var metadata = Compose(version, "images");
-        CheckMetadata(metadata);
-        BackupStore.Write(Path.Combine(folder, "images.txt"), metadata);
-        return BackupStore.Publish(folder, kind);
+        catch
+        {
+            // A half-written folder has no receipt, so rotation would never remove it, and the
+            // 15-minute retries could pile up many of them in one day.
+            BackupStore.Discard(folder);
+            throw;
+        }
     }
 
     internal static void CheckMetadata(string text)
@@ -144,12 +154,12 @@ public sealed partial class Lifecycle
     public void Nightly() => NightlyCore(DateTime.Now, item => ExternalCopies.Windows(storage).Execute("Nightly", source: item));
 
     [SupportedOSPlatform("windows")]
-    public string ScheduledBackup(TimeOnly at, Func<IEnumerable<string>>? rotateStaging) =>
+    public string ScheduledBackup(TimeOnly at, Action<Action<string>>? rotateStaging) =>
         NightlyCore(DateTime.Now, item => ExternalCopies.Windows(storage).Execute("Nightly", source: item),
             at, rotateStaging != null, rotateStaging);
 
     internal string NightlyCore(DateTime now, Action<BackupSnapshot> external, TimeOnly? at = null,
-        bool rotate = true, Func<IEnumerable<string>>? rotateStaging = null)
+        bool rotate = true, Action<Action<string>>? rotateStaging = null)
     {
         var today = now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         var log = Path.Combine(Logs, $"backup-{today}.log");
@@ -187,17 +197,27 @@ public sealed partial class Lifecycle
                 item = Backup(site.Version, "Nightly");
             }
             Require(item.Id.StartsWith(today + "_", StringComparison.Ordinal));
-            failure = "USB backup incomplete";
-            external(item);
+            // Local rotation runs before the USB copy: an unplugged drive must not stop old local
+            // backups from expiring, or the disk fills until backups and updates fail.
             failure = "Backup validation failed";
             var notes = new List<string>();
             var removed = new List<string>();
-            if (rotate && !BackupStore.Rotate(Backups, item.Id, new List<string>(), removed))
+            var future = new List<string>();
+            if (rotate && !BackupStore.Rotate(Backups, item.Id, new List<string>(), removed, future, now))
                 notes.Add("Rotation skipped: a newer backup exists. Check the PC date and time");
             // Written at once, so the log shows what was deleted even if a later step fails.
             foreach (var entry in removed) File.AppendAllText(log, $"Nightly removed expired backup: {entry}\n");
-            foreach (var entry in rotateStaging?.Invoke() ?? [])
-                File.AppendAllText(log, $"Nightly removed: {entry}\n");
+            foreach (var folder in future) notes.Add($"Backup dated in the future kept for review: {folder}. Check the PC date and time");
+            failure = "USB backup incomplete";
+            external(item);
+            failure = "Backup validation failed";
+            if (rotateStaging != null)
+            {
+                // Staging is the developer's test copy: its problems are reported as a warning and
+                // never fail the Production backup. Each removal is logged as it happens.
+                try { rotateStaging(line => File.AppendAllText(log, $"Nightly removed: {line}\n")); }
+                catch (Exception error) { notes.Add("Staging cleanup failed: " + LocalCommands.Summary(error.Message)); }
+            }
             foreach (var folder in damaged.Distinct()) notes.Add($"Damaged backup folder kept for review: {folder}");
             BackupStore.Write(marker, item.Id + mode, true);
             foreach (var note in notes) File.AppendAllText(log, $"Nightly warning: {note}\n");
