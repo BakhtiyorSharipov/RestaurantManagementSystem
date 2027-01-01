@@ -52,6 +52,14 @@ public class OrderEntityConfiguration : IEntityTypeConfiguration<OrderEntity>
 
         builder.HasIndex(x => x.CreatedAtUtc);
         builder.HasIndex(x => x.Status);
+        // Reports and dashboards filter on these.
+        builder.HasIndex(x => x.CompletedAtUtc);
+        builder.HasIndex(x => x.CancelledAtUtc);
+
+        // PostgreSQL xmin: a cashier and a cook changing the same order at once get a 409
+        // instead of silently overwriting each other's status.
+        builder.Property<uint>("RowVersion")
+            .IsRowVersion();
 
         builder.HasOne<EmployeeEntity>()
             .WithMany()

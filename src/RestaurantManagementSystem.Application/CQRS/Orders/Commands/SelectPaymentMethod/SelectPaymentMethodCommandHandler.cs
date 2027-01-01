@@ -31,7 +31,7 @@ public class SelectPaymentMethodCommandHandler(
         if (currentUser.Role == nameof(EmployeeRole.Cashier) &&
             order.CreatedBy != currentUser.Id)
         {
-            throw new UnauthorizedAccessException(
+            throw new ForbiddenException(
                 "You cannot modify another cashier's order.");
         }
 

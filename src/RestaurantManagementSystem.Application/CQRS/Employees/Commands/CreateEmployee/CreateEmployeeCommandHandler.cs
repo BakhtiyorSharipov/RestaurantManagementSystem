@@ -34,7 +34,7 @@ public class CreateEmployeeCommandHandler : IRequestHandler<CreateEmployeeComman
         var employee = new EmployeeEntity
         {
             Id = Guid.NewGuid(),
-            Username = request.Username,
+            Username = request.Username.Trim(),
             FullName = request.FullName.Trim(),
             PasswordHash = string.Empty,
             Role = request.Role,
@@ -66,13 +66,13 @@ public class CreateEmployeeCommandHandler : IRequestHandler<CreateEmployeeComman
     {
         if (!Enum.TryParse<EmployeeRole>(currentUser.Role, out var currentRole))
         {
-            throw new UnauthorizedAccessException("Invalid employee role.");
+            throw new ForbiddenException("Invalid employee role.");
         }
 
         if (currentRole != EmployeeRole.SystemAdmin &&
             currentRole != EmployeeRole.Admin)
         {
-            throw new UnauthorizedAccessException(
+            throw new ForbiddenException(
                 "You do not have permission to create employees.");
         }
 
@@ -80,7 +80,7 @@ public class CreateEmployeeCommandHandler : IRequestHandler<CreateEmployeeComman
             request.Role != EmployeeRole.Cashier &&
             request.Role != EmployeeRole.Cook)
         {
-            throw new UnauthorizedAccessException(
+            throw new ForbiddenException(
                 "Admins can only create Cashier and Cook employees.");
         }
 

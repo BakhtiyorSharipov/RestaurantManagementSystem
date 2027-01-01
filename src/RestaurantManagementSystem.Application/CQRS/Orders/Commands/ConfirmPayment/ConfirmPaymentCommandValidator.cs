@@ -11,6 +11,6 @@ public class ConfirmPaymentCommandValidator
             .NotEmpty();
 
         RuleFor(x => x.Request.TransactionReference)
-            .MaximumLength(200);
+            .MaximumLength(150);
     }
 }

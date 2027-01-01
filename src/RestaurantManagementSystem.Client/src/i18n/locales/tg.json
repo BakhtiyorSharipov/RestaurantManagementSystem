@@ -168,6 +168,7 @@
     "completeOrder": "Анҷом додани фармоиш",
     "cancellationReason": "Сабаби бекоркунӣ (ихтиёрӣ)",
     "cancellationPlaceholder": "Сабаби бекоркуниро ворид кунед...",
+    "cancellationReasonRequired": "Фармоиш аллакай пардохт шудааст, бинобар ин сабабро нависед.",
     "cancelOrder": "Бекор кардани фармоиш",
     "processing": "Дар ҳоли иҷро...",
     "orderInformation": "Маълумоти фармоиш",

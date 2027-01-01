@@ -29,7 +29,7 @@ public class ChangeEmployeeRoleQueryHandler : IRequestHandler<ChangeEmployeeRole
         if (!Enum.TryParse<EmployeeRole>(currentUser.Role, out var currentRole) ||
             currentRole != EmployeeRole.SystemAdmin)
         {
-            throw new UnauthorizedAccessException(
+            throw new ForbiddenException(
                 "Only SystemAdmin can change employee roles.");
         }
 
@@ -43,16 +43,45 @@ public class ChangeEmployeeRoleQueryHandler : IRequestHandler<ChangeEmployeeRole
             throw new KeyNotFoundException("Employee not found.");
         }
 
+        if (employee.Id == currentUser.Id)
+        {
+            throw new InvalidOperationException("You cannot change your own role.");
+        }
+
+        if (employee.Role == request.Request.Role)
+        {
+            return ToDto(employee);
+        }
+
+        if (employee.Role == EmployeeRole.SystemAdmin && employee.IsActive)
+        {
+            var activeSystemAdminCount = await _context.Employees
+                .CountAsync(
+                    existingEmployee =>
+                        existingEmployee.Role == EmployeeRole.SystemAdmin &&
+                        existingEmployee.IsActive,
+                    cancellationToken);
+
+            if (activeSystemAdminCount <= 1)
+            {
+                throw new InvalidOperationException(
+                    "The last active SystemAdmin cannot lose that role.");
+            }
+        }
+
         employee.Role = request.Request.Role;
         employee.TokenVersion++;
 
         await _context.SaveChangesAsync(cancellationToken);
 
-        return new EmployeeDto(
+        return ToDto(employee);
+    }
+
+    private static EmployeeDto ToDto(Domain.Entities.EmployeeEntity employee) =>
+        new(
             employee.Id,
             employee.Username,
             employee.FullName,
             employee.Role.ToString(),
             employee.IsActive);
-    }
 }

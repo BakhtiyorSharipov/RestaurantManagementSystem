@@ -35,7 +35,7 @@ public class GetCurrentUserQueryHandler
 
         if (employee == null)
         {
-            throw new UnauthorizedAccessException("User is not active or does not exist.");
+            throw new AuthenticationFailedException("User is not active or does not exist.");
         }
 
         return new EmployeeDto(

@@ -29,13 +29,13 @@ public class GetEmployeesQueryHandler
 
         if (!Enum.TryParse<EmployeeRole>(currentUser.Role, out var currentRole))
         {
-            throw new UnauthorizedAccessException("Invalid user role.");
+            throw new ForbiddenException("Invalid user role.");
         }
 
         if (currentRole != EmployeeRole.SystemAdmin &&
             currentRole != EmployeeRole.Admin)
         {
-            throw new UnauthorizedAccessException(
+            throw new ForbiddenException(
                 "You do not have permission to view employees.");
         }
 

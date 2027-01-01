@@ -26,7 +26,7 @@ public class JwtTokenGenerator : IJwtTokenGenerator
         }
     }
 
-    public string GenerateToken(EmployeeEntity employee)
+    public (string Token, DateTimeOffset ExpiresAt) GenerateToken(EmployeeEntity employee)
     {
         List<Claim> claims =
         [
@@ -67,6 +67,6 @@ public class JwtTokenGenerator : IJwtTokenGenerator
             expires: expiration,
             signingCredentials: credentials);
 
-        return new JwtSecurityTokenHandler().WriteToken(token);
+        return (new JwtSecurityTokenHandler().WriteToken(token), new DateTimeOffset(expiration, TimeSpan.Zero));
     }
 }

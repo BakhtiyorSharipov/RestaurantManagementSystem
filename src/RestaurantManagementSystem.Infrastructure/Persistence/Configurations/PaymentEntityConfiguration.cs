@@ -38,7 +38,12 @@ public class PaymentEntityConfiguration : IEntityTypeConfiguration<PaymentEntity
             .HasForeignKey(x => x.ConfirmedBy)
             .OnDelete(DeleteBehavior.Restrict);
 
-        builder.HasIndex(x => x.OrderId);
+        // Each order has exactly one payment; reports join on it and would double-count otherwise.
+        builder.HasIndex(x => x.OrderId)
+            .IsUnique();
+
+        builder.Property<uint>("RowVersion")
+            .IsRowVersion();
 
         builder.ToTable(table =>
         {

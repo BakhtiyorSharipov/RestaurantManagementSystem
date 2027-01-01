@@ -4,5 +4,5 @@ namespace RestaurantManagementSystem.Application.Interfaces.Authentication;
 
 public interface IJwtTokenGenerator
 {
-    string GenerateToken(EmployeeEntity employee);
+    (string Token, DateTimeOffset ExpiresAt) GenerateToken(EmployeeEntity employee);
 }

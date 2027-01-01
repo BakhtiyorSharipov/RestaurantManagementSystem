@@ -32,8 +32,8 @@ public class UpdateEmployeeQueryHandler : IRequestHandler<UpdateEmployeeCommand,
             request,
             cancellationToken);
         
-        employee.Username = request.Request.Username;
-        employee.FullName = request.Request.FullName;
+        employee.Username = request.Request.Username.Trim();
+        employee.FullName = request.Request.FullName.Trim();
 
         await _context.SaveChangesAsync(cancellationToken);
 
@@ -52,13 +52,13 @@ public class UpdateEmployeeQueryHandler : IRequestHandler<UpdateEmployeeCommand,
     {
         if (!Enum.TryParse<EmployeeRole>(currentUser.Role, out var currentRole))
         {
-            throw new UnauthorizedAccessException("Invalid user role.");
+            throw new ForbiddenException("Invalid user role.");
         }
 
         if (currentRole != EmployeeRole.SystemAdmin &&
             currentRole != EmployeeRole.Admin)
         {
-            throw new UnauthorizedAccessException(
+            throw new ForbiddenException(
                 "You do not have permission to update employees.");
         }
 

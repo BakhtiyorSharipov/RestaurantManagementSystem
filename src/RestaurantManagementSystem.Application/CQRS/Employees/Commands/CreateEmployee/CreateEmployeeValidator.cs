@@ -12,11 +12,12 @@ public class CreateEmployeeValidator : AbstractValidator<CreateEmployeeCommand>
 
         RuleFor(x => x.FullName)
             .NotEmpty()
-            .MaximumLength(200);
+            .MaximumLength(150);
 
         RuleFor(x => x.Password)
             .NotEmpty()
-            .MinimumLength(8);
+            .MinimumLength(8)
+            .MaximumLength(128);
 
         RuleFor(x => x.Role)
             .IsInEnum();

@@ -3,7 +3,6 @@ using Microsoft.EntityFrameworkCore;
 using RestaurantManagementSystem.Application.Interfaces.Authentication;
 using RestaurantManagementSystem.Application.Interfaces.Data;
 using RestaurantManagementSystem.Application.Responses.Dashboard;
-using RestaurantManagementSystem.Application.Responses.Dtos;
 using RestaurantManagementSystem.Application.Services.Dashboard;
 using RestaurantManagementSystem.Domain.Enums;
 
@@ -23,7 +22,7 @@ public class GetDashboardBreakdownQueryHandler(
         if (currentUser.Role != nameof(EmployeeRole.Admin) &&
             currentUser.Role != nameof(EmployeeRole.SystemAdmin))
         {
-            throw new UnauthorizedAccessException(
+            throw new ForbiddenException(
                 "You are not authorized to access the dashboard.");
         }
 

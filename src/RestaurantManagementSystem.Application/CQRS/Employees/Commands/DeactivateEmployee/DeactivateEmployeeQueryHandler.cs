@@ -29,7 +29,7 @@ public class DeactivateEmployeeQueryHandler : IRequestHandler<DeactivateEmployee
             (currentRole != EmployeeRole.SystemAdmin &&
              currentRole != EmployeeRole.Admin))
         {
-            throw new UnauthorizedAccessException(
+            throw new ForbiddenException(
                 "You do not have permission to deactivate employees.");
         }
 

@@ -34,7 +34,7 @@ public class ResetEmployeePasswordCommandHandler
             (currentRole != EmployeeRole.SystemAdmin &&
              currentRole != EmployeeRole.Admin))
         {
-            throw new UnauthorizedAccessException(
+            throw new ForbiddenException(
                 "You do not have permission to reset employee passwords.");
         }
 

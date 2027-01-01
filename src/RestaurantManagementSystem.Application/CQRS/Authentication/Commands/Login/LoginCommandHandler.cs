@@ -4,6 +4,7 @@ using RestaurantManagementSystem.Application.Interfaces.Authentication;
 using RestaurantManagementSystem.Application.Interfaces.Data;
 using RestaurantManagementSystem.Application.Responses.Authentication;
 using RestaurantManagementSystem.Application.Responses.Dtos;
+using RestaurantManagementSystem.Domain.Entities;
 
 namespace RestaurantManagementSystem.Application.CQRS.Authentication.Commands.Login;
 
@@ -12,6 +13,8 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, LoginResponse>
     private readonly IRestaurantDbContext _context;
     private readonly IPasswordService _passwordService;
     private readonly IJwtTokenGenerator _jwtTokenGenerator;
+
+    private static EmployeeEntity? _timingDummy;
 
     public LoginCommandHandler(
         IRestaurantDbContext context,
@@ -32,30 +35,38 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, LoginResponse>
                 employee => employee.Username == request.Username,
                 cancellationToken);
 
-        if (employee == null || !employee.IsActive)
-        {
-            throw new UnauthorizedAccessException("Invalid username or password.");
-        }
-
+        // Always run one hash check, so response time does not reveal which usernames exist.
         bool isPasswordValid = _passwordService.VerifyPassword(
-            employee,
+            employee ?? TimingDummy(),
             request.Password);
 
-        if (!isPasswordValid)
+        if (employee == null || !employee.IsActive || !isPasswordValid)
         {
-            throw new UnauthorizedAccessException("Invalid username or password.");
+            throw new AuthenticationFailedException("Invalid username or password.");
         }
 
-        string accessToken = _jwtTokenGenerator.GenerateToken(employee);
+        var (accessToken, expiresAt) = _jwtTokenGenerator.GenerateToken(employee);
 
         return new LoginResponse(
             accessToken,
-            DateTimeOffset.UtcNow.AddMinutes(30),
+            expiresAt,
             new EmployeeDto(
                 employee.Id,
                 employee.Username,
                 employee.FullName,
                 employee.Role.ToString(),
                 employee.IsActive));
+    }
+
+    private EmployeeEntity TimingDummy()
+    {
+        if (_timingDummy is null)
+        {
+            var dummy = new EmployeeEntity { Username = string.Empty, FullName = string.Empty };
+            dummy.PasswordHash = _passwordService.HashPassword(dummy, Guid.NewGuid().ToString("N"));
+            _timingDummy = dummy;
+        }
+
+        return _timingDummy;
     }
 }

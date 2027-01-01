@@ -21,6 +21,6 @@ public class ReportDateRangeCalculatorTests
         var day = new DateOnly(2026, 1, 1);
         var request = new ReportDateRangeRequest(day, day.AddDays(-1));
 
-        Assert.Throws<ArgumentException>(() => ReportDateRangeCalculator.Calculate(request));
+        Assert.Throws<FluentValidation.ValidationException>(() => ReportDateRangeCalculator.Calculate(request));
     }
 }

@@ -28,7 +28,7 @@ public class GetProductByIdQueryHandler(
 
         if (!isManager && !isEmployee)
         {
-            throw new UnauthorizedAccessException(
+            throw new ForbiddenException(
                 "You are not allowed to view products.");
         }
 

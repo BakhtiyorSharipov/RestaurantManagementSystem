@@ -5,8 +5,7 @@ namespace RestaurantManagementSystem.Application.Services.Dashboard;
 
 public static class DashboardPeriodCalculator
 {
-    private static readonly TimeZoneInfo BusinessTimeZone =
-        TimeZoneInfo.FindSystemTimeZoneById("Asia/Dushanbe");
+    private static readonly TimeZoneInfo BusinessTimeZone = BusinessClock.TimeZone;
 
     public static DashboardPeriodRange Calculate(DashboardPeriod period)
     {

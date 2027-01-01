@@ -36,6 +36,8 @@ public class GetOrderByIdQueryHandler(
             throw new KeyNotFoundException("Order not found.");
         }
 
+        var showCost = currentUser.Role != nameof(EmployeeRole.Cashier);
+
         var items = await context.OrderItems
             .AsNoTracking()
             .Where(x => x.OrderId == order.Id)
@@ -43,7 +45,7 @@ public class GetOrderByIdQueryHandler(
                 x.ProductId,
                 x.ProductName,
                 x.UnitPrice,
-                x.UnitCost,
+                showCost ? x.UnitCost : 0m,
                 x.Quantity,
                 x.LineTotal,
                 x.SendToKitchen,

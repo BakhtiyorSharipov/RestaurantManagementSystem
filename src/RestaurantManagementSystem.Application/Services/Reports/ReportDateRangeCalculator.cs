@@ -4,15 +4,18 @@ namespace RestaurantManagementSystem.Application.Services.Reports;
 
 public static class ReportDateRangeCalculator
 {
-    private static readonly TimeZoneInfo BusinessTimeZone =
-        TimeZoneInfo.FindSystemTimeZoneById("Asia/Dushanbe");
+    private static readonly TimeZoneInfo BusinessTimeZone =BusinessClock.TimeZone;
 
     public static ReportDateRange Calculate(ReportDateRangeRequest request)
     {
         if (request.FromDate > request.ToDate)
         {
-            throw new ArgumentException(
-                "FromDate cannot be later than ToDate.");
+            throw new FluentValidation.ValidationException(new[]
+            {
+                new FluentValidation.Results.ValidationFailure(
+                    nameof(request.FromDate),
+                    "FromDate cannot be later than ToDate.")
+            });
         }
 
         DateOnly endDateExclusive = request.ToDate.AddDays(1);

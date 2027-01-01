@@ -4,6 +4,7 @@ using RestaurantManagementSystem.Application.Enums;
 using RestaurantManagementSystem.Application.Interfaces.Authentication;
 using RestaurantManagementSystem.Application.Interfaces.Data;
 using RestaurantManagementSystem.Application.Responses.Dashboard;
+using RestaurantManagementSystem.Application.Services;
 using RestaurantManagementSystem.Application.Services.Dashboard;
 using RestaurantManagementSystem.Domain.Enums;
 
@@ -14,8 +15,7 @@ public class GetDashboardSalesTrendQueryHandler(
     IUserDataProvider userDataProvider)
     : IRequestHandler<GetDashboardSalesTrendQuery, DashboardSalesTrendDto>
 {
-    private static readonly TimeZoneInfo BusinessTimeZone =
-        TimeZoneInfo.FindSystemTimeZoneById("Asia/Dushanbe");
+    private static readonly TimeZoneInfo BusinessTimeZone =BusinessClock.TimeZone;
 
     public async Task<DashboardSalesTrendDto> Handle(
         GetDashboardSalesTrendQuery request,
@@ -26,7 +26,7 @@ public class GetDashboardSalesTrendQueryHandler(
         if (currentUser.Role != nameof(EmployeeRole.Admin) &&
             currentUser.Role != nameof(EmployeeRole.SystemAdmin))
         {
-            throw new UnauthorizedAccessException(
+            throw new ForbiddenException(
                 "You are not authorized to access the dashboard.");
         }
 

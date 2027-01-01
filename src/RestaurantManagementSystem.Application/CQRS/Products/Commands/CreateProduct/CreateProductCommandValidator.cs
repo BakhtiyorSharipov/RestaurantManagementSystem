@@ -15,11 +15,21 @@ public class CreateProductCommandValidator
             .NotEmpty()
             .MaximumLength(150);
 
+        // Money is stored as numeric(18,2); more decimals would be rounded silently.
         RuleFor(x => x.Request.Price)
-            .GreaterThan(0);
+            .GreaterThan(0)
+            .PrecisionScale(18, 2, true);
 
         RuleFor(x => x.Request.UnitCost)
-            .GreaterThanOrEqualTo(0);
+            .GreaterThanOrEqualTo(0)
+            .PrecisionScale(18, 2, true);
+
+        // The database allows each option name once per type for a product.
+        RuleFor(x => x.Request.Options)
+            .Must(options => options == null || options
+                .GroupBy(option => ((option.Name ?? string.Empty).Trim().ToUpperInvariant(), option.Type))
+                .All(group => group.Count() == 1))
+            .WithMessage("Each option name can be used only once per option type.");
         
         RuleForEach(x => x.Request.Options)
             .ChildRules(option =>
@@ -32,7 +42,8 @@ public class CreateProductCommandValidator
                     .IsInEnum();
 
                 option.RuleFor(x => x.AdditionalPrice)
-                    .GreaterThanOrEqualTo(0);
+                    .GreaterThanOrEqualTo(0)
+                    .PrecisionScale(18, 2, true);
 
                 option.RuleFor(x => x.AdditionalPrice)
                     .Equal(0)

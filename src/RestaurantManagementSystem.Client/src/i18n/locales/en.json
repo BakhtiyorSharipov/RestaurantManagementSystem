@@ -167,6 +167,7 @@
     "completeOrder": "Complete Order",
     "cancellationReason": "Cancellation Reason (optional)",
     "cancellationPlaceholder": "Enter cancellation reason...",
+    "cancellationReasonRequired": "A reason is required because this order is already paid.",
     "cancelOrder": "Cancel Order",
     "processing": "Processing...",
     "orderInformation": "Order Information",

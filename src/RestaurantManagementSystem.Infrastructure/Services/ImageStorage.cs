@@ -35,6 +35,10 @@ public class ImageStorage(
         }
     }
 
+    // Upload problems are the user's to fix, so they are returned as 400 validation errors.
+    private static FluentValidation.ValidationException Invalid(string message) =>
+        new(new[] { new FluentValidation.Results.ValidationFailure("Image", message) });
+
     public async Task<string> SaveAsync(
         IFormFile image,
         CancellationToken cancellationToken)
@@ -42,10 +46,10 @@ public class ImageStorage(
         ArgumentNullException.ThrowIfNull(image);
 
         if (image.Length == 0)
-            throw new ArgumentException("Image cannot be empty.");
+            throw Invalid("Image cannot be empty.");
 
         if (image.Length > MaxFileSize)
-            throw new ArgumentException("Image size cannot exceed 5 MB.");
+            throw Invalid("Image size cannot exceed 5 MB.");
 
         var contentType = image.ContentType
             .Split(';')[0]
@@ -53,20 +57,19 @@ public class ImageStorage(
             .ToLowerInvariant();
 
         if (!AllowedMimeTypes.TryGetValue(contentType, out var extensionsForMime))
-            throw new ArgumentException("Only JPEG, PNG, and WebP images are allowed.");
+            throw Invalid("Only JPEG, PNG, and WebP images are allowed.");
 
         var extension = Path.GetExtension(image.FileName).ToLowerInvariant();
 
         if (!extensionsForMime.Contains(extension))
-            throw new ArgumentException("Image file extension does not match its content type.");
+            throw Invalid("Image file extension does not match its content type.");
 
         var detectedExtension = await DetectImageExtensionAsync(image, cancellationToken);
 
         if (detectedExtension is null)
-            throw new ArgumentException("The uploaded file is not a valid JPEG, PNG, or WebP image.");
+            throw Invalid("The uploaded file is not a valid JPEG, PNG, or WebP image.");
 
-        // Optional: if you want to reject mismatched extensions (e.g., .png bytes named .jpg),
-        // uncomment the check below; otherwise use detectedExtension so renamed files still save.
+        // Save with the extension of the real content, so a renamed file still gets a correct name.
         var saveExtension = detectedExtension;
 
         Directory.CreateDirectory(UploadPath);

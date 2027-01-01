@@ -204,6 +204,10 @@ function OrderDetailsPage() {
     }
 
     const isTerminal = order.status === 4 || order.status === 5
+    // The API requires a reason once money has been taken (any status after PendingPayment).
+    const needsCancellationReason = order.status !== 0
+    const cancellationReasonMissing =
+        needsCancellationReason && cancellationReason.trim() === ''
 
     const canPrintReceipt =
         (isAdmin || isCashier) &&
@@ -330,12 +334,19 @@ function OrderDetailsPage() {
                                         disabled={isProcessing}
                                         rows={2}
                                         placeholder={t('orderDetails.cancellationPlaceholder')}
+                                        maxLength={500}
                                         className="w-full rounded-lg border border-[var(--color-surface-light)] bg-[var(--color-background)] p-3 outline-none focus:border-brand-yellow disabled:opacity-50"
                                     />
 
+                                    {cancellationReasonMissing && (
+                                        <p className="text-sm text-[var(--color-text-secondary)]">
+                                            {t('orderDetails.cancellationReasonRequired')}
+                                        </p>
+                                    )}
+
                                     <button
                                         onClick={() => void handleCancel()}
-                                        disabled={isProcessing}
+                                        disabled={isProcessing || cancellationReasonMissing}
                                         className="flex items-center gap-2 rounded-lg bg-red-600 px-4 py-2 font-semibold text-white disabled:opacity-50"
                                     >
                                         <XCircle size={18} />

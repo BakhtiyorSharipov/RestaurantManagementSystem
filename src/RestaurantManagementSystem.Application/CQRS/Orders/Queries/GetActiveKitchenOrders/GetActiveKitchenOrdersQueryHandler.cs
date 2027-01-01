@@ -2,6 +2,7 @@ using MediatR;
 using Microsoft.EntityFrameworkCore;
 using RestaurantManagementSystem.Application.Interfaces.Data;
 using RestaurantManagementSystem.Application.Responses.Orders;
+using RestaurantManagementSystem.Application.Services;
 using RestaurantManagementSystem.Domain.Enums;
 
 namespace RestaurantManagementSystem.Application.CQRS.Orders.Queries.GetActiveKitchenOrders;
@@ -14,8 +15,11 @@ public class GetActiveKitchenOrdersQueryHandler(
         GetActiveKitchenOrdersQuery query,
         CancellationToken cancellationToken)
     {
+        var oldestBusinessDate = BusinessClock.Today().AddDays(-1);
+
         var orders = await context.Orders
             .AsNoTracking()
+            .Where(x => x.BusinessDate >= oldestBusinessDate)
             .Where(x =>
                 x.Status == OrderStatus.Paid ||
                 x.Status == OrderStatus.Preparing ||
