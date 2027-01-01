@@ -1,4 +1,4 @@
-﻿using RestaurantManagementSystem.Manager.Core;
+using RestaurantManagementSystem.Manager.Core;
 using RestaurantManagementSystem.Operations.Core;
 using System.Globalization;
 
@@ -65,17 +65,20 @@ internal static class ScheduledRunner
                 return 0;
             }
 
-            async Task Cleanup(Care action)
+            // Returns what the cleanup removed, for the nightly log.
+            async Task<IReadOnlyList<string>> Cleanup(Care action)
             {
                 var preview = new List<string>();
                 // Read Staging Compose from the dedicated master checkout when deployment has created it.
                 var checkout = DeploymentCheckout.Location();
                 var stage = Operations.Create(root, Dashboard.Version(root), preview.Add, Directory.Exists(checkout) ? checkout : null);
                 await stage.Maintain(action, null, null, false, null);
-                if (!preview.Any(x => x.StartsWith("Plan ", StringComparison.Ordinal))) return;
+                if (!preview.Any(x => x.StartsWith("Plan ", StringComparison.Ordinal))) return [];
                 var token = preview.Single(x => x.StartsWith("Review ", StringComparison.Ordinal))[7..];
                 tasks.VerifyRunning(plan);
+                var start = preview.Count;
                 await stage.Maintain(action, null, null, false, token);
+                return preview.Skip(start).Where(x => x.StartsWith("Removed", StringComparison.Ordinal)).ToList();
             }
 
             Exception? production = null;

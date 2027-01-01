@@ -53,10 +53,14 @@ Use **Test restore** for an isolated recovery drill.
 | --- | ---: | --- |
 | Production nightly | 5 | Valid Nightly receipts |
 | Production before a release | 3 | Valid PreRelease receipts from a managed release |
+| Production manual | 5 | Valid Manual receipts ("Back up now" in Manager, and Setup's own backups) |
 | Staging | 2 | Successful updater release records with matching running images |
 
-Retention runs only after a validated nightly backup for that day. Manual and
-older unclassified Production backups remain outside the policy. Pre-release
+Retention runs only after a validated nightly backup for that day. Older backups
+without a receipt remain outside the policy and are never deleted automatically.
+Each deleted backup is written to that day's `backup-YYYY-MM-DD.log` as
+`Nightly removed expired backup: <kind> <folder>` (Staging: `Nightly removed:
+Removed expired Staging backup <folder>`), so you can check afterwards what went. Pre-release
 backups are classified before migration so a failed deployment still has a
 recovery point. Counts can exceed limits until the next maintenance run.
 Automatic maintenance never prunes Docker images, caches or volumes.
