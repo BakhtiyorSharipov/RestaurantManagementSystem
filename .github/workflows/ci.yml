@@ -44,6 +44,7 @@ jobs:
           cache: npm
           cache-dependency-path: src/RestaurantManagementSystem.Client/package-lock.json
       - run: npm ci
+      - run: npm run lint
       - run: npm run build
 
   staging-config:
