@@ -10,6 +10,14 @@ export interface SalesReportDto {
     completedOrdersCount: number
     cancelledOrdersCount: number
     averageOrderValue: number
+    byPayment: SalesByPaymentDto[] | null
+}
+
+export interface SalesByPaymentDto {
+    method: number | null
+    provider: string | null
+    ordersCount: number
+    amount: number
 }
 
 export interface TopProductsReportDto {

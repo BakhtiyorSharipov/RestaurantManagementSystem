@@ -2,7 +2,8 @@
 // Enums represented as strings in frontend selections
 export type OrderType = 'DineIn' | 'Takeaway' | 'Delivery'
 
-export type PaymentMethod = 'Cash' | 'QR'
+// NonCash: card, transfer, QR or wallet apps (value 1, formerly "QR").
+export type PaymentMethod = 'Cash' | 'NonCash'
 
 export type OrderStatus =
     | 'PendingPayment'
@@ -26,7 +27,7 @@ export const OrderTypeValue: Record<OrderType, number> = {
 
 export const PaymentMethodValue: Record<PaymentMethod, number> = {
     Cash: 0,
-    QR: 1,
+    NonCash: 1,
 }
 
 export const OrderStatusValue: Record<OrderStatus, number> = {
@@ -63,6 +64,7 @@ export interface CreateOrderItemRequest {
     productId: string
     quantity: number
     options: CreateOrderItemOptionRequest[]
+    note?: string | null
 }
 
 export interface CreateOrderRequest {
@@ -74,6 +76,12 @@ export interface CreateOrderRequest {
     items: CreateOrderItemRequest[]
     /** Same value on a retry returns the order already created instead of a duplicate. */
     clientRequestId?: string
+    tableNumber?: string | null
+}
+
+// Replace the lines of an order that is still awaiting payment (keeps its number).
+export interface UpdateOrderItemsRequest {
+    items: CreateOrderItemRequest[]
 }
 
 export interface CreateOrderItemOptionResponse {
@@ -90,6 +98,7 @@ export interface CreateOrderItemResponse {
     lineTotal: number
     sendToKitchen: boolean
     options: CreateOrderItemOptionResponse[]
+    note: string | null
 }
 
 export interface CreateOrderPaymentResponse {
@@ -107,11 +116,14 @@ export interface CreateOrderResponse {
     items: CreateOrderItemResponse[]
     payment: CreateOrderPaymentResponse
     createdAtUtc: string
+    tableNumber: string | null
 }
 
 // Select payment method
 export interface SelectPaymentMethodRequest {
     method: number
+    /** Non-cash only: one of the providers set up in Settings. */
+    provider?: string | null
 }
 
 export interface SelectPaymentMethodResponse {
@@ -120,11 +132,14 @@ export interface SelectPaymentMethodResponse {
     method: number
     status: number
     amount: number
+    provider: string | null
 }
 
 // Confirm payment
 export interface ConfirmPaymentRequest {
     transactionReference: string | null
+    /** Cash only: what the customer handed over; the change is saved with the payment. */
+    amountReceived?: number | null
 }
 
 export interface ConfirmPaymentResponse {
@@ -135,6 +150,9 @@ export interface ConfirmPaymentResponse {
     method: number
     amount: number
     paidAtUtc: string
+    provider?: string | null
+    amountReceived?: number | null
+    changeGiven?: number | null
 }
 
 // Orders list
@@ -176,6 +194,7 @@ export interface GetOrderItemResponse {
     lineTotal: number
     sendToKitchen: boolean
     options: GetOrderItemOptionResponse[]
+    note: string | null
 }
 
 export interface GetOrderPaymentResponse {
@@ -185,6 +204,9 @@ export interface GetOrderPaymentResponse {
     transactionReference: string | null
     createdAtUtc: string
     confirmedAtUtc: string | null
+    provider: string | null
+    amountReceived: number | null
+    changeGiven: number | null
 }
 
 export interface GetOrderByIdResponse {
@@ -205,6 +227,7 @@ export interface GetOrderByIdResponse {
     completedAtUtc: string | null
     cancelledAtUtc: string | null
     cancellationReason: string | null
+    tableNumber: string | null
 }
 
 // Update order status

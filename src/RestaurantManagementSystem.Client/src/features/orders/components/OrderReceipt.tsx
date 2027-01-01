@@ -40,7 +40,7 @@ function OrderReceipt({ order, settings }: Props) {
 
     const paymentMethodLabels: Record<number, string> = {
         0: t('cashier.cash'),
-        1: t('cashier.qrPayment'),
+        1: t('cashier.nonCash'),
     }
 
     const logoUrl = getImageUrl(settings?.logoUrl)
@@ -81,6 +81,7 @@ function OrderReceipt({ order, settings }: Props) {
                 <p>
                     {t('receipt.orderType')}:{' '}
                     {orderTypeLabels[order.orderType] ?? t('common.unknown')}
+                    {order.tableNumber && ` · ${t('cashier.table')} ${order.tableNumber}`}
                 </p>
 
                 {order.customerName && (
@@ -121,6 +122,8 @@ function OrderReceipt({ order, settings }: Props) {
                             {item.quantity} × {formatCurrency(item.unitPrice)}
                         </p>
 
+                        {item.note && <p className="receipt-option">“{item.note}”</p>}
+
                         {item.options?.map((option, optionIndex) => (
                             <p
                                 key={`${option.optionName}-${optionIndex}`}
@@ -152,7 +155,15 @@ function OrderReceipt({ order, settings }: Props) {
                             ? '-'
                             : paymentMethodLabels[order.payment.method] ??
                             t('common.unknown')}
+                        {order.payment.provider && ` (${order.payment.provider})`}
                     </p>
+
+                    {order.payment.amountReceived != null && (
+                        <p>
+                            {t('cashier.amountReceived')}: {formatCurrency(order.payment.amountReceived)} ·{' '}
+                            {t('cashier.change')}: {formatCurrency(order.payment.changeGiven ?? 0)}
+                        </p>
+                    )}
 
                     <p>
                         {t('receipt.paymentStatus')}: {t('cashier.paymentSucceeded')}

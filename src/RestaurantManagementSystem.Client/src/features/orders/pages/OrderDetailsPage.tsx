@@ -226,7 +226,7 @@ function OrderDetailsPage() {
 
     const paymentMethodLabels: Record<number, string> = {
         0: t('cashier.cash'),
-        1: t('cashier.qrPayment'),
+        1: t('cashier.nonCash'),
     }
 
     const paymentStatusLabels: Record<number, string> = {
@@ -330,12 +330,12 @@ function OrderDetailsPage() {
                                         {t('orderDetails.payWith', { method: t('cashier.cash') })}
                                     </button>
                                     <button
-                                        onClick={() => void handlePay('QR')}
+                                        onClick={() => void handlePay('NonCash')}
                                         disabled={isProcessing}
                                         className="flex items-center gap-2 rounded-lg bg-sky-600 px-4 py-3 font-semibold text-white disabled:opacity-50"
                                     >
                                         <CheckCircle size={18} />
-                                        {t('orderDetails.payWith', { method: t('cashier.qrPayment') })}
+                                        {t('orderDetails.payWith', { method: t('cashier.nonCash') })}
                                     </button>
                                 </>
                             )}
@@ -431,6 +431,7 @@ function OrderDetailsPage() {
                                 </span>
                                 <span>
                                     {orderTypeLabels[order.orderType] ?? t('common.unknown')}
+                                    {order.tableNumber && ` · ${t('cashier.table')} ${order.tableNumber}`}
                                 </span>
                             </div>
 
@@ -494,8 +495,21 @@ function OrderDetailsPage() {
                                         {order.payment.method === null
                                             ? '-'
                                             : paymentMethodLabels[order.payment.method] ?? t('common.unknown')}
+                                        {order.payment.provider && ` · ${order.payment.provider}`}
                                     </span>
                                 </div>
+
+                                {order.payment.amountReceived != null && (
+                                    <div className="flex justify-between gap-4">
+                                        <span className="text-[var(--color-text-secondary)]">
+                                            {t('cashier.amountReceived')}
+                                        </span>
+                                        <span>
+                                            {formatCurrency(order.payment.amountReceived)} · {t('cashier.change')}{' '}
+                                            {formatCurrency(order.payment.changeGiven ?? 0)}
+                                        </span>
+                                    </div>
+                                )}
 
                                 <div className="flex justify-between gap-4">
                                     <span className="text-[var(--color-text-secondary)]">
@@ -568,6 +582,12 @@ function OrderDetailsPage() {
                                     <div className="font-semibold">
                                         {item.productName}
                                     </div>
+
+                                    {item.note && (
+                                        <div className="mt-1 text-xs italic text-amber-500">
+                                            “{item.note}”
+                                        </div>
+                                    )}
 
                                     {item.options?.length > 0 && (
                                         <div className="mt-2 space-y-1">

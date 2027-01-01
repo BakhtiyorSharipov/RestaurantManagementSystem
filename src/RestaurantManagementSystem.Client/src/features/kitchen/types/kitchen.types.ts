@@ -8,6 +8,7 @@ export interface KitchenOrderItemResponse {
     productName: string
     quantity: number
     options: KitchenOrderItemOptionResponse[]
+    note: string | null
 }
 
 export interface KitchenOrderResponse {
@@ -18,4 +19,5 @@ export interface KitchenOrderResponse {
     items: KitchenOrderItemResponse[]
     createdAtUtc: string
     paidAtUtc: string | null
+    tableNumber: string | null
 }

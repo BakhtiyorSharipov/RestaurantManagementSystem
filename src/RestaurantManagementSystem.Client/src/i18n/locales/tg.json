@@ -81,7 +81,6 @@
     "paymentStatus": "Ҳолати пардохт",
     "amount": "Маблағ",
     "cash": "Нақдӣ",
-    "qrPayment": "Пардохти QR",
     "selectingPayment": "Интихоби тарзи пардохт...",
     "confirmPayment": "Тасдиқи пардохт",
     "confirmingPayment": "Пардохт тасдиқ шуда истодааст...",
@@ -133,7 +132,24 @@
     "itemPrice": "Нархи маҳсулот",
     "loadProductOptionsError": "Бор кардани имконоти маҳсулот муваффақ нашуд.",
     "customize": "Танзим кардан",
-    "unpaidOrderNotCancelled": "Фармоиши №{{orderNumber}} бекор нашуд (алоқа нест). Онро дар бахши «Фармоишҳо» бекор кунед."
+    "unpaidOrderNotCancelled": "Фармоиши №{{orderNumber}} бекор нашуд (алоқа нест). Онро дар бахши «Фармоишҳо» бекор кунед.",
+    "addNote": "Эзоҳ",
+    "amountReceived": "Пули гирифташуда",
+    "amountTooLow": "Маблағи гирифташуда аз ҳисоб камтар аст.",
+    "change": "Бақия",
+    "confirmClear": "Сабадро тоза мекунед?",
+    "confirmClearWithOrder": "Сабадро тоза карда, фармоиши пардохтнашудаи №{{orderNumber}}-ро бекор мекунед?",
+    "confirmLogoutUnpaid": "Фармоиши №{{orderNumber}} ҳанӯз пардохт нашудааст. Бо вуҷуди ин мебароед?",
+    "confirmPaymentAmount": "Тасдиқи пардохт · {{amount}}",
+    "exactAmount": "Бе бақия",
+    "nextOrderHint": "Барои фармоиши навбатӣ маҳсулотро пахш кунед.",
+    "nonCash": "Ғайринақд",
+    "notePlaceholder": "мас. соус алоҳида, бе ях",
+    "orderChangedHint": "Сабад иваз шуд. Пеш аз пардохт «Навсозии фармоиш»-ро пахш кунед.",
+    "table": "Миз",
+    "tableNumber": "Рақами миз (ихтиёрӣ)",
+    "updateOrder": "Навсозии фармоиши №{{orderNumber}}",
+    "updateOrderError": "Фармоишро нав кардан нашуд."
   },
   "orders": {
     "title": "Фармоишҳо",
@@ -591,15 +607,23 @@
       "createExpense": "Сабти хароҷот имконнопазир аст.",
       "categoryNameRequired": "Номи категория ҳатмист.",
       "saveCategory": "Сабти категория имконнопазир аст.",
-      "updateCategoryStatus": "Тағйир додани ҳолати категория имконнопазир аст."
+      "updateCategoryStatus": "Тағйир додани ҳолати категория имконнопазир аст.",
+      "deleteExpense": "Хароҷотро нест кардан нашуд."
     },
     "messages": {
       "expenseCreated": "Хароҷот бомуваффақият сабт шуд.",
       "categoryUpdated": "Категория бомуваффақият навсозӣ шуд.",
       "categoryCreated": "Категория бомуваффақият илова шуд.",
       "categoryDeactivated": "Категория ғайрифаъол карда шуд.",
-      "categoryReactivated": "Категория фаъол карда шуд."
-    }
+      "categoryReactivated": "Категория фаъол карда шуд.",
+      "expenseDeleted": "Хароҷот нест карда шуд.",
+      "expenseUpdated": "Хароҷот нав карда шуд."
+    },
+    "confirmDelete": "Хароҷоти {{category}} · {{amount}}-ро нест мекунед?",
+    "editExpense": "Таҳрири хароҷот",
+    "newCategoryInline": "Категорияи нав",
+    "newCategoryPlaceholder": "Номи категория",
+    "spentOn": "Сана"
   },
   "settings": {
     "title": "Танзимот",
@@ -675,7 +699,9 @@
       "weatherEffectsTitle": "Аниматсияи обу ҳаво",
       "weatherEffectsDescription": "Борон, барф, абрҳо ва дигар эффектҳо мувофиқи ҳолати ҷории обу ҳаво намоиш дода мешаванд."
     },
-    "signInWithNewPassword": "Парол иваз шуд. Бо пароли нав ворид шавед."
+    "signInWithNewPassword": "Парол иваз шуд. Бо пароли нав ворид шавед.",
+    "paymentProviders": "Намудҳои пардохти ғайринақд",
+    "paymentProvidersHint": "Бо вергул, мас. Alif, DC, Eskhata, Корт. Ҳар кадом дар касса тугма ва дар ҳисобот сатр мешавад. Барои як тугмаи «Ғайринақд» холӣ монед."
   },
   "reports": {
     "title": "Ҳисоботҳо",
@@ -702,7 +728,9 @@
       "title": "Омори фурӯш",
       "completedOrders": "Фармоишҳои анҷомёфта",
       "cancelledOrders": "Фармоишҳои бекоршуда",
-      "averageOrderValue": "Чеки миёна"
+      "averageOrderValue": "Чеки миёна",
+      "byPayment": "Аз рӯи намуди пардохт",
+      "ordersCount": "{{count}} фармоиш"
     },
     "topProducts": {
       "title": "Маҳсулоти серфурӯш",
@@ -767,5 +795,10 @@
   },
   "sound": {
     "tapToEnable": "Пас аз аз нав бор кардан садо хомӯш аст. Барои фаъол кардан ин ҷо пахш кунед."
+  },
+  "session": {
+    "endingSoon": "Ҷаласа баъд аз {{time}} ба охир мерасад.",
+    "extendFailed": "Ҷаласаро дароз кардан нашуд. Тағйиротро захира кунед.",
+    "staySignedIn": "Дар система мондан"
   }
 }

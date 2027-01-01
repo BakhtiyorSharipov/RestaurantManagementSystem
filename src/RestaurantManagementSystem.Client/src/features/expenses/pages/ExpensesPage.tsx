@@ -14,6 +14,7 @@ import {
     RefreshCw,
     Search,
     Tag,
+    Trash2,
     X,
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -27,6 +28,7 @@ import type {
     CreateExpenseRequest,
     CreateExpenseCategoryRequest,
     GetExpensesParams,
+    UpdateExpenseRequest,
 } from '../types/expense.types'
 
 import type { PaginationResponse } from '../../../types/pagination.types'
@@ -65,6 +67,19 @@ const formatAmount = (amount: number, language: string): string => {
         maximumFractionDigits: 2,
     }).format(amount)
 }
+
+// yyyy-MM-dd in the device's local time, as the date input expects.
+const localDateInput = (value: Date = new Date()): string => {
+    const pad = (n: number) => String(n).padStart(2, '0')
+    return `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}`
+}
+
+const emptyExpenseForm = () => ({
+    expenseCategoryId: '',
+    amount: '',
+    description: '',
+    spentOn: localDateInput(),
+})
 
 const formatDate = (date: string, language: string): string => {
     return new Intl.DateTimeFormat(language, {
@@ -109,11 +124,12 @@ const ExpensesPage = () => {
     const [editingCategory, setEditingCategory] =
         useState<ExpenseCategoryDto | null>(null)
 
-    const [expenseForm, setExpenseForm] = useState({
-        expenseCategoryId: '',
-        amount: '',
-        description: '',
-    })
+    const [expenseForm, setExpenseForm] = useState(emptyExpenseForm)
+    // Set while editing an existing expense; null when adding a new one.
+    const [editingExpense, setEditingExpense] = useState<ExpenseDto | null>(null)
+    // Creating a category from inside the expense form.
+    const [newCategoryName, setNewCategoryName] = useState('')
+    const [isAddingCategory, setIsAddingCategory] = useState(false)
 
     const [categoryForm, setCategoryForm] = useState({
         name: '',
@@ -291,13 +307,79 @@ const ExpensesPage = () => {
 
     const openCreateExpenseModal = async () => {
         await loadActiveCategories()
-        setExpenseForm({
-            expenseCategoryId: '',
-            amount: '',
-            description: '',
-        })
+        setEditingExpense(null)
+        setExpenseForm(emptyExpenseForm())
+        setIsAddingCategory(false)
         setExpenseModalOpen(true)
     }
+
+    const openEditExpenseModal = async (expense: ExpenseDto) => {
+        await loadActiveCategories()
+        setEditingExpense(expense)
+        setExpenseForm({
+            expenseCategoryId: expense.expenseCategoryId,
+            amount: String(expense.amount),
+            description: expense.description ?? '',
+            spentOn: localDateInput(new Date(expense.spentAt)),
+        })
+        setIsAddingCategory(false)
+        setExpenseModalOpen(true)
+    }
+
+    const handleDeleteExpense = async (expense: ExpenseDto) => {
+        if (!window.confirm(t('expenses.confirmDelete', {
+            amount: formatAmount(expense.amount, language),
+            category: expense.expenseCategoryName,
+        }))) {
+            return
+        }
+
+        setActionId(expense.id)
+
+        try {
+            await expenseApi.deleteExpense(expense.id)
+            notify('success', t('expenses.messages.expenseDeleted'))
+            await loadExpenses()
+        } catch (error) {
+            notify('error', getErrorMessage(error, t('expenses.errors.deleteExpense')))
+        } finally {
+            setActionId(null)
+        }
+    }
+
+    // Adds a category without leaving the expense form, then selects it.
+    const handleQuickAddCategory = async () => {
+        const name = newCategoryName.trim()
+        if (!name) return
+
+        setSubmitting(true)
+
+        try {
+            const created = await expenseCategoryApi.createExpenseCategory({ name })
+            await loadActiveCategories()
+            setExpenseForm((current) => ({ ...current, expenseCategoryId: created.id }))
+            setNewCategoryName('')
+            setIsAddingCategory(false)
+        } catch (error) {
+            notify('error', getErrorMessage(error, t('expenses.errors.saveCategory', {
+                defaultValue: 'Failed to save category.',
+            })))
+        } finally {
+            setSubmitting(false)
+        }
+    }
+
+    // The categories used most often in the loaded list, as one-tap buttons.
+    const frequentCategories = useMemo(() => {
+        const counts = new Map<string, number>()
+        for (const expense of expenses?.items ?? []) {
+            counts.set(expense.expenseCategoryId, (counts.get(expense.expenseCategoryId) ?? 0) + 1)
+        }
+        return activeCategories
+            .filter((category) => counts.has(category.id))
+            .sort((a, b) => (counts.get(b.id) ?? 0) - (counts.get(a.id) ?? 0))
+            .slice(0, 5)
+    }, [expenses, activeCategories])
 
     const handleCreateExpense = async (event: React.FormEvent<HTMLFormElement>) => {
         event.preventDefault()
@@ -318,26 +400,32 @@ const ExpensesPage = () => {
             expenseCategoryId: expenseForm.expenseCategoryId,
             amount,
             description: expenseForm.description.trim() || null,
+            spentOn: expenseForm.spentOn || null,
         }
 
         setSubmitting(true)
 
         try {
-            await expenseApi.createExpense(request)
-
-            notify(
-                'success',
-                t('expenses.messages.expenseCreated', {
-                    defaultValue: 'Expense created successfully.',
-                }),
-            )
+            if (editingExpense) {
+                const update: UpdateExpenseRequest = {
+                    ...request,
+                    spentOn: expenseForm.spentOn || localDateInput(),
+                }
+                await expenseApi.updateExpense(editingExpense.id, update)
+                notify('success', t('expenses.messages.expenseUpdated'))
+            } else {
+                await expenseApi.createExpense(request)
+                notify(
+                    'success',
+                    t('expenses.messages.expenseCreated', {
+                        defaultValue: 'Expense created successfully.',
+                    }),
+                )
+            }
 
             setExpenseModalOpen(false)
-            setExpenseForm({
-                expenseCategoryId: '',
-                amount: '',
-                description: '',
-            })
+            setEditingExpense(null)
+            setExpenseForm(emptyExpenseForm())
 
             setExpensePage(1)
             setAppliedExpenseFilters({ ...appliedExpenseFilters })
@@ -875,9 +963,10 @@ const ExpensesPage = () => {
                                                 })}
                                             </th>
                                             <th className="px-4 py-3 font-medium">
-                                                {t('expenses.createdAt', {
-                                                    defaultValue: 'Created at',
-                                                })}
+                                                {t('expenses.spentOn')}
+                                            </th>
+                                            <th className="px-4 py-3 text-right font-medium">
+                                                {t('common.actions')}
                                             </th>
                                         </tr>
                                         </thead>
@@ -898,7 +987,29 @@ const ExpensesPage = () => {
                                                     {formatAmount(expense.amount, language)}
                                                 </td>
                                                 <td className="whitespace-nowrap px-4 py-4 text-muted-foreground">
-                                                    {formatDate(expense.createdAt, language)}
+                                                    {formatDate(expense.spentAt, language)}
+                                                </td>
+                                                <td className="px-4 py-2 text-right">
+                                                    <div className="flex justify-end gap-1">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => void openEditExpenseModal(expense)}
+                                                            disabled={actionId === expense.id}
+                                                            className="rounded-lg p-3 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
+                                                            aria-label={t('common.edit')}
+                                                        >
+                                                            <Edit2 size={16} />
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => void handleDeleteExpense(expense)}
+                                                            disabled={actionId === expense.id}
+                                                            className="rounded-lg p-3 text-muted-foreground hover:bg-red-500/10 hover:text-red-500 disabled:opacity-50"
+                                                            aria-label={t('common.delete')}
+                                                        >
+                                                            <Trash2 size={16} />
+                                                        </button>
+                                                    </div>
                                                 </td>
                                             </tr>
                                         ))}
@@ -1160,9 +1271,9 @@ const ExpensesPage = () => {
                     <div className="my-auto w-full max-w-lg rounded-xl border border-border bg-surface shadow-2xl">
                         <div className="flex items-center justify-between border-b border-border px-5 py-4">
                             <h2 className="text-lg font-semibold text-foreground">
-                                {t('expenses.addExpense', {
-                                    defaultValue: 'Add expense',
-                                })}
+                                {editingExpense
+                                    ? t('expenses.editExpense')
+                                    : t('expenses.addExpense', { defaultValue: 'Add expense' })}
                             </h2>
                             <button
                                 type="button"
@@ -1203,13 +1314,79 @@ const ExpensesPage = () => {
                                     ))}
                                 </select>
 
-                                {!activeCategories.length && (
-                                    <p className="mt-1.5 text-xs text-red-500">
-                                        {t('expenses.noActiveCategories', {
-                                            defaultValue: 'Create or activate a category first.',
-                                        })}
-                                    </p>
+                                {frequentCategories.length > 0 && (
+                                    <div className="mt-2 flex flex-wrap gap-2">
+                                        {frequentCategories.map((category) => (
+                                            <button
+                                                key={category.id}
+                                                type="button"
+                                                onClick={() =>
+                                                    setExpenseForm((current) => ({
+                                                        ...current,
+                                                        expenseCategoryId: category.id,
+                                                    }))
+                                                }
+                                                className={`min-h-10 rounded-full border px-3 text-sm transition ${
+                                                    expenseForm.expenseCategoryId === category.id
+                                                        ? 'border-primary bg-primary/10 text-primary'
+                                                        : 'border-border text-muted-foreground hover:bg-muted'
+                                                }`}
+                                            >
+                                                {category.name}
+                                            </button>
+                                        ))}
+                                    </div>
                                 )}
+
+                                {isAddingCategory ? (
+                                    <div className="mt-2 flex gap-2">
+                                        <input
+                                            type="text"
+                                            value={newCategoryName}
+                                            onChange={(event) => setNewCategoryName(event.target.value)}
+                                            maxLength={100}
+                                            autoFocus
+                                            placeholder={t('expenses.newCategoryPlaceholder')}
+                                            className={inputClass}
+                                        />
+                                        <button
+                                            type="button"
+                                            onClick={() => void handleQuickAddCategory()}
+                                            disabled={submitting || !newCategoryName.trim()}
+                                            className={primaryButtonClass}
+                                        >
+                                            <Plus size={16} />
+                                        </button>
+                                    </div>
+                                ) : (
+                                    <button
+                                        type="button"
+                                        onClick={() => setIsAddingCategory(true)}
+                                        className="mt-2 inline-flex min-h-10 items-center gap-1 text-sm font-semibold text-primary hover:underline"
+                                    >
+                                        <Plus size={14} />
+                                        {t('expenses.newCategoryInline')}
+                                    </button>
+                                )}
+                            </div>
+
+                            <div>
+                                <label className="mb-1.5 block text-sm font-medium text-foreground">
+                                    {t('expenses.spentOn')} *
+                                </label>
+                                <input
+                                    required
+                                    type="date"
+                                    value={expenseForm.spentOn}
+                                    max={localDateInput()}
+                                    onChange={(event) =>
+                                        setExpenseForm((current) => ({
+                                            ...current,
+                                            spentOn: event.target.value,
+                                        }))
+                                    }
+                                    className={inputClass}
+                                />
                             </div>
 
                             <div>

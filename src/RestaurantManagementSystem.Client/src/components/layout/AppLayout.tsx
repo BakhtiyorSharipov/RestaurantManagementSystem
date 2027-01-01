@@ -26,6 +26,7 @@ import { useAuth } from '../../app/providers/AuthProvider'
 import { useTheme } from '../../app/providers/ThemeProvider'
 import { useRestaurantSettings } from '../../app/providers/RestaurantSettingsProvider'
 import WeatherWidget from '../../features/weather/components/WeatherWidget'
+import SessionExpiryBanner from '../status/SessionExpiryBanner'
 
 interface NavigationItem {
     label: string
@@ -133,6 +134,13 @@ function AppLayout() {
     )
 
     const handleLogout = () => {
+        // The cashier screen marks an order it created but has not been paid yet.
+        const unpaid = sessionStorage.getItem('rms:unpaidOrder')
+
+        if (unpaid && !window.confirm(t('cashier.confirmLogoutUnpaid', { orderNumber: unpaid }))) {
+            return
+        }
+
         logout()
         navigate('/login', { replace: true })
     }
@@ -321,6 +329,7 @@ function AppLayout() {
                     }`}
                 >
                     <Outlet />
+                    <SessionExpiryBanner />
                 </main>
             </div>
         </div>

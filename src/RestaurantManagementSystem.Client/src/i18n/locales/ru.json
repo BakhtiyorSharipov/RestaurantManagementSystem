@@ -80,7 +80,6 @@
     "paymentStatus": "Статус оплаты",
     "amount": "Сумма",
     "cash": "Наличные",
-    "qrPayment": "Оплата по QR",
     "selectingPayment": "Выбор способа оплаты...",
     "confirmPayment": "Подтвердить оплату",
     "confirmingPayment": "Подтверждение оплаты...",
@@ -132,7 +131,24 @@
     "itemPrice": "Цена продукта",
     "loadProductOptionsError": "Не удалось загрузить опции продукта.",
     "customize": "Настроить",
-    "unpaidOrderNotCancelled": "Не удалось отменить заказ №{{orderNumber}} (нет связи). Отмените его в разделе «Заказы»."
+    "unpaidOrderNotCancelled": "Не удалось отменить заказ №{{orderNumber}} (нет связи). Отмените его в разделе «Заказы».",
+    "addNote": "Комментарий",
+    "amountReceived": "Получено наличными",
+    "amountTooLow": "Получено меньше суммы заказа.",
+    "change": "Сдача",
+    "confirmClear": "Очистить корзину?",
+    "confirmClearWithOrder": "Очистить корзину и отменить неоплаченный заказ №{{orderNumber}}?",
+    "confirmLogoutUnpaid": "Заказ №{{orderNumber}} ещё не оплачен. Всё равно выйти?",
+    "confirmPaymentAmount": "Подтвердить оплату · {{amount}}",
+    "exactAmount": "Без сдачи",
+    "nextOrderHint": "Нажмите на товар, чтобы начать следующий заказ.",
+    "nonCash": "Безнал",
+    "notePlaceholder": "напр. соус отдельно, без льда",
+    "orderChangedHint": "Корзина изменена. Нажмите «Обновить заказ» перед оплатой.",
+    "table": "Стол",
+    "tableNumber": "Номер стола (необязательно)",
+    "updateOrder": "Обновить заказ №{{orderNumber}}",
+    "updateOrderError": "Не удалось обновить заказ."
   },
   "orders": {
     "title": "Заказы",
@@ -590,15 +606,23 @@
       "createExpense": "Не удалось создать расход.",
       "categoryNameRequired": "Название категории обязательно.",
       "saveCategory": "Не удалось сохранить категорию расходов.",
-      "updateCategoryStatus": "Не удалось изменить статус категории."
+      "updateCategoryStatus": "Не удалось изменить статус категории.",
+      "deleteExpense": "Не удалось удалить расход."
     },
     "messages": {
       "expenseCreated": "Расход успешно создан.",
       "categoryUpdated": "Категория успешно обновлена.",
       "categoryCreated": "Категория успешно создана.",
       "categoryDeactivated": "Категория деактивирована.",
-      "categoryReactivated": "Категория активирована."
-    }
+      "categoryReactivated": "Категория активирована.",
+      "expenseDeleted": "Расход удалён.",
+      "expenseUpdated": "Расход изменён."
+    },
+    "confirmDelete": "Удалить расход {{category}} · {{amount}}?",
+    "editExpense": "Изменить расход",
+    "newCategoryInline": "Новая категория",
+    "newCategoryPlaceholder": "Название категории",
+    "spentOn": "Дата"
   },
   "settings": {
     "title": "Настройки",
@@ -674,7 +698,9 @@
       "weatherEffectsTitle": "Погодная анимация",
       "weatherEffectsDescription": "Дождь, снег, облака и другие погодные эффекты будут отображаться в соответствии с текущими погодными условиями."
     },
-    "signInWithNewPassword": "Пароль изменён. Войдите с новым паролем."
+    "signInWithNewPassword": "Пароль изменён. Войдите с новым паролем.",
+    "paymentProviders": "Виды безналичной оплаты",
+    "paymentProvidersHint": "Через запятую, напр. Alif, DC, Eskhata, Карта. Каждый станет кнопкой на кассе и строкой в отчётах. Оставьте пустым для одной кнопки «Безнал»."
   },
   "reports": {
     "title": "Отчёты",
@@ -701,7 +727,9 @@
       "title": "Статистика продаж",
       "completedOrders": "Завершённые заказы",
       "cancelledOrders": "Отменённые заказы",
-      "averageOrderValue": "Средний чек"
+      "averageOrderValue": "Средний чек",
+      "byPayment": "По способам оплаты",
+      "ordersCount": "заказов: {{count}}"
     },
     "topProducts": {
       "title": "Самые продаваемые товары",
@@ -766,5 +794,10 @@
   },
   "sound": {
     "tapToEnable": "После перезагрузки звук выключен. Нажмите здесь, чтобы включить."
+  },
+  "session": {
+    "endingSoon": "Сеанс завершится через {{time}}.",
+    "extendFailed": "Не удалось продлить сеанс. Сохраните изменения.",
+    "staySignedIn": "Остаться в системе"
   }
 }

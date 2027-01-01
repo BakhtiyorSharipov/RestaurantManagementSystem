@@ -80,7 +80,6 @@
     "paymentStatus": "Payment status",
     "amount": "Amount",
     "cash": "Cash",
-    "qrPayment": "QR Payment",
     "selectingPayment": "Selecting payment method...",
     "confirmPayment": "Confirm Payment",
     "confirmingPayment": "Confirming payment...",
@@ -132,7 +131,24 @@
     "itemPrice": "Item price",
     "loadProductOptionsError": "Could not load product options.",
     "customize": "Customize",
-    "unpaidOrderNotCancelled": "Order #{{orderNumber}} could not be cancelled (no connection). Cancel it in Orders."
+    "unpaidOrderNotCancelled": "Order #{{orderNumber}} could not be cancelled (no connection). Cancel it in Orders.",
+    "addNote": "Add note",
+    "amountReceived": "Cash received",
+    "amountTooLow": "The amount received is less than the total.",
+    "change": "Change",
+    "confirmClear": "Clear the cart?",
+    "confirmClearWithOrder": "Clear the cart and cancel unpaid order #{{orderNumber}}?",
+    "confirmLogoutUnpaid": "Order #{{orderNumber}} is not paid yet. Log out anyway?",
+    "confirmPaymentAmount": "Confirm payment · {{amount}}",
+    "exactAmount": "Exact",
+    "nextOrderHint": "Tap a product to start the next order.",
+    "nonCash": "Non-cash",
+    "notePlaceholder": "e.g. sauce separately, no ice",
+    "orderChangedHint": "The cart has changed. Tap “Update order” before taking payment.",
+    "table": "Table",
+    "tableNumber": "Table number (optional)",
+    "updateOrder": "Update order #{{orderNumber}}",
+    "updateOrderError": "Could not update the order."
   },
   "orders": {
     "title": "Orders",
@@ -590,15 +606,23 @@
       "createExpense": "Failed to create expense.",
       "categoryNameRequired": "Category name is required.",
       "saveCategory": "Failed to save expense category.",
-      "updateCategoryStatus": "Failed to update category status."
+      "updateCategoryStatus": "Failed to update category status.",
+      "deleteExpense": "Could not delete the expense."
     },
     "messages": {
       "expenseCreated": "Expense created successfully.",
       "categoryUpdated": "Category updated successfully.",
       "categoryCreated": "Category created successfully.",
       "categoryDeactivated": "Category deactivated.",
-      "categoryReactivated": "Category reactivated."
-    }
+      "categoryReactivated": "Category reactivated.",
+      "expenseDeleted": "Expense deleted.",
+      "expenseUpdated": "Expense updated."
+    },
+    "confirmDelete": "Delete the expense {{category}} · {{amount}}?",
+    "editExpense": "Edit expense",
+    "newCategoryInline": "New category",
+    "newCategoryPlaceholder": "Category name",
+    "spentOn": "Date"
   },
   "settings": {
     "title": "Settings",
@@ -674,7 +698,9 @@
       "weatherEffectsTitle": "Weather Animations",
       "weatherEffectsDescription": "Rain, snow, clouds and other weather effects will be displayed according to current conditions."
     },
-    "signInWithNewPassword": "Password changed. Sign in with your new password."
+    "signInWithNewPassword": "Password changed. Sign in with your new password.",
+    "paymentProviders": "Non-cash payment types",
+    "paymentProvidersHint": "Comma-separated, e.g. Alif, DC, Eskhata, Card. Each becomes a button at the till and a line in reports. Leave empty for one “Non-cash” button."
   },
   "reports": {
     "title": "Reports",
@@ -701,7 +727,9 @@
       "title": "Sales Statistics",
       "completedOrders": "Completed Orders",
       "cancelledOrders": "Cancelled Orders",
-      "averageOrderValue": "Average Order Value"
+      "averageOrderValue": "Average Order Value",
+      "byPayment": "By payment type",
+      "ordersCount": "{{count}} orders"
     },
     "topProducts": {
       "title": "Top Selling Products",
@@ -766,5 +794,10 @@
   },
   "sound": {
     "tapToEnable": "Sound is off after reloading. Tap here to turn it on."
+  },
+  "session": {
+    "endingSoon": "Your session ends in {{time}}.",
+    "extendFailed": "Could not extend the session. Save your work.",
+    "staySignedIn": "Stay signed in"
   }
 }

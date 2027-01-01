@@ -37,6 +37,7 @@ const settingsApi = {
         )
 
         formData.append('WeatherLocation', request.weatherLocation)
+        formData.append('NonCashProviders', request.nonCashProviders)
 
         if (request.image) {
             formData.append('Image', request.image)

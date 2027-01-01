@@ -23,4 +23,6 @@ export interface CartItem {
     quantity: number
     options: CartItemOption[]
     availableOptions: CartItemAvailableOption[]
+    /** Free-text request for this line ("sauce separately"). */
+    note: string
 }

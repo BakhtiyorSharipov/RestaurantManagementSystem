@@ -18,6 +18,12 @@ const authenticationApi = {
         return response.data
     },
 
+    // "Stay signed in": a new token before the current one ends.
+    refresh: async (): Promise<LoginResponse> => {
+        const response = await apiClient.post<LoginResponse>('/authentication/refresh')
+        return response.data
+    },
+
     getCurrentUser: async (): Promise<EmployeeDto> => {
         const response = await apiClient.get<EmployeeDto>(
             '/authentication/me',

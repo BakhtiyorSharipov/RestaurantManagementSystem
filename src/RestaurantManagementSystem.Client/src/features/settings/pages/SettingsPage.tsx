@@ -43,6 +43,8 @@ interface RestaurantForm {
     isClockEnabled: boolean
     isWeatherEnabled: boolean
     weatherLocation: string
+    /** Comma-separated non-cash providers shown as buttons at the till. */
+    nonCashProviders: string
 }
 
 const initialPasswordForm: PasswordForm = {
@@ -60,6 +62,7 @@ const initialRestaurantForm: RestaurantForm = {
     isClockEnabled: true,
     isWeatherEnabled: false,
     weatherLocation: '',
+    nonCashProviders: '',
 }
 
 function isValidHexColor(value: string): boolean {
@@ -115,6 +118,7 @@ export default function SettingsPage() {
             isClockEnabled: settings.isClockEnabled,
             isWeatherEnabled: settings.isWeatherEnabled,
             weatherLocation: settings.weatherLocation ?? '',
+            nonCashProviders: (settings.nonCashProviders ?? []).join(', '),
         })
 
         setLogoUrl(settings.logoUrl)
@@ -173,6 +177,7 @@ export default function SettingsPage() {
             phoneNumber: restaurantForm.phoneNumber.trim(),
             address: restaurantForm.address.trim(),
             weatherLocation: restaurantForm.weatherLocation.trim(),
+            nonCashProviders: restaurantForm.nonCashProviders,
             image: selectedImage,
         }
 
@@ -440,6 +445,26 @@ export default function SettingsPage() {
                     }
                     disabled={isSavingSettings}
                 />
+
+                {/* Non-cash payment providers shown as buttons at the till */}
+                <section className="rounded-2xl border border-border bg-card p-5 sm:p-6">
+                    <h3 className="text-base font-semibold text-foreground">
+                        {t('settings.paymentProviders')}
+                    </h3>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                        {t('settings.paymentProvidersHint')}
+                    </p>
+                    <input
+                        type="text"
+                        value={restaurantForm.nonCashProviders}
+                        onChange={event => updateRestaurantField('nonCashProviders', event.target.value)}
+                        maxLength={500}
+                        disabled={isSavingSettings}
+                        placeholder="Alif, DC, Eskhata"
+                        aria-label={t('settings.paymentProviders')}
+                        className="mt-3 w-full rounded-xl border border-border bg-background px-4 py-3 text-sm text-foreground outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20 disabled:opacity-60"
+                    />
+                </section>
 
                 <div className="flex justify-end border-t border-border pt-5">
                     <button

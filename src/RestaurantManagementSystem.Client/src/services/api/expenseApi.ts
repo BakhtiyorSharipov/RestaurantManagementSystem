@@ -5,6 +5,7 @@ import type {
     ExpenseDto,
     CreateExpenseRequest,
     GetExpensesParams,
+    UpdateExpenseRequest,
 } from '../../features/expenses/types/expense.types'
 
 import type { PaginationResponse } from '../../types/pagination.types'
@@ -34,6 +35,19 @@ const expenseApi = {
     ): Promise<ExpenseDto> => {
         const response = await apiClient.post('/expenses', request)
         return response.data
+    },
+
+    updateExpense: async (
+        id: string,
+        request: UpdateExpenseRequest,
+    ): Promise<ExpenseDto> => {
+        const response = await apiClient.put(`/expenses/${id}`, request)
+        return response.data
+    },
+
+    // Hidden everywhere; the server keeps who deleted it and when.
+    deleteExpense: async (id: string): Promise<void> => {
+        await apiClient.delete(`/expenses/${id}`)
     },
 }
 
