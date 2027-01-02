@@ -105,6 +105,7 @@ export default function ReportsDetails({
 
     const expenseCategories = expenses?.categories ?? []
     const products = topProducts?.products ?? []
+    const inCombos = topProducts?.inCombos ?? []
 
     const maxExpenses = Math.max(
         0,
@@ -257,6 +258,21 @@ export default function ReportsDetails({
                             ))}
                             </tbody>
                         </table>
+                    </div>
+                )}
+
+                {inCombos.length > 0 && (
+                    <div className="mt-6">
+                        <h3 className="text-sm font-semibold">{t('reports.topProducts.inCombosTitle')}</h3>
+                        <p className="mb-2 text-xs text-muted-foreground">{t('reports.topProducts.inCombosHint')}</p>
+                        <ul className="divide-y divide-border text-sm">
+                            {inCombos.map((item) => (
+                                <li key={`${item.productId}-${item.unit}`} className="flex justify-between gap-3 py-2">
+                                    <span>{item.productName}</span>
+                                    <span className="tabular-nums">{formatQuantity(item.quantitySold, item.unit)}</span>
+                                </li>
+                            ))}
+                        </ul>
                     </div>
                 )}
             </section>

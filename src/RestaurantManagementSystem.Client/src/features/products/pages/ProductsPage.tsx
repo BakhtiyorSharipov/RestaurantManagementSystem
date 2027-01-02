@@ -22,6 +22,7 @@ import {
     Loader2,
     ImagePlus,
     Trash2,
+    Layers,
 } from 'lucide-react'
 
 import { useTranslation } from 'react-i18next'
@@ -45,6 +46,7 @@ import { getApiErrorMessage as getErrorMessage } from '../../../utils/apiError'
 import { useLoadEffect } from '../../../hooks/useLoadEffect'
 import { useDebouncedValue } from '../../../hooks/useDebouncedValue'
 import { useLatestRequest } from '../../../hooks/useLatestRequest'
+import ComboEditor from '../components/ComboEditor'
 import { SALES_UNITS, SalesUnit, isWholeUnit, unitLabel } from '../../../utils/units'
 
 const PAGE_SIZE = 10
@@ -129,6 +131,8 @@ const ProductsPage = () => {
     const [totalPages, setTotalPages] = useState(0)
 
     const [isModalOpen, setIsModalOpen] = useState(false)
+    // The product whose combo contents are being edited.
+    const [comboProduct, setComboProduct] = useState<ProductListDto | null>(null)
 
     const [editingProductId, setEditingProductId] =
         useState<string | null>(null)
@@ -847,8 +851,14 @@ const ProductsPage = () => {
                                         </td>
 
                                         <td className="px-5 py-4">
-                                            <div className="font-medium text-text-primary">
+                                            <div className="flex items-center gap-2 font-medium text-text-primary">
                                                 {product.name}
+                                                {product.isCombo && (
+                                                    <span className="inline-flex items-center gap-1 rounded-md bg-brand-yellow/10 px-2 py-0.5 text-xs font-medium text-brand-yellow">
+                                                        <Layers size={12} />
+                                                        {t('combo.badge')}
+                                                    </span>
+                                                )}
                                             </div>
 
                                             <div className="mt-1 text-xs text-text-secondary">
@@ -899,6 +909,17 @@ const ProductsPage = () => {
                                                     className="rounded-lg border border-white/10 p-2 text-text-secondary transition hover:border-brand-yellow/40 hover:text-brand-yellow"
                                                 >
                                                     <Pencil size={16} />
+                                                </button>
+
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setComboProduct(product)}
+                                                    title={t('combo.edit')}
+                                                    className={`rounded-lg border border-white/10 p-2 transition hover:border-brand-yellow/40 hover:text-brand-yellow ${
+                                                        product.isCombo ? 'text-brand-yellow' : 'text-text-secondary'
+                                                    }`}
+                                                >
+                                                    <Layers size={16} />
                                                 </button>
 
                                                 <button
@@ -967,6 +988,18 @@ const ProductsPage = () => {
                     </>
                 )}
             </div>
+
+            {comboProduct && (
+                <ComboEditor
+                    product={comboProduct}
+                    formatCurrency={formatCurrency}
+                    onClose={() => setComboProduct(null)}
+                    onSaved={() => {
+                        setComboProduct(null)
+                        void loadProducts()
+                    }}
+                />
+            )}
 
             {/* Create / Edit modal */}
             {isModalOpen && (

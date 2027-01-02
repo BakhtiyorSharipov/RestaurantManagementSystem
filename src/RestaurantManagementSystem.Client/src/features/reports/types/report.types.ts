@@ -24,6 +24,15 @@ export interface TopProductsReportDto {
     fromUtc: string
     toUtc: string
     products: ReportTopSellingProductDto[]
+    /** Products sold inside combos (the combo itself is in products, with its revenue). */
+    inCombos?: ReportComboContentDto[] | null
+}
+
+export interface ReportComboContentDto {
+    productId: string
+    productName: string
+    quantitySold: number
+    unit: number
 }
 
 export interface ReportTopSellingProductDto {

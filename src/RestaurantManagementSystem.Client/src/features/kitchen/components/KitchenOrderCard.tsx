@@ -97,6 +97,22 @@ function KitchenOrderCard({
                             </span>
                         </div>
 
+                        {(item.components?.length ?? 0) > 0 && (
+                            <div className="ml-2 space-y-1 border-l-2 border-amber-500/60 pl-3">
+                                {item.components!.map((part, partIndex) => (
+                                    <div
+                                        key={`${part.productName}-${partIndex}`}
+                                        className="flex items-center justify-between gap-2 text-sm text-gray-200"
+                                    >
+                                        <span>{part.productName}</span>
+                                        <span className="font-semibold text-white">
+                                            {part.unit ? formatQuantity(part.quantity, part.unit) : `× ${part.quantity}`}
+                                        </span>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+
                         {item.options?.length > 0 && (
                             <div className="ml-2 space-y-1 border-l-2 border-gray-700 pl-3">
                                 {item.options.map((option, optionIndex) => {

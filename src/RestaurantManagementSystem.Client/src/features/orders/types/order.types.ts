@@ -65,6 +65,18 @@ export interface CreateOrderItemRequest {
     quantity: number
     options: CreateOrderItemOptionRequest[]
     note?: string | null
+    /** Combo lines: IDs of the choices picked in its groups. */
+    comboChoices?: string[]
+}
+
+/** A product inside a combo line; quantity is per one combo. */
+export interface OrderItemComponentResponse {
+    productId: string
+    productName: string
+    groupName: string | null
+    quantity: number
+    unit: number
+    extraPrice: number
 }
 
 export interface CreateOrderRequest {
@@ -100,6 +112,8 @@ export interface CreateOrderItemResponse {
     options: CreateOrderItemOptionResponse[]
     note: string | null
     unit: number
+    /** Empty for ordinary lines. */
+    components?: OrderItemComponentResponse[] | null
 }
 
 export interface CreateOrderPaymentResponse {
@@ -197,6 +211,8 @@ export interface GetOrderItemResponse {
     options: GetOrderItemOptionResponse[]
     note: string | null
     unit: number
+    /** Empty for ordinary lines. */
+    components?: OrderItemComponentResponse[] | null
 }
 
 export interface GetOrderPaymentResponse {

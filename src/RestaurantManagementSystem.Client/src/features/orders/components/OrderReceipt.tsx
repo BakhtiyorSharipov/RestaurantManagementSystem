@@ -5,7 +5,7 @@ import { getImageUrl } from '../../../utils/imageUtils'
 
 import type { RestaurantSettingsDto } from '../../settings/types/settings.types'
 import type { GetOrderByIdResponse } from '../types/order.types'
-import { formatQuantity } from '../../../utils/units'
+import { formatComboPart, formatQuantity } from '../../../utils/units'
 
 interface Props {
     order: GetOrderByIdResponse
@@ -122,6 +122,13 @@ function OrderReceipt({ order, settings }: Props) {
                         <p>
                             {item.unit ? formatQuantity(item.quantity, item.unit) : item.quantity} × {formatCurrency(item.unitPrice)}
                         </p>
+
+                        {item.components?.map((part, partIndex) => (
+                            <p key={`${part.productId}-${partIndex}`} className="receipt-option">
+                                · {formatComboPart(part.productName, part.quantity, part.unit)}
+                                {part.extraPrice > 0 && ` (+${formatCurrency(part.extraPrice)})`}
+                            </p>
+                        ))}
 
                         {item.note && <p className="receipt-option">“{item.note}”</p>}
 

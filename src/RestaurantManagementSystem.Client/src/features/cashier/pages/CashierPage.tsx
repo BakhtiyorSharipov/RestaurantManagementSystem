@@ -34,11 +34,12 @@ import {
 import { getImageUrl } from '../../../utils/imageUtils'
 
 import type { CategoryDto } from '../../categories/types/category.types'
-import type { ProductListDto } from '../../products/types/product.types'
+import type { ComboDto, ProductListDto } from '../../products/types/product.types'
 import type {
     CartItem,
     CartItemOption,
     CartItemAvailableOption,
+    CartComboPart,
 } from '../types/cart.types'
 
 import type {
@@ -64,6 +65,7 @@ import { useLoadEffect } from '../../../hooks/useLoadEffect'
 import SoundUnlockBanner from '../../../components/status/SoundUnlockBanner'
 import { useRestaurantSettings } from '../../../app/providers/RestaurantSettingsProvider'
 import AmountDialog from '../components/AmountDialog'
+import ComboDialog from '../components/ComboDialog'
 import { isWholeUnit, unitLabel } from '../../../utils/units'
 
 function CashierPage() {
@@ -113,6 +115,8 @@ function CashierPage() {
 
     // The product whose amount is being picked (new line) or changed (existing line).
     const [amountDialog, setAmountDialog] = useState<{ item: CartItem; isNew: boolean } | null>(null)
+    // A combo waiting for its choices (drink, sauces) before it goes into the cart.
+    const [comboDialog, setComboDialog] = useState<{ item: CartItem; combo: ComboDto } | null>(null)
 
     const [customizingCartItemId, setCustomizingCartItemId] =
         useState<string | null>(null)
@@ -157,6 +161,7 @@ function CashierPage() {
         item.quantity,
         item.options.map((option) => option.productOptionId).sort(),
         item.note.trim(),
+        item.comboParts.map((part) => part.choiceId).filter(Boolean).sort(),
     ]))
     // The order on screen is unpaid and the cart differs from what the server has.
     const isOrderChanged =
@@ -420,6 +425,14 @@ function CashierPage() {
                 note: '',
                 unit: details.unit ?? 0,
                 quickAmounts: details.quickAmounts ?? [],
+                comboParts: [],
+                comboExtra: 0,
+            }
+
+            // A combo asks for its choices first (one tap on "Add" when nothing needs choosing).
+            if (details.isCombo && details.combo) {
+                setComboDialog({ item: newItem, combo: details.combo })
+                return
             }
 
             // Weight, volume and bulk products ask how much first.
@@ -449,6 +462,19 @@ function CashierPage() {
                 : items.map((line) => (line.id === item.id ? { ...line, quantity: amount } : line)),
         )
         setAmountDialog(null)
+    }
+
+    const confirmCombo = (parts: CartComboPart[], extra: number) => {
+        if (!comboDialog) return
+
+        startNextOrderIfPaid()
+
+        const { item } = comboDialog
+        setCartItems((items) => [
+            ...items,
+            { ...item, comboParts: parts, comboExtra: extra, price: item.basePrice + extra },
+        ])
+        setComboDialog(null)
     }
 
     const editQuantity = (cartItemId: string) => {
@@ -567,7 +593,7 @@ function CashierPage() {
                     ? {
                         ...item,
                         options: selectedOptions,
-                        price: item.basePrice + additionalPrice,
+                        price: item.basePrice + item.comboExtra + additionalPrice,
                     }
                     : item,
             ),
@@ -699,6 +725,9 @@ function CashierPage() {
             productOptionId: option.productOptionId,
         })),
         note: item.note.trim() || null,
+        comboChoices: item.comboParts
+            .map((part) => part.choiceId)
+            .filter((id): id is string => id !== null),
     }))
 
     const handleUpdateOrder = async () => {
@@ -1406,6 +1435,17 @@ function CashierPage() {
                     formatCurrency={formatCurrency}
                     onConfirm={confirmAmount}
                     onClose={() => setAmountDialog(null)}
+                />
+            )}
+
+            {comboDialog && (
+                <ComboDialog
+                    productName={comboDialog.item.name}
+                    price={comboDialog.item.price}
+                    combo={comboDialog.combo}
+                    formatCurrency={formatCurrency}
+                    onConfirm={confirmCombo}
+                    onClose={() => setComboDialog(null)}
                 />
             )}
 

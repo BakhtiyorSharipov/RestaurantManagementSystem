@@ -36,11 +36,52 @@ export interface ProductListDto {
     unit: number
     /** One-tap amounts offered at the till, e.g. [1, 5, 10, 25]. */
     quickAmounts: number[] | null
+    /** Sold at its own price and holds other products (see ComboDto). */
+    isCombo: boolean
+}
+
+export interface ComboItemDto {
+    id: string
+    productId: string
+    productName: string
+    quantity: number
+    unit: number
+    isAvailable: boolean
+}
+
+export interface ComboChoiceDto extends ComboItemDto {
+    extraPrice: number
+}
+
+export interface ComboGroupDto {
+    id: string
+    name: string
+    minChoices: number
+    maxChoices: number
+    choices: ComboChoiceDto[]
+}
+
+export interface ComboDto {
+    items: ComboItemDto[]
+    groups: ComboGroupDto[]
+    /** Managers only (0 for staff): fixed items plus the cheapest required choices. */
+    baseCost: number
 }
 
 export interface ProductDto extends ProductListDto {
     unitCost: number
     options: ProductOptionDto[]
+    combo: ComboDto | null
+}
+
+export interface UpdateComboRequest {
+    items: { productId: string; quantity: number }[]
+    groups: {
+        name: string
+        minChoices: number
+        maxChoices: number
+        choices: { productId: string; quantity: number; extraPrice: number }[]
+    }[]
 }
 
 export interface GetProductsParams {
