@@ -45,6 +45,8 @@ public class UpdateRestaurantSettingsCommandHandler(
         settings.WeatherLocation = request.WeatherLocation?.Trim();
         settings.NonCashProviders = Services.PaymentProviders.Join(
             Services.PaymentProviders.Parse(request.NonCashProviders));
+        settings.PayLaterEnabled = request.PayLaterEnabled ?? settings.PayLaterEnabled;
+        settings.SeparateCustomerSales = request.SeparateCustomerSales ?? settings.SeparateCustomerSales;
 
         if (newLogoUrl is not null)
         {
@@ -85,7 +87,9 @@ public class UpdateRestaurantSettingsCommandHandler(
             settings.WeatherLocation,
             settings.CreatedAtUtc,
             settings.UpdatedAtUtc,
-            Services.PaymentProviders.Parse(settings.NonCashProviders)
+            Services.PaymentProviders.Parse(settings.NonCashProviders),
+            settings.PayLaterEnabled,
+            settings.SeparateCustomerSales
         );
     }
 }

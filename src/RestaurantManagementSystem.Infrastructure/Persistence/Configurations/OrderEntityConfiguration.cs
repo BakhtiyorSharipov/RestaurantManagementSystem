@@ -58,6 +58,19 @@ public class OrderEntityConfiguration : IEntityTypeConfiguration<OrderEntity>
             .IsUnique()
             .HasFilter("\"ClientRequestId\" IS NOT NULL");
 
+        builder.HasOne<CustomerEntity>()
+            .WithMany()
+            .HasForeignKey(x => x.CustomerId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne<RegularOrderEntity>()
+            .WithMany()
+            .HasForeignKey(x => x.RegularOrderId)
+            .OnDelete(DeleteBehavior.SetNull);
+
+        builder.HasIndex(x => x.CustomerId);
+        builder.HasIndex(x => new { x.RegularOrderId, x.BusinessDate });
+
         builder.HasIndex(x => x.CreatedAtUtc);
         builder.HasIndex(x => x.Status);
         // Reports and dashboards filter on these.

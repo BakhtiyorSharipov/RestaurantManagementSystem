@@ -41,8 +41,25 @@ public class UpdateOrderItemsCommandHandler(
             throw new InvalidOperationException("Only orders awaiting payment can be changed.");
         }
 
+        var customer = await OrderCustomers.FindAsync(context, command.Request.CustomerId, cancellationToken);
+
+        if (customer?.Id != order.CustomerId)
+        {
+            // Another customer: their name and phone replace the previous customer's.
+            order.CustomerId = customer?.Id;
+            order.CustomerName = customer?.Name ?? order.CustomerName;
+            order.CustomerPhone = customer?.Phone ?? order.CustomerPhone;
+            order.DeliveryAddress = customer?.Address ?? order.DeliveryAddress;
+
+            // Pay later belonged to the previous customer; choose the payment again.
+            if (payment.Method == PaymentMethod.Account)
+            {
+                payment.Method = null;
+            }
+        }
+
         var newItems = await OrderPricing.BuildItemsAsync(
-            context, command.Request.Items, order.Id, cancellationToken);
+            context, command.Request.Items, order.Id, order.CustomerId, cancellationToken);
 
         var oldItems = await context.OrderItems
             .Include(x => x.Options)

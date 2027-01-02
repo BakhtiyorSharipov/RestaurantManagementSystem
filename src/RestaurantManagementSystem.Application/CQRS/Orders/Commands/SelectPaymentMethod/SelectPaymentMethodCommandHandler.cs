@@ -58,6 +58,12 @@ public class SelectPaymentMethodCommandHandler(
                 "Payment method can only be selected for pending payments.");
         }
 
+        if (command.Request.Method == PaymentMethod.Account)
+        {
+            await Services.Customers.CustomerAccounts.EnsurePayLaterAllowedAsync(
+                context, order, payment.Amount, cancellationToken);
+        }
+
         payment.Method = command.Request.Method;
         payment.Provider = await ResolveProviderAsync(command.Request, cancellationToken);
 

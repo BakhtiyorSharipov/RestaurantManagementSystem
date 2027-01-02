@@ -20,7 +20,8 @@ public record GetOrderByIdResponse(
     DateTimeOffset? CompletedAtUtc,
     DateTimeOffset? CancelledAtUtc,
     string? CancellationReason,
-    string? TableNumber = null);
+    string? TableNumber = null,
+    Guid? CustomerId = null);
 
 public record GetOrderItemResponse(
     Guid ProductId,

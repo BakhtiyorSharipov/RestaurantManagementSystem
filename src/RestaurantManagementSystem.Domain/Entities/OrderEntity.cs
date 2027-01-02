@@ -17,6 +17,10 @@ public class OrderEntity
     public string? DeliveryAddress { get; set; }
     public string? DeliveryInstructions { get; set; }
     public string? TableNumber { get; set; }
+    // The regular customer this order is for (their prices, pay later, statement).
+    public Guid? CustomerId { get; set; }
+    // Set when the order was loaded from a regular order, so the till shows it as done today.
+    public Guid? RegularOrderId { get; set; }
 
     public Guid CreatedBy { get; set; }
     public Guid? ClientRequestId { get; set; }

@@ -13,5 +13,7 @@ public record RestaurantSettingsDto(
     string? WeatherLocation,
     DateTimeOffset CreatedAtUtc,
     DateTimeOffset? UpdatedAtUtc,
-    IReadOnlyList<string>? NonCashProviders = null
+    IReadOnlyList<string>? NonCashProviders = null,
+    bool PayLaterEnabled = false,
+    bool SeparateCustomerSales = true
 );

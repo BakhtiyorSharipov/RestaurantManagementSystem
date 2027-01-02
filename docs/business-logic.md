@@ -32,6 +32,8 @@ The API enforces roles with `[Authorize(Roles = ...)]` on every controller (`Res
 | Hall list (order numbers and status) | | | | | yes |
 | Expense categories and expenses | yes | yes | | | |
 | Dashboard and reports | yes | yes | | | |
+| Customers: find, add, view balance and statement, take a payment | yes | yes | yes (active customers; cannot allow pay later) | | |
+| Customers: edit, pay later and limit, own prices, regular orders, cancel a payment, deactivate | yes | yes | | | |
 | Settings: view | | | | | yes |
 | Settings: update | yes | yes | | | |
 
@@ -60,6 +62,28 @@ Nobody can deactivate themselves or reset their own password through the reset e
   - Empty contents turn it back into an ordinary product. The product's own `UnitCost` is not used for a combo.
   - The till does not show a combo whose always-included item is off the menu, or whose group has fewer choices on the menu than the customer must pick. Choices that are off the menu are hidden.
 
+## Regular customers
+
+A regular customer is a shop, office or person who orders often (`customers`). The word is generic on purpose: the same feature serves a burger place delivering to offices and a shop buying strips by the kilogram.
+
+- **Fields:** name (required, 150), phone (30), address (500), notes (500), "may pay later", and an optional limit on what they may owe.
+- **Phone lookup:** the phone is also stored as digits only, so "+992 90 111-22-33", "992901112233" and "111 22 33" find the same customer. One phone number belongs to one active customer (unique index); a customer without a phone is allowed.
+- **Who:** cashiers find customers and add new ones at the till (a cashier's new customer never has pay later or a limit); managers edit them, set pay later and limits, own prices and regular orders. Customers are deactivated, never deleted, because orders point to them.
+- **Own prices** (`customer_prices`): a price per product that replaces the menu price on this customer's orders. Options and combo upgrades are still added. Products without an own price use the menu price.
+- **On an order:** `CustomerId` links the order. An empty name, phone or address is filled from the customer. Changing the customer of an unpaid order reprices it and clears a "pay later" choice.
+- **Regular orders** (`regular_orders`, `regular_order_items`): a name, days of the week (bit 0 = Monday … bit 6 = Sunday), order type, note and products with amounts (no combos: they need choices at the till). The till lists the active ones due today (business day, Asia/Dushanbe); "Load" puts one into the cart for its customer, where it can still change. An order made from it stores `RegularOrderId`; the list shows it as done once a non-cancelled order exists for it today.
+- **Delivery note:** deliveries and orders for regular customers can print an A4 delivery note from order details (items, amounts, prices, total, payment, two signature lines).
+
+### Pay later
+
+Off by default (**Settings → Allow pay later**). When on, the till offers **Pay later** (`PaymentMethod.Account = 2`) for an order whose customer is active and allowed to pay later.
+
+- Choosing and confirming pay later are both checked: the setting, the customer, and the limit (`balance + this order ≤ limit`).
+- Confirming works like any payment (the payment is Succeeded, the order goes to the kitchen), but no money is taken: the amount is added to what the customer owes.
+- **Balance** = sum of Succeeded "pay later" payments of the customer's non-cancelled orders − sum of the customer's payments that are not cancelled. Cancelling an order removes it from the balance.
+- **Customer payments** (`customer_payments`): cash or non-cash (with a provider from Settings), amount > 0, optional note. They are not tied to an order. A mistake is cancelled by a manager with a reason, never deleted.
+- **Statement:** orders on account and payments in a period (default the last 30 days), with the balance at the start and at the end; printable on A4.
+
 ## Orders
 
 ### Creating an order (`CreateOrderCommandHandler`)
@@ -79,6 +103,7 @@ Nobody can deactivate themselves or reset their own password through the reset e
 
 ```
 unit price = product price + sum of selected Extra option prices   (Remove options cost 0)
+             (product price = the customer's own price when the order has a customer with one)
 line total = unit price × quantity
 order total = sum of line totals
 payment amount = order total
@@ -110,7 +135,7 @@ PendingPayment ──confirm payment──► Paid ──start──► Preparin
 | Step | Who | Rule |
 |---|---|---|
 | Create | SystemAdmin, Admin, Cashier | Creates the order, its items and a Pending payment without a method, in one save |
-| Set payment method (Cash or Non-cash) | Same, Cashier own orders only | Order must be PendingPayment. The method can be changed until payment is confirmed. Non-cash can name a provider, which must be one of the providers set up in Settings |
+| Set payment method (Cash, Non-cash or Pay later) | Same, Cashier own orders only | Order must be PendingPayment. The method can be changed until payment is confirmed. Non-cash can name a provider, which must be one of the providers set up in Settings. Pay later: see Regular customers |
 | Confirm payment | Same | A method must be set. Payment becomes Succeeded; `PaidAtUtc`, `ConfirmedBy` and `ConfirmedAtUtc` are recorded. For cash, the amount received can be given: it must cover the total, and the received amount and change are saved. Goes to Paid, or straight to Ready when no item is sent to the kitchen |
 | Start preparing | SystemAdmin, Admin, Cook | Paid → Preparing. The order must have kitchen items |
 | Mark ready | SystemAdmin, Admin, Cook | Preparing → Ready |
@@ -166,7 +191,9 @@ All periods are calculated in **Asia/Dushanbe** time and converted to a half-ope
 
 Paid orders that are never completed and cancelled orders are not revenue. A paid order that is later cancelled is shown only in the cancelled count.
 
-The sales report also splits revenue by payment type: cash, non-cash, and each non-cash provider set up in Settings.
+The sales report also splits revenue by payment type: cash, non-cash, each non-cash provider set up in Settings, and pay later.
+
+**Regular customers** (shown when Settings → "Show customer sales separately" is on, the default): walk-in revenue and orders; regular-customer revenue and orders, with the part bought on account; revenue per customer (top 50); and money customers paid towards their accounts in the period, by payment type. Customer payments are not revenue: the sale was counted when the order was completed.
 
 ## Settings
 
@@ -176,6 +203,7 @@ The sales report also splits revenue by payment type: cash, non-cash, and each n
   - Primary and accent colours use the format `#RRGGBB`.
   - A weather location (max 150) is required when weather is on.
   - A logo upload replaces the old logo.
+- **Allow pay later** (off by default) and **Show customer sales separately** (on by default): see Regular customers and Dashboard and reports.
 - **Non-cash payment types:** a comma-separated list (up to 10 names of 50 characters, for example "Alif, DC, Eskhata"). Each becomes a button at the till and a line in the sales report. Empty means a single "Non-cash" button.
 - **Not supported:** changing the background colour or removing the logo.
 - Weather is the only feature that uses the internet (open-meteo.com). It is off by default.

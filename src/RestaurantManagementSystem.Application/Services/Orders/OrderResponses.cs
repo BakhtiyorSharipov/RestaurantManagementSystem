@@ -39,5 +39,7 @@ public static class OrderResponses
                 payment.Status,
                 payment.Amount),
             order.CreatedAtUtc,
-            order.TableNumber);
+            order.TableNumber,
+            order.CustomerId,
+            order.CustomerName);
 }

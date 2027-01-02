@@ -97,6 +97,7 @@ public class GetOrderByIdQueryHandler(
             order.CompletedAtUtc,
             order.CancelledAtUtc,
             order.CancellationReason,
-            order.TableNumber);
+            order.TableNumber,
+            order.CustomerId);
     }
 }

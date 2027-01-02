@@ -39,8 +39,21 @@ public class CreateOrderCommandHandler(
             businessDate,
             cancellationToken);
 
+        var customer = await OrderCustomers.FindAsync(context, request.CustomerId, cancellationToken);
+        await OrderCustomers.EnsureRegularOrderAsync(context, request.RegularOrderId, customer, cancellationToken);
+
+        if (request.OrderType == OrderType.Delivery &&
+            string.IsNullOrWhiteSpace(OrderCustomers.OrFrom(request.DeliveryAddress, customer?.Address)))
+        {
+            throw new FluentValidation.ValidationException([
+                new FluentValidation.Results.ValidationFailure(
+                    "DeliveryAddress", "Enter a delivery address; this customer has none saved.")
+            ]);
+        }
+
         var orderId = Guid.NewGuid();
-        var orderItems = await OrderPricing.BuildItemsAsync(context, request.Items, orderId, cancellationToken);
+        var orderItems = await OrderPricing.BuildItemsAsync(
+            context, request.Items, orderId, customer?.Id, cancellationToken);
 
         var totalAmount = orderItems.Sum(x => x.LineTotal);
 
@@ -52,9 +65,11 @@ public class CreateOrderCommandHandler(
             OrderType = request.OrderType,
             Status = OrderStatus.PendingPayment,
             TotalAmount = totalAmount,
-            CustomerName = request.CustomerName,
-            CustomerPhone = request.CustomerPhone,
-            DeliveryAddress = request.DeliveryAddress,
+            CustomerName = OrderCustomers.OrFrom(request.CustomerName, customer?.Name),
+            CustomerPhone = OrderCustomers.OrFrom(request.CustomerPhone, customer?.Phone),
+            DeliveryAddress = OrderCustomers.OrFrom(request.DeliveryAddress, customer?.Address),
+            CustomerId = customer?.Id,
+            RegularOrderId = request.RegularOrderId,
             DeliveryInstructions = request.DeliveryInstructions,
             TableNumber = request.OrderType == OrderType.DineIn
                 ? string.IsNullOrWhiteSpace(request.TableNumber) ? null : request.TableNumber.Trim()

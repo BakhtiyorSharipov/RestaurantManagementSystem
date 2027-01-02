@@ -11,7 +11,9 @@ public record CreateOrderResponse(
     List<CreateOrderItemResponse> Items,
     CreateOrderPaymentResponse Payment,
     DateTimeOffset CreatedAtUtc,
-    string? TableNumber = null);
+    string? TableNumber = null,
+    Guid? CustomerId = null,
+    string? CustomerName = null);
 
 public record CreateOrderItemResponse(
     Guid ProductId,
