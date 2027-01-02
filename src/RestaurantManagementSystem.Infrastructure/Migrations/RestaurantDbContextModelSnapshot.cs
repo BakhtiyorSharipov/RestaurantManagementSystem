@@ -122,6 +122,147 @@ namespace RestaurantManagementSystem.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("RestaurantManagementSystem.Domain.Entities.CustomerEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Address")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<bool>("AllowPayLater")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal?>("CreditLimit")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("Phone")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<string>("PhoneDigits")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<DateTimeOffset?>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Name");
+
+                    b.HasIndex("PhoneDigits")
+                        .IsUnique()
+                        .HasFilter("\"PhoneDigits\" IS NOT NULL AND \"IsActive\"");
+
+                    b.ToTable("customers", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_customers_credit_limit", "\"CreditLimit\" IS NULL OR \"CreditLimit\" >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("RestaurantManagementSystem.Domain.Entities.CustomerPaymentEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<string>("CancellationReason")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTimeOffset?>("CancelledAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CancelledBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Method")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Provider")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<DateTimeOffset>("ReceivedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("ReceivedBy")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CustomerId");
+
+                    b.HasIndex("ReceivedAtUtc");
+
+                    b.ToTable("customer_payments", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_customer_payments_amount", "\"Amount\" > 0");
+                        });
+                });
+
+            modelBuilder.Entity("RestaurantManagementSystem.Domain.Entities.CustomerPriceEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Price")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProductId");
+
+                    b.HasIndex("CustomerId", "ProductId")
+                        .IsUnique();
+
+                    b.ToTable("customer_prices", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_customer_prices_price", "\"Price\" > 0");
+                        });
+                });
+
             modelBuilder.Entity("RestaurantManagementSystem.Domain.Entities.EmployeeEntity", b =>
                 {
                     b.Property<Guid>("Id")
@@ -273,6 +414,9 @@ namespace RestaurantManagementSystem.Infrastructure.Migrations
                     b.Property<Guid>("CreatedBy")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("CustomerId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("CustomerName")
                         .HasMaxLength(150)
                         .HasColumnType("character varying(150)");
@@ -297,6 +441,9 @@ namespace RestaurantManagementSystem.Infrastructure.Migrations
 
                     b.Property<DateTimeOffset?>("PaidAtUtc")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("RegularOrderId")
+                        .HasColumnType("uuid");
 
                     b.Property<uint>("RowVersion")
                         .IsConcurrencyToken()
@@ -331,10 +478,14 @@ namespace RestaurantManagementSystem.Infrastructure.Migrations
 
                     b.HasIndex("CreatedBy");
 
+                    b.HasIndex("CustomerId");
+
                     b.HasIndex("Status");
 
                     b.HasIndex("BusinessDate", "DailyOrderNumber")
                         .IsUnique();
+
+                    b.HasIndex("RegularOrderId", "BusinessDate");
 
                     b.ToTable("orders", null, t =>
                         {
@@ -669,6 +820,80 @@ namespace RestaurantManagementSystem.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("RestaurantManagementSystem.Domain.Entities.RegularOrderEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("DaysOfWeek")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<int>("OrderType")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CustomerId");
+
+                    b.ToTable("regular_orders", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_regular_orders_days", "\"DaysOfWeek\" BETWEEN 1 AND 127");
+                        });
+                });
+
+            modelBuilder.Entity("RestaurantManagementSystem.Domain.Entities.RegularOrderItemEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)");
+
+                    b.Property<Guid>("RegularOrderId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProductId");
+
+                    b.HasIndex("RegularOrderId");
+
+                    b.ToTable("regular_order_items", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_regular_order_items_quantity", "\"Quantity\" > 0");
+                        });
+                });
+
             modelBuilder.Entity("RestaurantManagementSystem.Domain.Entities.RestaurantSettingsEntity", b =>
                 {
                     b.Property<Guid>("Id")
@@ -706,6 +931,9 @@ namespace RestaurantManagementSystem.Infrastructure.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
 
+                    b.Property<bool>("PayLaterEnabled")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("PhoneNumber")
                         .HasMaxLength(30)
                         .HasColumnType("character varying(30)");
@@ -719,6 +947,9 @@ namespace RestaurantManagementSystem.Infrastructure.Migrations
                         .IsRequired()
                         .HasMaxLength(150)
                         .HasColumnType("character varying(150)");
+
+                    b.Property<bool>("SeparateCustomerSales")
+                        .HasColumnType("boolean");
 
                     b.Property<DateTimeOffset?>("UpdatedAtUtc")
                         .HasColumnType("timestamp with time zone");
@@ -765,6 +996,34 @@ namespace RestaurantManagementSystem.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("RestaurantManagementSystem.Domain.Entities.CustomerPaymentEntity", b =>
+                {
+                    b.HasOne("RestaurantManagementSystem.Domain.Entities.CustomerEntity", null)
+                        .WithMany()
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("RestaurantManagementSystem.Domain.Entities.CustomerPriceEntity", b =>
+                {
+                    b.HasOne("RestaurantManagementSystem.Domain.Entities.CustomerEntity", "CustomerEntity")
+                        .WithMany("Prices")
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("RestaurantManagementSystem.Domain.Entities.ProductEntity", "ProductEntity")
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("CustomerEntity");
+
+                    b.Navigation("ProductEntity");
+                });
+
             modelBuilder.Entity("RestaurantManagementSystem.Domain.Entities.ExpenseEntity", b =>
                 {
                     b.HasOne("RestaurantManagementSystem.Domain.Entities.EmployeeEntity", null)
@@ -794,6 +1053,16 @@ namespace RestaurantManagementSystem.Infrastructure.Migrations
                         .HasForeignKey("CreatedBy")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("RestaurantManagementSystem.Domain.Entities.CustomerEntity", null)
+                        .WithMany()
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("RestaurantManagementSystem.Domain.Entities.RegularOrderEntity", null)
+                        .WithMany()
+                        .HasForeignKey("RegularOrderId")
+                        .OnDelete(DeleteBehavior.SetNull);
                 });
 
             modelBuilder.Entity("RestaurantManagementSystem.Domain.Entities.OrderItemComponentEntity", b =>
@@ -875,6 +1144,34 @@ namespace RestaurantManagementSystem.Infrastructure.Migrations
                     b.Navigation("ProductEntity");
                 });
 
+            modelBuilder.Entity("RestaurantManagementSystem.Domain.Entities.RegularOrderEntity", b =>
+                {
+                    b.HasOne("RestaurantManagementSystem.Domain.Entities.CustomerEntity", "CustomerEntity")
+                        .WithMany()
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("CustomerEntity");
+                });
+
+            modelBuilder.Entity("RestaurantManagementSystem.Domain.Entities.RegularOrderItemEntity", b =>
+                {
+                    b.HasOne("RestaurantManagementSystem.Domain.Entities.ProductEntity", "ProductEntity")
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("RestaurantManagementSystem.Domain.Entities.RegularOrderEntity", null)
+                        .WithMany("Items")
+                        .HasForeignKey("RegularOrderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("ProductEntity");
+                });
+
             modelBuilder.Entity("RestaurantManagementSystem.Domain.Entities.CategoryEntity", b =>
                 {
                     b.Navigation("Products");
@@ -883,6 +1180,11 @@ namespace RestaurantManagementSystem.Infrastructure.Migrations
             modelBuilder.Entity("RestaurantManagementSystem.Domain.Entities.ComboGroupEntity", b =>
                 {
                     b.Navigation("Components");
+                });
+
+            modelBuilder.Entity("RestaurantManagementSystem.Domain.Entities.CustomerEntity", b =>
+                {
+                    b.Navigation("Prices");
                 });
 
             modelBuilder.Entity("RestaurantManagementSystem.Domain.Entities.ExpenseCategoryEntity", b =>
@@ -904,6 +1206,11 @@ namespace RestaurantManagementSystem.Infrastructure.Migrations
                     b.Navigation("ComboGroups");
 
                     b.Navigation("Options");
+                });
+
+            modelBuilder.Entity("RestaurantManagementSystem.Domain.Entities.RegularOrderEntity", b =>
+                {
+                    b.Navigation("Items");
                 });
 #pragma warning restore 612, 618
         }

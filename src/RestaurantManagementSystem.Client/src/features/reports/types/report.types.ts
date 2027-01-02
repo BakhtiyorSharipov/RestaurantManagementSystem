@@ -11,6 +11,27 @@ export interface SalesReportDto {
     cancelledOrdersCount: number
     averageOrderValue: number
     byPayment: SalesByPaymentDto[] | null
+    /** Walk-in sales apart from sales to regular customers. */
+    customers: CustomerSalesDto | null
+}
+
+export interface CustomerSalesDto {
+    walkInOrdersCount: number
+    walkInRevenue: number
+    customerOrdersCount: number
+    customerRevenue: number
+    /** The part of customer revenue bought on account (pay later). */
+    onAccountRevenue: number
+    byCustomer: {
+        customerId: string
+        customerName: string
+        ordersCount: number
+        revenue: number
+        onAccount: number
+    }[]
+    /** What customers paid towards their accounts in the period. */
+    paymentsReceived: number
+    paymentsReceivedByMethod: SalesByPaymentDto[]
 }
 
 export interface SalesByPaymentDto {

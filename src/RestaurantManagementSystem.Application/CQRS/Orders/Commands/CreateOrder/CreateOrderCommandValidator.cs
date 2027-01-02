@@ -39,7 +39,8 @@ public class CreateOrderCommandValidator
         RuleFor(x => x.Request.TableNumber)
             .MaximumLength(20);
 
-        When(x => x.Request.OrderType == OrderType.Delivery, () =>
+        // With a regular customer, an empty address is taken from the customer (checked when saving).
+        When(x => x.Request.OrderType == OrderType.Delivery && x.Request.CustomerId == null, () =>
         {
             RuleFor(x => x.Request.DeliveryAddress)
                 .NotEmpty();

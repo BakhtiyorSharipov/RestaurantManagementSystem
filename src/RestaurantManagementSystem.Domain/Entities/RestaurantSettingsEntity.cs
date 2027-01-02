@@ -17,6 +17,10 @@ public class RestaurantSettingsEntity
     public bool IsWeatherEnabled { get; set; } = false;
     public string? WeatherLocation { get; set; }
     public string? NonCashProviders { get; set; }
+    // Regular customers may take orders now and pay later (each customer must also allow it).
+    public bool PayLaterEnabled { get; set; }
+    // Reports show sales to regular customers apart from walk-in sales.
+    public bool SeparateCustomerSales { get; set; } = true;
 
     public DateTimeOffset CreatedAtUtc { get; set; }
     public DateTimeOffset? UpdatedAtUtc { get; set; }

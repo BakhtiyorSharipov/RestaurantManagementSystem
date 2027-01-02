@@ -76,6 +76,52 @@ public class GetSalesReportQueryHandler(
                 group.Sum(payment => payment.Amount)))
             .ToListAsync(cancellationToken);
 
+        var sold = await completedOrdersQuery
+            .Join(
+                context.Payments.AsNoTracking().Where(payment => payment.Status == PaymentStatus.Succeeded),
+                order => order.Id,
+                payment => payment.OrderId,
+                (order, payment) => new { order.CustomerId, payment.Method, payment.Amount })
+            .GroupBy(x => new { x.CustomerId, IsAccount = x.Method == PaymentMethod.Account })
+            .Select(g => new { g.Key.CustomerId, g.Key.IsAccount, Count = g.Count(), Amount = g.Sum(x => x.Amount) })
+            .ToListAsync(cancellationToken);
+
+        var customerIds = sold.Where(x => x.CustomerId != null).Select(x => x.CustomerId!.Value).Distinct().ToList();
+        var names = await context.Customers
+            .AsNoTracking()
+            .Where(x => customerIds.Contains(x.Id))
+            .ToDictionaryAsync(x => x.Id, x => x.Name, cancellationToken);
+
+        var received = await context.CustomerPayments
+            .AsNoTracking()
+            .Where(x => x.CancelledAtUtc == null && x.ReceivedAtUtc >= startUtc && x.ReceivedAtUtc < endUtc)
+            .GroupBy(x => new { x.Method, x.Provider })
+            .Select(g => new SalesByPaymentDto(g.Key.Method, g.Key.Provider, g.Count(), g.Sum(x => x.Amount)))
+            .ToListAsync(cancellationToken);
+
+        var walkIn = sold.Where(x => x.CustomerId == null).ToList();
+        var regular = sold.Where(x => x.CustomerId != null).ToList();
+
+        var customers = new CustomerSalesDto(
+            walkIn.Sum(x => x.Count),
+            walkIn.Sum(x => x.Amount),
+            regular.Sum(x => x.Count),
+            regular.Sum(x => x.Amount),
+            regular.Where(x => x.IsAccount).Sum(x => x.Amount),
+            regular
+                .GroupBy(x => x.CustomerId!.Value)
+                .Select(g => new CustomerSalesRowDto(
+                    g.Key,
+                    names.GetValueOrDefault(g.Key, "?"),
+                    g.Sum(x => x.Count),
+                    g.Sum(x => x.Amount),
+                    g.Where(x => x.IsAccount).Sum(x => x.Amount)))
+                .OrderByDescending(x => x.Revenue)
+                .Take(50)
+                .ToList(),
+            received.Sum(x => x.Amount),
+            received.OrderByDescending(x => x.Amount).ToList());
+
         decimal averageOrderValue = completedOrdersCount == 0
             ? 0
             : totalRevenue / completedOrdersCount;
@@ -89,6 +135,7 @@ public class GetSalesReportQueryHandler(
             Math.Round(averageOrderValue, 2),
             byPayment
                 .OrderByDescending(x => x.Amount)
-                .ToList());
+                .ToList(),
+            customers);
     }
 }

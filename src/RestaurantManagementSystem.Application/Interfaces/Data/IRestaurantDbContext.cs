@@ -20,6 +20,11 @@ public interface IRestaurantDbContext
     DbSet<ComboGroupEntity> ComboGroups { get; }
     DbSet<ComboComponentEntity> ComboComponents { get; }
     DbSet<OrderItemComponentEntity> OrderItemComponents { get; }
+    DbSet<CustomerEntity> Customers { get; }
+    DbSet<CustomerPriceEntity> CustomerPrices { get; }
+    DbSet<CustomerPaymentEntity> CustomerPayments { get; }
+    DbSet<RegularOrderEntity> RegularOrders { get; }
+    DbSet<RegularOrderItemEntity> RegularOrderItems { get; }
 
     Task<int> GenerateDailyOrderNumberAsync(
         DateOnly businessDate,

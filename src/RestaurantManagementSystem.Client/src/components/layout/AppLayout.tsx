@@ -18,6 +18,7 @@ import {
     Utensils,
     Languages,
     Clock3,
+    Contact,
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
@@ -76,6 +77,12 @@ const navigationItems: NavigationItem[] = [
         label: 'navigation.employees',
         path: '/employees',
         icon: Users,
+        roles: ['SystemAdmin', 'Admin'],
+    },
+    {
+        label: 'navigation.customers',
+        path: '/admin/customers',
+        icon: Contact,
         roles: ['SystemAdmin', 'Admin'],
     },
     {

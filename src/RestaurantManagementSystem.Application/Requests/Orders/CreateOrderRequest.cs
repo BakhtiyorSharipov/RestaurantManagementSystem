@@ -10,4 +10,9 @@ public record CreateOrderRequest(
     string? DeliveryInstructions,
     List<CreateOrderItemRequest> Items,
     Guid? ClientRequestId = null,
-    string? TableNumber = null);
+    string? TableNumber = null,
+    // A regular customer: their prices apply and they may pay later. Empty name, phone and
+    // address are filled in from the customer.
+    Guid? CustomerId = null,
+    // The regular order this was loaded from, so the till shows it as done today.
+    Guid? RegularOrderId = null);

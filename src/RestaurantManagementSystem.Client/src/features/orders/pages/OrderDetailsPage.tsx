@@ -7,6 +7,7 @@ import {
     CheckCircle,
     XCircle,
     Printer,
+    FileText,
 } from 'lucide-react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
@@ -16,6 +17,8 @@ import { useAuth } from '../../../app/providers/AuthProvider'
 import { useRestaurantSettings } from '../../../app/providers/RestaurantSettingsProvider'
 
 import OrderReceipt from '../components/OrderReceipt'
+import DeliveryNote from '../components/DeliveryNote'
+import { printA4 } from '../../../utils/printA4'
 
 import { PaymentMethodValue } from '../types/order.types'
 import type { GetOrderByIdResponse, PaymentMethod } from '../types/order.types'
@@ -228,6 +231,7 @@ function OrderDetailsPage() {
     const paymentMethodLabels: Record<number, string> = {
         0: t('cashier.cash'),
         1: t('cashier.nonCash'),
+        2: t('cashier.payLater'),
     }
 
     const paymentStatusLabels: Record<number, string> = {
@@ -247,6 +251,12 @@ function OrderDetailsPage() {
         order.payment?.status === 1 &&
         order.status !== 0 &&
         order.status !== 5
+
+    // A delivery note goes with deliveries and with orders for regular customers.
+    const canPrintDeliveryNote =
+        (isAdmin || isCashier) &&
+        order.status !== 5 &&
+        (order.orderType === 2 || !!order.customerId)
 
     return (
         <div className="min-h-screen bg-[var(--color-background)] p-6">
@@ -285,6 +295,16 @@ function OrderDetailsPage() {
                             >
                                 <Printer size={16} />
                                 {t('receipt.printReceipt')}
+                            </button>
+                        )}
+
+                        {canPrintDeliveryNote && (
+                            <button
+                                onClick={printA4}
+                                className="flex items-center gap-2 rounded-lg border border-[var(--color-surface-light)] px-4 py-2 font-semibold"
+                            >
+                                <FileText size={16} />
+                                {t('deliveryNote.print')}
                             </button>
                         )}
 
@@ -681,6 +701,8 @@ function OrderDetailsPage() {
                     </div>
                 )}
             </div>
+
+            {canPrintDeliveryNote && <DeliveryNote order={order} settings={settings} />}
 
             {/* Print-only receipt */}
             {canPrintReceipt && (

@@ -17,8 +17,17 @@ public static class OrderPricing
         IRestaurantDbContext context,
         IReadOnlyList<CreateOrderItemRequest> lines,
         Guid orderId,
+        Guid? customerId,
         CancellationToken cancellationToken)
     {
+        // A regular customer's own prices replace the menu price (options and upgrades stay).
+        var customerPrices = customerId is null
+            ? new Dictionary<Guid, decimal>()
+            : await context.CustomerPrices
+                .AsNoTracking()
+                .Where(x => x.CustomerId == customerId)
+                .ToDictionaryAsync(x => x.ProductId, x => x.Price, cancellationToken);
+
         var productIds = lines
             .Select(x => x.ProductId)
             .Distinct()
@@ -99,7 +108,8 @@ public static class OrderPricing
             }
 
             var itemId = Guid.NewGuid();
-            var unitPrice = product.Price + selectedOptions.Sum(x => x.AdditionalPrice);
+            var basePrice = customerPrices.GetValueOrDefault(product.Id, product.Price);
+            var unitPrice = basePrice + selectedOptions.Sum(x => x.AdditionalPrice);
             var unitCost = product.UnitCost;
             var sendToKitchen = product.SendToKitchen;
             var note = line.Note?.Trim();

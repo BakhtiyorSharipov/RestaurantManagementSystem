@@ -67,6 +67,14 @@ public class ConfirmPaymentCommandHandler(
                 "Select a payment method before confirming payment.");
         }
 
+        // Checked again: the limit, the setting or the customer may have changed since the
+        // cashier chose "pay later".
+        if (payment.Method == PaymentMethod.Account)
+        {
+            await Services.Customers.CustomerAccounts.EnsurePayLaterAllowedAsync(
+                context, order, payment.Amount, cancellationToken);
+        }
+
         var received = command.Request.AmountReceived;
 
         if (payment.Method == PaymentMethod.Cash && received.HasValue)

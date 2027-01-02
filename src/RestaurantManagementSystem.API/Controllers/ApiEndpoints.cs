@@ -68,5 +68,11 @@ public static class ApiEndpoints
             public const string ControllerRoute =
                 ApiBase + "/v{version:apiVersion}/settings";
         }
+
+        public static class Customers
+        {
+            public const string ControllerRoute =
+                ApiBase + "/v{version:apiVersion}/customers";
+        }
     }
 }

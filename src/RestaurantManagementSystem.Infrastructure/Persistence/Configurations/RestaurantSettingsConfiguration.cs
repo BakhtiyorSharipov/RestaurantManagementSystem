@@ -44,6 +44,9 @@ public class RestaurantSettingsConfiguration
         builder.Property(x => x.NonCashProviders)
             .HasMaxLength(500);
 
+        // Existing restaurants get PayLaterEnabled = false and SeparateCustomerSales = true
+        // (set in the AddCustomerAccounts migration).
+
         builder.Property(x => x.CreatedAtUtc)
             .IsRequired();
 

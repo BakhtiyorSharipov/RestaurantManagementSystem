@@ -13,7 +13,8 @@
     "settings": "Settings",
     "logout": "Logout",
     "cashier": "Cashier",
-    "kitchen": "Kitchen"
+    "kitchen": "Kitchen",
+    "customers": "Customers"
   },
   "common": {
     "save": "Save",
@@ -154,7 +155,21 @@
     "changeAmount": "Change amount",
     "invalidAmount": "Enter an amount greater than 0 with at most 3 decimals.",
     "otherAmount": "Other amount ({{unit}})",
-    "wholeAmountOnly": "This product is sold in whole numbers."
+    "wholeAmountOnly": "This product is sold in whole numbers.",
+    "payLater": "Pay later",
+    "customer": "Customer",
+    "customerPrices": "own prices: {{count}}",
+    "removeCustomer": "Remove customer",
+    "findCustomer": "Regular customer: phone or name",
+    "addCustomer": "Add customer",
+    "noCustomerFound": "No customer found. Add a new one with the + button.",
+    "regularToday": "Regular orders today",
+    "regularNone": "No regular orders are due today.",
+    "regularDone": "Done: order #{{number}}",
+    "regularLoad": "Load",
+    "regularMissing": "Not on the menu now, left out: {{names}}",
+    "finishCurrentOrder": "Finish or clear the current order first.",
+    "addedToAccount": "Added to the account of {{name}}."
   },
   "orders": {
     "title": "Orders",
@@ -712,7 +727,13 @@
     },
     "signInWithNewPassword": "Password changed. Sign in with your new password.",
     "paymentProviders": "Non-cash payment types",
-    "paymentProvidersHint": "Comma-separated, e.g. Alif, DC, Eskhata, Card. Each becomes a button at the till and a line in reports. Leave empty for one “Non-cash” button."
+    "paymentProvidersHint": "Comma-separated, e.g. Alif, DC, Eskhata, Card. Each becomes a button at the till and a line in reports. Leave empty for one “Non-cash” button.",
+    "customerAccounts": "Regular customers",
+    "customerAccountsHint": "Shops, offices and people who order often.",
+    "payLaterEnabled": "Allow pay later",
+    "payLaterEnabledHint": "Customers who are allowed may take orders now and pay later. Their debt shows on the Customers page.",
+    "separateCustomerSales": "Show customer sales separately in reports",
+    "separateCustomerSalesHint": "Reports split walk-in sales from sales to regular customers."
   },
   "reports": {
     "title": "Reports",
@@ -763,6 +784,14 @@
       "grossProfit": "Gross Profit",
       "expenses": "Expenses",
       "netProfit": "Net Profit"
+    },
+    "customers": {
+      "title": "Walk-in and regular customers",
+      "walkIn": "Walk-in customers",
+      "regular": "Regular customers",
+      "onAccount": "pay later",
+      "paymentsReceived": "Paid by customers on account",
+      "paymentsReceivedHint": "Money received towards pay-later orders"
     }
   },
   "errors": {
@@ -870,5 +899,126 @@
     "pickBetween": "Pick {{min}} to {{max}}",
     "chooseIn": "Choose in \"{{name}}\".",
     "add": "Add · {{price}}"
+  },
+  "customers": {
+    "title": "Customers",
+    "subtitle": "Regular customers: their own prices, regular orders, pay later and statements.",
+    "add": "Add customer",
+    "edit": "Edit customer",
+    "search": "Search by name or phone",
+    "list": "Customers",
+    "empty": "No customers yet.",
+    "balance": "Owes",
+    "owedOnPage": "Owed on this page",
+    "payLaterBadge": "Pay later",
+    "payLaterOff": "Pay later is off for the restaurant. Turn it on in Settings to let customers pay later.",
+    "limitOf": "Pay later, limit {{amount}}",
+    "payLaterNoLimit": "Pay later, no limit",
+    "noPayLater": "Pays at once",
+    "fields": {
+      "name": "Name (shop, office or person)",
+      "phone": "Phone",
+      "address": "Address",
+      "notes": "Notes",
+      "allowPayLater": "May pay later",
+      "allowPayLaterHint": "Orders can be taken now and paid later. Works when pay later is on in Settings.",
+      "creditLimit": "Most they may owe",
+      "noLimit": "No limit"
+    },
+    "errors": {
+      "nameRequired": "Enter a name.",
+      "invalidLimit": "The limit must be a number, 0 or more.",
+      "saveFailed": "Could not save. Try again.",
+      "loadFailed": "Could not load customers.",
+      "invalidAmount": "Enter an amount above 0.",
+      "paymentFailed": "Could not record the payment.",
+      "invalidPrice": "Every price must be above 0.",
+      "noDays": "Choose at least one day.",
+      "noItems": "Add at least one product.",
+      "invalidQuantity": "Check the amount of {{name}}."
+    },
+    "payment": {
+      "title": "Payment from {{name}}",
+      "amount": "Amount",
+      "note": "Note (optional)",
+      "save": "Record payment",
+      "take": "Take payment"
+    },
+    "tabs": {
+      "statement": "Statement",
+      "prices": "Own prices",
+      "regular": "Regular orders"
+    },
+    "prices": {
+      "hint": "These prices replace the menu price for this customer. Options and combo upgrades are added as usual.",
+      "empty": "No own prices: the customer pays menu prices.",
+      "menuPrice": "Menu",
+      "price": "Price of {{name}}",
+      "add": "Add a product…",
+      "save": "Save prices",
+      "saved": "Prices saved."
+    },
+    "regular": {
+      "hint": "Orders this customer places again and again. The till lists the ones due today.",
+      "empty": "No regular orders.",
+      "add": "Add regular order",
+      "edit": "Edit regular order",
+      "everyDay": "Every day",
+      "days": {
+        "mon": "Mon",
+        "tue": "Tue",
+        "wed": "Wed",
+        "thu": "Thu",
+        "fri": "Fri",
+        "sat": "Sat",
+        "sun": "Sun"
+      },
+      "types": {
+        "0": "Dine-in",
+        "1": "Takeaway",
+        "2": "Delivery"
+      },
+      "defaultName": "Daily order",
+      "name": "Name",
+      "daysLabel": "Days",
+      "orderType": "Order type",
+      "items": "Products",
+      "quantityOf": "Amount of {{name}}",
+      "addItem": "Add a product…",
+      "note": "Note for the order (optional)"
+    },
+    "statement": {
+      "from": "From",
+      "to": "To",
+      "print": "Print",
+      "date": "Date",
+      "entry": "Entry",
+      "amount": "Amount",
+      "opening": "Owed at the start",
+      "closing": "Owed at the end",
+      "order": "Order #{{number}} (pay later)",
+      "payment": "Payment",
+      "cancelPayment": "Cancel",
+      "cancelReason": "Why is this payment cancelled?",
+      "empty": "Nothing in this period."
+    }
+  },
+  "deliveryNote": {
+    "print": "Delivery note",
+    "title": "Delivery note #{{number}}",
+    "customer": "Customer",
+    "phone": "Phone",
+    "address": "Address",
+    "instructions": "Instructions",
+    "item": "Product",
+    "quantity": "Amount",
+    "price": "Price",
+    "total": "Total",
+    "grandTotal": "Total",
+    "payment": "Payment",
+    "unpaid": "Not paid yet",
+    "onAccount": "Pay later (on account)",
+    "deliveredBy": "Delivered by (name, signature)",
+    "receivedBy": "Received by (name, signature)"
   }
 }

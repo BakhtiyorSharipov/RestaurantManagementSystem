@@ -38,6 +38,8 @@ const settingsApi = {
 
         formData.append('WeatherLocation', request.weatherLocation)
         formData.append('NonCashProviders', request.nonCashProviders)
+        formData.append('PayLaterEnabled', String(request.payLaterEnabled))
+        formData.append('SeparateCustomerSales', String(request.separateCustomerSales))
 
         if (request.image) {
             formData.append('Image', request.image)
