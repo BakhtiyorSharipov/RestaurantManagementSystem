@@ -1,3 +1,5 @@
+using RestaurantManagementSystem.Domain.Enums;
+
 public record TopProductsReportDto(
     DateTimeOffset FromUtc,
     DateTimeOffset ToUtc,
@@ -8,4 +10,4 @@ public record ReportTopSellingProductDto(
     string ProductName,
     decimal QuantitySold,
     decimal TotalRevenue,
-    RestaurantManagementSystem.Domain.Enums.SalesUnit Unit = RestaurantManagementSystem.Domain.Enums.SalesUnit.Piece);
+    SalesUnit Unit = SalesUnit.Piece);
