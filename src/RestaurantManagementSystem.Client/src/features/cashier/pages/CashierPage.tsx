@@ -13,6 +13,7 @@ import {
     VolumeX,
     Package,
     X,
+    Repeat,
 } from 'lucide-react'
 
 import categoryApi from '../../../services/api/categoryApi'
@@ -38,7 +39,6 @@ import type { ComboDto, ProductListDto } from '../../products/types/product.type
 import type {
     CartItem,
     CartItemOption,
-    CartItemAvailableOption,
     CartComboPart,
 } from '../types/cart.types'
 
@@ -67,10 +67,18 @@ import { useRestaurantSettings } from '../../../app/providers/RestaurantSettings
 import AmountDialog from '../components/AmountDialog'
 import ComboDialog from '../components/ComboDialog'
 import { isWholeUnit, unitLabel } from '../../../utils/units'
+import customerApi from '../../../services/api/customerApi'
+import { useAuth } from '../../../app/providers/AuthProvider'
+import type { CustomerDto, TodayRegularOrderDto } from '../../customers/types/customer.types'
+import type { ProductDto } from '../../products/types/product.types'
+import CustomerPicker from '../components/CustomerPicker'
+import RegularOrdersDialog from '../components/RegularOrdersDialog'
 
 function CashierPage() {
     const { t } = useTranslation()
     const { settings } = useRestaurantSettings()
+    const { employee } = useAuth()
+    const isManager = employee?.role === 'SystemAdmin' || employee?.role === 'Admin'
 
     const [categories, setCategories] = useState<CategoryDto[]>([])
     const [products, setProducts] = useState<ProductListDto[]>([])
@@ -84,6 +92,12 @@ function CashierPage() {
     const [customerPhone, setCustomerPhone] = useState('')
     const [deliveryAddress, setDeliveryAddress] = useState('')
     const [deliveryInstructions, setDeliveryInstructions] = useState('')
+
+    // The regular customer of this order (their prices; pay later), and the regular order it
+    // was loaded from.
+    const [customer, setCustomer] = useState<CustomerDto | null>(null)
+    const [regularOrderId, setRegularOrderId] = useState<string | null>(null)
+    const [isRegularOpen, setIsRegularOpen] = useState(false)
 
     const [isLoading, setIsLoading] = useState(true)
     const [error, setError] = useState<string | null>(null)
@@ -156,13 +170,13 @@ function CashierPage() {
         isBusyRef.current = isBusy
     }, [createdOrder, confirmedPayment, isBusy])
 
-    const cartKey = JSON.stringify(cartItems.map((item) => [
+    const cartKey = JSON.stringify([customer?.id ?? null, cartItems.map((item) => [
         item.productId,
         item.quantity,
         item.options.map((option) => option.productOptionId).sort(),
         item.note.trim(),
         item.comboParts.map((part) => part.choiceId).filter(Boolean).sort(),
-    ]))
+    ])])
     // The order on screen is unpaid and the cart differs from what the server has.
     const isOrderChanged =
         createdOrder !== null && confirmedPayment === null && syncedCartKey !== cartKey
@@ -389,6 +403,115 @@ function CashierPage() {
         setSyncedCartKey(null)
     }
 
+    // A regular customer's own price replaces the menu price (options and upgrades stay).
+    const basePriceFor = (productId: string, menuPrice: number, forCustomer: CustomerDto | null = customer) =>
+        forCustomer?.prices.find((price) => price.productId === productId)?.price ?? menuPrice
+
+    const linePrice = (item: CartItem, basePrice: number) =>
+        basePrice + item.comboExtra +
+        item.options.filter((option) => option.type === 2).reduce((total, option) => total + option.additionalPrice, 0)
+
+    const repriceCart = (forCustomer: CustomerDto | null) =>
+        setCartItems((items) => items.map((item) => {
+            const menuPrice = products.find((product) => product.id === item.productId)?.price ?? item.basePrice
+            const basePrice = basePriceFor(item.productId, menuPrice, forCustomer)
+            return { ...item, basePrice, price: linePrice(item, basePrice) }
+        }))
+
+    const makeCartItem = (product: ProductListDto, details: ProductDto, quantity = 1): CartItem => {
+        const basePrice = basePriceFor(product.id, product.price)
+        return {
+            // Cart rows are local UI keys. randomUUID requires HTTPS on LAN devices.
+            id: crypto.getRandomValues(new Uint32Array(4)).join('-'),
+            productId: product.id,
+            name: product.name,
+            basePrice,
+            price: basePrice,
+            sendToKitchen: product.sendToKitchen,
+            quantity,
+            options: [],
+            availableOptions: details.options.map((option) => ({
+                id: option.id,
+                name: option.name,
+                type: option.type,
+                additionalPrice: option.additionalPrice,
+            })),
+            note: '',
+            unit: details.unit ?? 0,
+            quickAmounts: details.quickAmounts ?? [],
+            comboParts: [],
+            comboExtra: 0,
+        }
+    }
+
+    const selectCustomer = async (customerId: string) => {
+        try {
+            const details = await customerApi.getCustomer(customerId)
+            startNextOrderIfPaid()
+            setCustomer(details)
+            repriceCart(details)
+            setCustomerName((name) => name.trim() ? name : details.name)
+            setCustomerPhone((phone) => phone.trim() ? phone : details.phone ?? '')
+            setDeliveryAddress((address) => address.trim() ? address : details.address ?? '')
+        } catch (customerError) {
+            setSubmitError(getApiErrorMessage(customerError, t('customers.errors.loadFailed')))
+        }
+    }
+
+    const clearCustomer = () => {
+        startNextOrderIfPaid()
+        setCustomer(null)
+        setRegularOrderId(null)
+        repriceCart(null)
+    }
+
+    const refreshCustomer = async () => {
+        if (!customer) return
+        try {
+            setCustomer(await customerApi.getCustomer(customer.id))
+        } catch {
+            // The balance refreshes with the next customer lookup.
+        }
+    }
+
+    // Puts a regular order into the cart for its customer; it can still be changed before paying.
+    const loadRegularOrder = async (item: TodayRegularOrderDto) => {
+        if (isBusyRef.current) return
+        if (createdOrderRef.current && !confirmedPaymentRef.current) {
+            setIsRegularOpen(false)
+            setSubmitError(t('cashier.finishCurrentOrder'))
+            return
+        }
+
+        try {
+            const details = await customerApi.getCustomer(item.order.customerId)
+            const lines = item.order.items
+                .map((line) => ({ line, product: products.find((product) => product.id === line.productId) }))
+            const missing = lines.filter((entry) => !entry.product).map((entry) => entry.line.productName)
+            const available = lines.filter((entry) => entry.product)
+            const productDetails = await Promise.all(
+                available.map((entry) => productApi.getProductById(entry.product!.id)),
+            )
+
+            startNextOrderIfPaid()
+            setCustomer(details)
+            setRegularOrderId(item.order.id)
+            setOrderType(item.order.orderType === 0 ? 'DineIn' : item.order.orderType === 1 ? 'Takeaway' : 'Delivery')
+            setCustomerName(details.name)
+            setCustomerPhone(details.phone ?? '')
+            setDeliveryAddress(details.address ?? '')
+            setDeliveryInstructions(item.order.note ?? '')
+            setCartItems(available.map((entry, index) => {
+                const basePrice = basePriceFor(entry.product!.id, entry.product!.price, details)
+                return { ...makeCartItem(entry.product!, productDetails[index], entry.line.quantity), basePrice, price: basePrice }
+            }))
+            setIsRegularOpen(false)
+            setSubmitError(missing.length > 0 ? t('cashier.regularMissing', { names: missing.join(', ') }) : null)
+        } catch (loadError) {
+            setSubmitError(getApiErrorMessage(loadError, t('cashier.loadProductOptionsError')))
+        }
+    }
+
     // Add product to cart.
     const addToCart = async (product: ProductListDto) => {
         // Never start the next order while the current one is being created or paid.
@@ -403,31 +526,7 @@ function CashierPage() {
                 return
             }
 
-            const availableOptions: CartItemAvailableOption[] =
-                details.options.map((option) => ({
-                    id: option.id,
-                    name: option.name,
-                    type: option.type,
-                    additionalPrice: option.additionalPrice,
-                }))
-
-            const newItem: CartItem = {
-                // Cart rows are local UI keys. randomUUID requires HTTPS on LAN devices.
-                id: crypto.getRandomValues(new Uint32Array(4)).join('-'),
-                productId: product.id,
-                name: product.name,
-                basePrice: product.price,
-                price: product.price,
-                sendToKitchen: product.sendToKitchen,
-                quantity: 1,
-                options: [],
-                availableOptions,
-                note: '',
-                unit: details.unit ?? 0,
-                quickAmounts: details.quickAmounts ?? [],
-                comboParts: [],
-                comboExtra: 0,
-            }
+            const newItem = makeCartItem(product, details)
 
             // A combo asks for its choices first (one tap on "Add" when nothing needs choosing).
             if (details.isCombo && details.combo) {
@@ -538,6 +637,8 @@ function CashierPage() {
 
         discardPendingOrder()
         setCartItems([])
+        setCustomer(null)
+        setRegularOrderId(null)
         setCustomizingCartItemId(null)
         setSelectedOptionIds([])
     }
@@ -671,6 +772,8 @@ function CashierPage() {
             // The order is paid and kept on screen; the cart is ready for the next customer.
             setCartItems([])
             setTableNumber('')
+            setCustomer(null)
+            setRegularOrderId(null)
 
             setCreatedOrder((currentOrder) =>
                 currentOrder
@@ -701,6 +804,8 @@ function CashierPage() {
                     )
                     setCartItems([])
                     setTableNumber('')
+                    setCustomer(null)
+                    setRegularOrderId(null)
                     return
                 }
             } catch {
@@ -736,13 +841,18 @@ function CashierPage() {
         try {
             setIsSubmitting(true)
 
-            const response = await orderApi.updateItems(createdOrder.id, { items: orderLines() })
+            const response = await orderApi.updateItems(createdOrder.id, {
+                items: orderLines(),
+                customerId: customer?.id ?? null,
+            })
 
             setCreatedOrder(response)
             setSyncedCartKey(cartKey)
             // A new total: the cash handed over must be entered again.
             setAmountReceived('')
-            setSelectedPayment((payment) => payment ? { ...payment, amount: response.totalAmount } : payment)
+            // Another customer clears "pay later" on the server; choose the payment again.
+            setSelectedPayment((payment) =>
+                payment && response.payment.method !== null ? { ...payment, amount: response.totalAmount } : null)
         } catch (updateError) {
             setSubmitError(getApiErrorMessage(updateError, t('cashier.updateOrderError')))
         } finally {
@@ -757,10 +867,14 @@ function CashierPage() {
         ...(providers.length === 0
             ? [{ key: 'noncash', method: 'NonCash' as PaymentMethod, provider: null, label: t('cashier.nonCash') }]
             : providers.map((name) => ({ key: 'noncash-' + name, method: 'NonCash' as PaymentMethod, provider: name, label: name }))),
+        // Pay later: the restaurant allows it, and this order's customer may pay later.
+        ...(settings?.payLaterEnabled && customer?.allowPayLater && createdOrder?.customerId === customer.id
+            ? [{ key: 'account', method: 'Account' as PaymentMethod, provider: null, label: t('cashier.payLater') }]
+            : []),
     ]
 
     const paymentLabel = (method: number, provider: string | null) =>
-        method === 0 ? t('cashier.cash') : provider ?? t('cashier.nonCash')
+        method === 0 ? t('cashier.cash') : method === 2 ? t('cashier.payLater') : provider ?? t('cashier.nonCash')
 
     const changeNote = (cartItemId: string, note: string) => {
         startNextOrderIfPaid()
@@ -802,7 +916,12 @@ function CashierPage() {
         setConfirmedPayment(null)
         setConfirmationError(null)
 
-        if (orderType === 'Delivery') {
+        if (orderType === 'Delivery' && customer && !deliveryAddress.trim() && !customer.address) {
+            setSubmitError(t('cashier.deliveryAddressRequired'))
+            return
+        }
+
+        if (orderType === 'Delivery' && !customer) {
             if (!customerName.trim()) {
                 setSubmitError(t('cashier.customerNameRequired'))
                 return
@@ -835,6 +954,8 @@ function CashierPage() {
                 : null,
             items: orderLines(),
             tableNumber: orderType === 'DineIn' ? tableNumber.trim() || null : null,
+            customerId: customer?.id ?? null,
+            regularOrderId,
         }
 
         // Reused on every retry of this cart, so a lost reply cannot create a second order.
@@ -913,6 +1034,15 @@ function CashierPage() {
 
                 {/* Notification controls */}
                 <div className="flex flex-wrap items-center gap-2">
+                    <button
+                        type="button"
+                        onClick={() => setIsRegularOpen(true)}
+                        className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-surface px-3 py-2 text-sm font-medium transition hover:bg-surface-light"
+                    >
+                        <Repeat className="h-4 w-4 text-brand-yellow" />
+                        {t('cashier.regularToday')}
+                    </button>
+
                     <button
                         type="button"
                         onClick={handleToggleSound}
@@ -1154,6 +1284,17 @@ function CashierPage() {
 
                         <div className="space-y-3 pb-3">
 
+                            {/* Regular customer: their prices, pay later, balance */}
+                            <CustomerPicker
+                                customer={customer}
+                                canManageAccount={isManager}
+                                payLaterEnabled={settings?.payLaterEnabled ?? false}
+                                disabled={isBusy}
+                                onSelect={(id) => void selectCustomer(id)}
+                                onClear={clearCustomer}
+                                onBalanceChanged={() => void refreshCustomer()}
+                            />
+
                             {/* Created order success */}
                             {createdOrder && (
                                 <div className="rounded-xl border border-green-500/30 bg-green-500/10 p-4">
@@ -1178,6 +1319,12 @@ function CashierPage() {
                                         {t('cashier.total')}:{' '}
                                         {formatCurrency(createdOrder.totalAmount)}
                                     </p>
+
+                                    {createdOrder.customerId && createdOrder.customerName && (
+                                        <p className="mt-1 text-sm text-text-secondary">
+                                            {t('cashier.customer')}: {createdOrder.customerName}
+                                        </p>
+                                    )}
 
                                     {createdOrder.tableNumber && (
                                         <p className="mt-1 text-sm text-text-secondary">
@@ -1334,6 +1481,12 @@ function CashierPage() {
                                         {paymentLabel(confirmedPayment.method, confirmedPayment.provider ?? null)}
                                     </p>
 
+                                    {confirmedPayment.method === 2 && createdOrder?.customerName && (
+                                        <p className="text-sm text-text-primary">
+                                            {t('cashier.addedToAccount', { name: createdOrder.customerName })}
+                                        </p>
+                                    )}
+
                                     {confirmedPayment.changeGiven != null && (
                                         <p className="text-lg font-bold text-brand-yellow">
                                             {t('cashier.change')}: {formatCurrency(confirmedPayment.changeGiven)}
@@ -1424,6 +1577,13 @@ function CashierPage() {
                     </div>
                 </div>
             </div>
+
+            {isRegularOpen && (
+                <RegularOrdersDialog
+                    onLoad={(item) => void loadRegularOrder(item)}
+                    onClose={() => setIsRegularOpen(false)}
+                />
+            )}
 
             {amountDialog && (
                 <AmountDialog

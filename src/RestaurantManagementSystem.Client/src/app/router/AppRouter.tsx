@@ -18,6 +18,7 @@ import EmployeesPage from '../../features/employees/pages/EmployeesPage'
 import ExpensesPage from '../../features/expenses/pages/ExpensesPage'
 import SettingsPage from '../../features/settings/pages/SettingsPage'
 import ReportsPage from '../../features/reports/pages/ReportsPage'
+import CustomersPage from '../../features/customers/pages/CustomersPage'
 
 const routes: RouteObject[] = [
     {
@@ -66,6 +67,10 @@ const routes: RouteObject[] = [
                             {
                                 path: '/employees',
                                 element: <EmployeesPage />,
+                            },
+                            {
+                                path: '/admin/customers',
+                                element: <CustomersPage />,
                             },
                             {
                                 path: '/admin/expenses',

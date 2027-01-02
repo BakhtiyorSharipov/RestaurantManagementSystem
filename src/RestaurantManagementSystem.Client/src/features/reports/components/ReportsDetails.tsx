@@ -14,6 +14,7 @@ import type {
     ProfitLossReportDto,
 } from '../types/report.types'
 import { formatQuantity } from '../../../utils/units'
+import { useRestaurantSettings } from '../../../app/providers/RestaurantSettingsProvider'
 
 interface ReportsDetailsProps {
     sales: SalesReportDto | null
@@ -102,6 +103,13 @@ export default function ReportsDetails({
                                            profitLoss,
                                        }: ReportsDetailsProps) {
     const { t } = useTranslation()
+    const { settings } = useRestaurantSettings()
+    const customerSales = sales?.customers
+    // Shown when the owner wants customer sales apart and there is something to show.
+    const showCustomers =
+        (settings?.separateCustomerSales ?? true) &&
+        !!customerSales &&
+        (customerSales.customerOrdersCount > 0 || customerSales.paymentsReceived > 0)
 
     const expenseCategories = expenses?.categories ?? []
     const products = topProducts?.products ?? []
@@ -186,7 +194,9 @@ export default function ReportsDetails({
                                     <span>
                                         {row.method === 0
                                             ? t('cashier.cash')
-                                            : row.provider ?? t('cashier.nonCash')}
+                                            : row.method === 2
+                                                ? t('cashier.payLater')
+                                                : row.provider ?? t('cashier.nonCash')}
                                         <span className="ml-2 text-muted-foreground">
                                             ({t('reports.sales.ordersCount', { count: row.ordersCount })})
                                         </span>
@@ -195,6 +205,63 @@ export default function ReportsDetails({
                                 </li>
                             ))}
                         </ul>
+                    </div>
+                )}
+
+                {showCustomers && customerSales && (
+                    <div className="mt-5">
+                        <h3 className="mb-2 text-sm font-semibold text-muted-foreground">
+                            {t('reports.customers.title')}
+                        </h3>
+                        <div className="grid gap-3 sm:grid-cols-3">
+                            <div className="rounded-xl border border-border p-4">
+                                <p className="text-xs text-muted-foreground">{t('reports.customers.walkIn')}</p>
+                                <p className="mt-1 text-lg font-semibold">{formatCurrency(customerSales.walkInRevenue)}</p>
+                                <p className="text-xs text-muted-foreground">
+                                    {t('reports.sales.ordersCount', { count: customerSales.walkInOrdersCount })}
+                                </p>
+                            </div>
+                            <div className="rounded-xl border border-border p-4">
+                                <p className="text-xs text-muted-foreground">{t('reports.customers.regular')}</p>
+                                <p className="mt-1 text-lg font-semibold">{formatCurrency(customerSales.customerRevenue)}</p>
+                                <p className="text-xs text-muted-foreground">
+                                    {t('reports.sales.ordersCount', { count: customerSales.customerOrdersCount })}
+                                    {customerSales.onAccountRevenue > 0 &&
+                                        ` · ${t('reports.customers.onAccount')}: ${formatCurrency(customerSales.onAccountRevenue)}`}
+                                </p>
+                            </div>
+                            <div className="rounded-xl border border-border p-4">
+                                <p className="text-xs text-muted-foreground">{t('reports.customers.paymentsReceived')}</p>
+                                <p className="mt-1 text-lg font-semibold">{formatCurrency(customerSales.paymentsReceived)}</p>
+                                <p className="text-xs text-muted-foreground">
+                                    {customerSales.paymentsReceivedByMethod
+                                        .map((row) => `${row.method === 0 ? t('cashier.cash') : row.provider ?? t('cashier.nonCash')}: ${formatCurrency(row.amount)}`)
+                                        .join(' · ') || t('reports.customers.paymentsReceivedHint')}
+                                </p>
+                            </div>
+                        </div>
+                        {customerSales.byCustomer.length > 0 && (
+                            <ul className="mt-3 divide-y divide-border rounded-xl border border-border">
+                                {customerSales.byCustomer.map((row) => (
+                                    <li key={row.customerId} className="flex items-center justify-between gap-4 px-4 py-3 text-sm">
+                                        <span>
+                                            {row.customerName}
+                                            <span className="ml-2 text-muted-foreground">
+                                                ({t('reports.sales.ordersCount', { count: row.ordersCount })})
+                                            </span>
+                                        </span>
+                                        <span className="text-right">
+                                            <span className="font-semibold">{formatCurrency(row.revenue)}</span>
+                                            {row.onAccount > 0 && (
+                                                <span className="block text-xs text-muted-foreground">
+                                                    {t('reports.customers.onAccount')}: {formatCurrency(row.onAccount)}
+                                                </span>
+                                            )}
+                                        </span>
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
                     </div>
                 )}
             </section>

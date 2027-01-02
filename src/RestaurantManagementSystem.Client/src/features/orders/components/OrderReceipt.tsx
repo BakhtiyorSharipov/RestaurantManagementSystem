@@ -42,6 +42,7 @@ function OrderReceipt({ order, settings }: Props) {
     const paymentMethodLabels: Record<number, string> = {
         0: t('cashier.cash'),
         1: t('cashier.nonCash'),
+        2: t('cashier.payLater'),
     }
 
     const logoUrl = getImageUrl(settings?.logoUrl)

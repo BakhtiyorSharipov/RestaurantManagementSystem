@@ -3,7 +3,8 @@
 export type OrderType = 'DineIn' | 'Takeaway' | 'Delivery'
 
 // NonCash: card, transfer, QR or wallet apps (value 1, formerly "QR").
-export type PaymentMethod = 'Cash' | 'NonCash'
+// Account: pay later; the regular customer owes the amount.
+export type PaymentMethod = 'Cash' | 'NonCash' | 'Account'
 
 export type OrderStatus =
     | 'PendingPayment'
@@ -28,6 +29,7 @@ export const OrderTypeValue: Record<OrderType, number> = {
 export const PaymentMethodValue: Record<PaymentMethod, number> = {
     Cash: 0,
     NonCash: 1,
+    Account: 2,
 }
 
 export const OrderStatusValue: Record<OrderStatus, number> = {
@@ -89,11 +91,17 @@ export interface CreateOrderRequest {
     /** Same value on a retry returns the order already created instead of a duplicate. */
     clientRequestId?: string
     tableNumber?: string | null
+    /** A regular customer: their prices apply and they may pay later. */
+    customerId?: string | null
+    /** The regular order this was loaded from. */
+    regularOrderId?: string | null
 }
 
 // Replace the lines of an order that is still awaiting payment (keeps its number).
 export interface UpdateOrderItemsRequest {
     items: CreateOrderItemRequest[]
+    /** The customer the order is for now; null for a walk-in customer. */
+    customerId: string | null
 }
 
 export interface CreateOrderItemOptionResponse {
@@ -132,6 +140,8 @@ export interface CreateOrderResponse {
     payment: CreateOrderPaymentResponse
     createdAtUtc: string
     tableNumber: string | null
+    customerId?: string | null
+    customerName?: string | null
 }
 
 // Select payment method
@@ -246,6 +256,8 @@ export interface GetOrderByIdResponse {
     cancelledAtUtc: string | null
     cancellationReason: string | null
     tableNumber: string | null
+    /** The regular customer the order is for, if any. */
+    customerId?: string | null
 }
 
 // Update order status
