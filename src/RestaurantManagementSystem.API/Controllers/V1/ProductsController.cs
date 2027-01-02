@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 using RestaurantManagementSystem.Application.CQRS.Products.Commands.CreateProduct;
 using RestaurantManagementSystem.Application.CQRS.Products.Commands.DeactivateProduct;
 using RestaurantManagementSystem.Application.CQRS.Products.Commands.ReactivateProduct;
+using RestaurantManagementSystem.Application.CQRS.Products.Commands.UpdateCombo;
 using RestaurantManagementSystem.Application.CQRS.Products.Commands.UpdateProduct;
 using RestaurantManagementSystem.Application.CQRS.Products.Queries.GetProductById;
 using RestaurantManagementSystem.Application.CQRS.Products.Queries.GetProducts;
@@ -78,6 +79,22 @@ public class ProductsController : ControllerBase
         var command = new UpdateProductCommand(id, request);
 
         var response = await _mediator.Send(command, cancellationToken);
+
+        return Ok(response);
+    }
+
+    // What a combo holds (fixed items and choice groups). JSON, unlike the product form.
+    [HttpPut("{id:guid}/combo")]
+    [Authorize(Roles = "SystemAdmin,Admin")]
+    [ProducesResponseType(typeof(ComboDto), StatusCodes.Status200OK)]
+    public async Task<ActionResult<ComboDto>> UpdateCombo(
+        Guid id,
+        [FromBody] UpdateComboRequest request,
+        CancellationToken cancellationToken)
+    {
+        var response = await _mediator.Send(
+            new UpdateComboCommand(id, request),
+            cancellationToken);
 
         return Ok(response);
     }

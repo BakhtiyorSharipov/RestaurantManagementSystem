@@ -16,8 +16,11 @@ public class OrderItemEntity
     public SalesUnit Unit { get; set; } = SalesUnit.Piece;
     public decimal LineTotal { get; set; }
     public bool SendToKitchen { get; set; }
+    // A combo line: its products are in Components; UnitCost is their total cost.
+    public bool IsCombo { get; set; }
     // Free-text request for this line ("sauce separately"); no price, shown to the kitchen.
     public string? Note { get; set; }
     
     public ICollection<OrderItemOptionEntity> Options { get; set; } = [];
+    public ICollection<OrderItemComponentEntity> Components { get; set; } = [];
 }

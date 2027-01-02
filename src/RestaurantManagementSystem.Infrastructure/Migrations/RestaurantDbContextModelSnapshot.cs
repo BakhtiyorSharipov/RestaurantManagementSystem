@@ -47,6 +47,81 @@ namespace RestaurantManagementSystem.Infrastructure.Migrations
                     b.ToTable("categories", (string)null);
                 });
 
+            modelBuilder.Entity("RestaurantManagementSystem.Domain.Entities.ComboComponentEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ComboProductId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("ExtraPrice")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<Guid?>("GroupId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ComboProductId");
+
+                    b.HasIndex("GroupId");
+
+                    b.HasIndex("ProductId");
+
+                    b.ToTable("combo_components", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_combo_components_extra_price", "\"ExtraPrice\" >= 0");
+
+                            t.HasCheckConstraint("ck_combo_components_quantity", "\"Quantity\" > 0");
+                        });
+                });
+
+            modelBuilder.Entity("RestaurantManagementSystem.Domain.Entities.ComboGroupEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ComboProductId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("MaxChoices")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("MinChoices")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ComboProductId");
+
+                    b.ToTable("combo_groups", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_combo_groups_choices", "\"MinChoices\" >= 0 AND \"MaxChoices\" >= 1 AND \"MinChoices\" <= \"MaxChoices\"");
+                        });
+                });
+
             modelBuilder.Entity("RestaurantManagementSystem.Domain.Entities.EmployeeEntity", b =>
                 {
                     b.Property<Guid>("Id")
@@ -269,11 +344,68 @@ namespace RestaurantManagementSystem.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("RestaurantManagementSystem.Domain.Entities.OrderItemComponentEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("ExtraPrice")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<string>("GroupName")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<Guid>("OrderItemId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ProductName")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)");
+
+                    b.Property<bool>("SendToKitchen")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Unit")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("UnitCost")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrderItemId");
+
+                    b.HasIndex("ProductId");
+
+                    b.ToTable("order_item_components", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_order_item_components_quantity", "\"Quantity\" > 0");
+                        });
+                });
+
             modelBuilder.Entity("RestaurantManagementSystem.Domain.Entities.OrderItemEntity", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
+
+                    b.Property<bool>("IsCombo")
+                        .HasColumnType("boolean");
 
                     b.Property<decimal>("LineTotal")
                         .HasPrecision(18, 2)
@@ -458,6 +590,9 @@ namespace RestaurantManagementSystem.Infrastructure.Migrations
                     b.Property<bool>("IsActive")
                         .HasColumnType("boolean");
 
+                    b.Property<bool>("IsCombo")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(150)
@@ -597,6 +732,39 @@ namespace RestaurantManagementSystem.Infrastructure.Migrations
                     b.ToTable("restaurant_settings", (string)null);
                 });
 
+            modelBuilder.Entity("RestaurantManagementSystem.Domain.Entities.ComboComponentEntity", b =>
+                {
+                    b.HasOne("RestaurantManagementSystem.Domain.Entities.ProductEntity", null)
+                        .WithMany("ComboComponents")
+                        .HasForeignKey("ComboProductId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("RestaurantManagementSystem.Domain.Entities.ComboGroupEntity", "Group")
+                        .WithMany("Components")
+                        .HasForeignKey("GroupId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("RestaurantManagementSystem.Domain.Entities.ProductEntity", "ProductEntity")
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Group");
+
+                    b.Navigation("ProductEntity");
+                });
+
+            modelBuilder.Entity("RestaurantManagementSystem.Domain.Entities.ComboGroupEntity", b =>
+                {
+                    b.HasOne("RestaurantManagementSystem.Domain.Entities.ProductEntity", null)
+                        .WithMany("ComboGroups")
+                        .HasForeignKey("ComboProductId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("RestaurantManagementSystem.Domain.Entities.ExpenseEntity", b =>
                 {
                     b.HasOne("RestaurantManagementSystem.Domain.Entities.EmployeeEntity", null)
@@ -626,6 +794,23 @@ namespace RestaurantManagementSystem.Infrastructure.Migrations
                         .HasForeignKey("CreatedBy")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("RestaurantManagementSystem.Domain.Entities.OrderItemComponentEntity", b =>
+                {
+                    b.HasOne("RestaurantManagementSystem.Domain.Entities.OrderItemEntity", "OrderItemEntity")
+                        .WithMany("Components")
+                        .HasForeignKey("OrderItemId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("RestaurantManagementSystem.Domain.Entities.ProductEntity", null)
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("OrderItemEntity");
                 });
 
             modelBuilder.Entity("RestaurantManagementSystem.Domain.Entities.OrderItemEntity", b =>
@@ -695,6 +880,11 @@ namespace RestaurantManagementSystem.Infrastructure.Migrations
                     b.Navigation("Products");
                 });
 
+            modelBuilder.Entity("RestaurantManagementSystem.Domain.Entities.ComboGroupEntity", b =>
+                {
+                    b.Navigation("Components");
+                });
+
             modelBuilder.Entity("RestaurantManagementSystem.Domain.Entities.ExpenseCategoryEntity", b =>
                 {
                     b.Navigation("Expenses");
@@ -702,11 +892,17 @@ namespace RestaurantManagementSystem.Infrastructure.Migrations
 
             modelBuilder.Entity("RestaurantManagementSystem.Domain.Entities.OrderItemEntity", b =>
                 {
+                    b.Navigation("Components");
+
                     b.Navigation("Options");
                 });
 
             modelBuilder.Entity("RestaurantManagementSystem.Domain.Entities.ProductEntity", b =>
                 {
+                    b.Navigation("ComboComponents");
+
+                    b.Navigation("ComboGroups");
+
                     b.Navigation("Options");
                 });
 #pragma warning restore 612, 618

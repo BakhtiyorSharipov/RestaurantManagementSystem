@@ -31,7 +31,7 @@ public class GetTopProductsReportQueryHandler(
         DateTimeOffset startUtc = dateRange.StartUtc;
         DateTimeOffset endUtc = dateRange.EndUtc;
 
-        var productsData = await context.Orders
+        var soldOrders = context.Orders
             .AsNoTracking()
             .Where(order =>
                 order.Status == OrderStatus.Completed &&
@@ -42,7 +42,9 @@ public class GetTopProductsReportQueryHandler(
                     .Where(payment => payment.Status == PaymentStatus.Succeeded),
                 order => order.Id,
                 payment => payment.OrderId,
-                (order, payment) => order)
+                (order, payment) => order);
+
+        var productsData = await soldOrders
             .Join(
                 context.OrderItems.AsNoTracking(),
                 order => order.Id,
@@ -77,9 +79,38 @@ public class GetTopProductsReportQueryHandler(
                 x.Unit))
             .ToList();
 
+        var inCombos = await soldOrders
+            .Join(
+                context.OrderItems.AsNoTracking().Where(item => item.IsCombo),
+                order => order.Id,
+                item => item.OrderId,
+                (order, item) => item)
+            .Join(
+                context.OrderItemComponents.AsNoTracking(),
+                item => item.Id,
+                component => component.OrderItemId,
+                (item, component) => new
+                {
+                    component.ProductId,
+                    component.ProductName,
+                    component.Unit,
+                    Quantity = component.Quantity * item.Quantity
+                })
+            .GroupBy(x => new { x.ProductId, x.ProductName, x.Unit })
+            .Select(group => new ReportComboContentDto(
+                group.Key.ProductId,
+                group.Key.ProductName,
+                group.Sum(x => x.Quantity),
+                group.Key.Unit))
+            .ToListAsync(cancellationToken);
+
         return new TopProductsReportDto(
             startUtc,
             endUtc,
-            products);
+            products,
+            inCombos
+                .OrderByDescending(x => x.QuantitySold)
+                .ThenBy(x => x.ProductName)
+                .ToList());
     }
 }

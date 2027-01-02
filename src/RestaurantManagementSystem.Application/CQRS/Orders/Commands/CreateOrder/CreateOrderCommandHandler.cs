@@ -123,6 +123,7 @@ public class CreateOrderCommandHandler(
         var items = await context.OrderItems
             .AsNoTracking()
             .Include(x => x.Options)
+            .Include(x => x.Components)
             .Where(x => x.OrderId == order.Id)
             .ToListAsync(cancellationToken);
 

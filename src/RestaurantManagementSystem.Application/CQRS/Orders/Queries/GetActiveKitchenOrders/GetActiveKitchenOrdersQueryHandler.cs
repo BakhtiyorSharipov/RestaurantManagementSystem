@@ -38,6 +38,7 @@ public class GetActiveKitchenOrdersQueryHandler(
         var orderItems = await context.OrderItems
             .AsNoTracking()
             .Include(x => x.Options)
+            .Include(x => x.Components)
             .Where(x =>
                 orderIds.Contains(x.OrderId) &&
                 x.SendToKitchen)
@@ -57,7 +58,13 @@ public class GetActiveKitchenOrdersQueryHandler(
                                 option.Type
                             )).ToList(),
                         item.Note,
-                        item.Unit
+                        item.Unit,
+                        item.Components
+                                .Where(c => c.SendToKitchen)
+                                .OrderBy(c => c.SortOrder)
+                                .Select(c => new KitchenComponentResponse(
+                                    c.ProductName, c.GroupName, c.Quantity * item.Quantity, c.Unit))
+                                .ToList()
                     )).ToList()
             );
 

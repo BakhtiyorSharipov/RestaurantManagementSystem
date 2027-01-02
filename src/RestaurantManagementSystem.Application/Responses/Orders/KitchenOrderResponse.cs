@@ -17,7 +17,8 @@ public record KitchenOrderItemResponse(
     decimal Quantity,
     List<KitchenOrderItemOptionResponse> Options,
     string? Note = null,
-    SalesUnit Unit = SalesUnit.Piece);
+    SalesUnit Unit = SalesUnit.Piece,
+    List<KitchenComponentResponse>? Components = null);
 
 public record KitchenOrderItemOptionResponse(
     string OptionName,

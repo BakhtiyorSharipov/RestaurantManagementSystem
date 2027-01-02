@@ -78,5 +78,11 @@ public class OrderLineValidator : AbstractValidator<CreateOrderItemRequest>
                 options == null ||
                 options.Select(option => option.ProductOptionId).Distinct().Count() == options.Count)
             .WithMessage("Duplicate product options are not allowed.");
+
+        RuleFor(x => x.ComboChoices)
+            .Must(choices => choices == null || (choices.Count <= 100 && !choices.Contains(Guid.Empty)))
+            .WithMessage("Combo choices are invalid.")
+            .Must(choices => choices == null || choices.Distinct().Count() == choices.Count)
+            .WithMessage("The same combo choice cannot be picked twice.");
     }
 }

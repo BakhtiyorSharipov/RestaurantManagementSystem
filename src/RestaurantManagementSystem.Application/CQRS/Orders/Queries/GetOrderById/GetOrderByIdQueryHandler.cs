@@ -55,7 +55,12 @@ public class GetOrderByIdQueryHandler(
                     option.AdditionalPrice
                 )).ToList(),
                 x.Note,
-                x.Unit
+                x.Unit,
+                x.Components
+                        .OrderBy(c => c.SortOrder)
+                        .Select(c => new OrderItemComponentResponse(
+                            c.ProductId, c.ProductName, c.GroupName, c.Quantity, c.Unit, c.ExtraPrice))
+                        .ToList()
             ))
             .ToListAsync(cancellationToken);
 
