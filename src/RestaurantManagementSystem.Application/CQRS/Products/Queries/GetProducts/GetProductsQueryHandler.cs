@@ -2,6 +2,7 @@ using MediatR;
 using Microsoft.EntityFrameworkCore;
 using RestaurantManagementSystem.Application.Interfaces.Authentication;
 using RestaurantManagementSystem.Application.Interfaces.Data;
+using RestaurantManagementSystem.Application.Services.Products;
 using RestaurantManagementSystem.Application.Responses.Dtos;
 using RestaurantManagementSystem.Application.Responses.Products;
 using RestaurantManagementSystem.Domain.Enums;
@@ -35,8 +36,14 @@ public class GetProductsQueryHandler(
 
         var request = query.Request;
 
-        var productsQuery = context.Products
-            .AsNoTracking()
+        var products = context.Products.AsNoTracking();
+
+        if (isEmployee)
+        {
+            products = products.SellableOnly();
+        }
+
+        var productsQuery = products
             .Join(
                 context.Categories.AsNoTracking(),
                 product => product.CategoryId,
@@ -99,7 +106,8 @@ public class GetProductsQueryHandler(
                 x.Product.CreatedAtUtc,
                 x.Product.UpdatedAtUtc,
                 x.Product.Unit,
-                Services.SalesUnits.ParseAmounts(x.Product.QuickAmounts, x.Product.Unit)))
+                Services.SalesUnits.ParseAmounts(x.Product.QuickAmounts, x.Product.Unit),
+                x.Product.IsCombo))
             .ToListAsync(cancellationToken);
 
         return new PaginationResponse<ProductListDto>(

@@ -4,7 +4,7 @@ import { MessageSquare, Minus, Plus, ShoppingCart, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import type { CartItem } from '../types/cart.types'
-import { formatQuantity, isWholeUnit } from '../../../utils/units'
+import { formatComboPart, formatQuantity, isWholeUnit } from '../../../utils/units'
 
 interface OrderCartProps {
     items: CartItem[]
@@ -122,6 +122,26 @@ function OrderCart({
                                         <Trash2 size={16} />
                                     </button>
                                 </div>
+
+                                {/* What the combo holds, with upgrades */}
+                                {item.comboParts?.length > 0 && (
+                                    <div className="mt-2 space-y-1 border-l-2 border-brand-yellow/40 pl-2">
+                                        {item.comboParts.map((part, partIndex) => (
+                                            <div
+                                                key={`${part.choiceId ?? part.name}-${partIndex}`}
+                                                className="flex justify-between gap-2 text-xs text-text-secondary"
+                                            >
+                                                <span className="min-w-0 break-words">
+                                                    {part.groupName ? `${part.groupName}: ` : ''}
+                                                    {formatComboPart(part.name, part.quantity, part.unit)}
+                                                </span>
+                                                {part.extraPrice > 0 && (
+                                                    <span className="shrink-0">+{formatPrice(part.extraPrice)}</span>
+                                                )}
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
 
                                 {/* Selected options */}
                                 {item.options.length > 0 && (

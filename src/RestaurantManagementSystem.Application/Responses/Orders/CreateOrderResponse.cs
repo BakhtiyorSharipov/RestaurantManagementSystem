@@ -22,7 +22,8 @@ public record CreateOrderItemResponse(
     bool SendToKitchen,
     List<CreateOrderItemOptionResponse> Options,
     string? Note = null,
-    SalesUnit Unit = SalesUnit.Piece);
+    SalesUnit Unit = SalesUnit.Piece,
+    List<OrderItemComponentResponse>? Components = null);
 
 public record CreateOrderItemOptionResponse(
     string OptionName,

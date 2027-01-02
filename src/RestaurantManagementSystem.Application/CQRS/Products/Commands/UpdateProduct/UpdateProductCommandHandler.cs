@@ -52,6 +52,33 @@ public class UpdateProductCommandHandler(
                 "Active category not found.");
         }
 
+        if (product.IsCombo && request.Unit != SalesUnit.Piece)
+        {
+            throw new FluentValidation.ValidationException(new[]
+            {
+                new FluentValidation.Results.ValidationFailure("Unit", "A combo is sold by the piece.")
+            });
+        }
+
+        // Amounts inside combos must still fit the new unit (0.3 kg cannot become 0.3 pieces).
+        if (request.Unit != product.Unit)
+        {
+            var amountsInCombos = await context.ComboComponents
+                .Where(x => x.ProductId == product.Id)
+                .Select(x => x.Quantity)
+                .ToListAsync(cancellationToken);
+
+            if (amountsInCombos.Any(x => !Services.SalesUnits.IsValidQuantity(request.Unit, x)))
+            {
+                throw new FluentValidation.ValidationException(new[]
+                {
+                    new FluentValidation.Results.ValidationFailure(
+                        "Unit",
+                        "This product is in a combo with an amount that does not fit the new unit. Change the combo first.")
+                });
+            }
+        }
+
         var oldImageUrl = product.ImageUrl;
         string? newImageUrl = null;
 
@@ -185,6 +212,10 @@ public class UpdateProductCommandHandler(
                     option.AdditionalPrice))
                 .ToListAsync(cancellationToken),
             product.Unit,
-            Services.SalesUnits.ParseAmounts(product.QuickAmounts, product.Unit));
+            Services.SalesUnits.ParseAmounts(product.QuickAmounts, product.Unit),
+            product.IsCombo,
+            product.IsCombo
+                ? await Services.Products.ComboMenu.LoadAsync(context, product.Id, forStaff: false, CancellationToken.None)
+                : null);
     }
 }

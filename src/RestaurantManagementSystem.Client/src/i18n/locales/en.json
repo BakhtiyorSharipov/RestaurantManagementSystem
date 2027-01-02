@@ -747,7 +747,9 @@
       "title": "Top Selling Products",
       "product": "Product",
       "quantity": "Quantity Sold",
-      "revenue": "Revenue"
+      "revenue": "Revenue",
+      "inCombosTitle": "Sold inside combos",
+      "inCombosHint": "How much of each product went out inside combos; their revenue is in the combo above."
     },
     "expenses": {
       "title": "Expenses by Category",
@@ -827,5 +829,46 @@
       "4": "Portion",
       "5": "Box"
     }
+  },
+  "combo": {
+    "badge": "Combo",
+    "edit": "Combo contents",
+    "title": "Combo: {{name}}",
+    "subtitle": "Sold at its own price, {{price}}. Add the items it always includes and the choices the cashier makes.",
+    "loadError": "Could not load the combo.",
+    "saveError": "Could not save the combo.",
+    "pieceOnly": "A combo is sold by the piece. Change this product's unit to \"piece\" first.",
+    "fixedTitle": "Always included",
+    "fixedHint": "For example a burger and fries.",
+    "addItem": "Add item",
+    "quantity": "Amount",
+    "remove": "Remove",
+    "groupsTitle": "Choices",
+    "groupsHint": "For example \"Drink: pick 1\". An upgrade can cost extra.",
+    "addGroup": "Add choice group",
+    "groupName": "Group name",
+    "groupNamePlaceholder": "Drink",
+    "min": "At least",
+    "max": "At most",
+    "choice": "Product",
+    "extraPrice": "Extra price",
+    "addChoice": "Add choice",
+    "baseCost": "Cost from {{cost}} (items plus the cheapest required choices).",
+    "clear": "Stop being a combo",
+    "save": "Save combo",
+    "chooseProduct": "Choose a product",
+    "errors": {
+      "pickProduct": "Choose a product in every row.",
+      "quantity": "Check the amounts: whole numbers for pieces, up to 3 decimals for kg, g and litres.",
+      "groupName": "Every choice group needs a name.",
+      "noChoices": "\"{{name}}\" has no choices.",
+      "limits": "\"{{name}}\": \"at least\" must be 0 or more, \"at most\" 1 or more and not above the number of choices.",
+      "extraPrice": "Extra prices cannot be negative."
+    },
+    "pickExactly": "Pick {{count}}",
+    "pickUpTo": "Up to {{count}}",
+    "pickBetween": "Pick {{min}} to {{max}}",
+    "chooseIn": "Choose in \"{{name}}\".",
+    "add": "Add · {{price}}"
   }
 }

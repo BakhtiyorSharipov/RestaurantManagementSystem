@@ -6,6 +6,8 @@ import type {
     GetProductsParams,
     CreateProductRequest,
     UpdateProductRequest,
+    UpdateComboRequest,
+    ComboDto,
 } from '../../features/products/types/product.types'
 
 import type { PaginationResponse } from '../../types/pagination.types'
@@ -40,6 +42,12 @@ const productApi = {
             },
         )
 
+        return response.data
+    },
+
+    /** Saves what a combo holds; empty lists make it an ordinary product again. */
+    updateCombo: async (id: string, request: UpdateComboRequest): Promise<ComboDto> => {
+        const response = await apiClient.put<ComboDto>(`/products/${id}/combo`, request)
         return response.data
     },
 

@@ -52,6 +52,13 @@ Nobody can deactivate themselves or reset their own password through the reset e
   - Name and type are unique per product.
   - Editing a product with "replace options" keeps the ID of every option that stays (same name and type), updates its price, adds new ones and deletes the rest.
 - Cashier and Cook only see active products in active categories. Ordering checks both.
+- **Combo:** an ordinary product (usually in a "Combos" category) with its own price, whose contents are set under *Products → Combo contents* (`PUT /products/{id}/combo`, Admin and SystemAdmin):
+  - **Always included** items (burger, fries), each with an amount that fits its unit (1 piece, 0.2 kg).
+  - **Choice groups** (up to 10), for example "Drink: pick 1" or "Sauces: up to 2": a name, at least `MinChoices` (0 or more) and at most `MaxChoices` (1 or more, not above the number of choices). Each choice may cost extra (a juice upgrade +3).
+  - A combo is sold by the piece and cannot hold another combo; a product inside a combo cannot become a combo. Changing the unit of a product inside a combo is refused if its amount there no longer fits.
+  - Saving again keeps the IDs of choices that stay (same group name and product), so a till with the old menu can still order them.
+  - Empty contents turn it back into an ordinary product. The product's own `UnitCost` is not used for a combo.
+  - The till does not show a combo whose always-included item is off the menu, or whose group has fewer choices on the menu than the customer must pick. Choices that are off the menu are hidden.
 
 ## Orders
 
@@ -76,7 +83,12 @@ line total = unit price × quantity
 order total = sum of line totals
 payment amount = order total
 cost of goods = sum of (product unit cost × quantity)               (options carry no cost)
+
+combo unit price = combo price + Extra options + upgrade prices of the choices picked
+combo unit cost  = sum of (unit cost × amount) of the products inside, rounded to 2 decimals
 ```
+
+A combo line stores a copy of what it holds (`order_item_components`: product, group, amount per combo, unit, cost, upgrade price), so later menu changes do not rewrite past orders. The line goes to the kitchen if any product inside does; kitchen cards list only those products, as totals for the line (2 combos = 2 burgers), and "to prepare today" counts them with the ordinary lines.
 
 There is no tax, discount, service charge or rounding step. Money is stored as `numeric(18,2)`.
 
@@ -150,6 +162,7 @@ All periods are calculated in **Asia/Dushanbe** time and converted to a half-ope
 | Revenue by category | Uses the product's **current** category, not the category at order time |
 | Sales trend | Hourly buckets for today, daily buckets for week and month |
 | Top products | Ranked by revenue, then quantity; each quantity is shown in the product's unit, because kilograms and pieces cannot be compared |
+| Sold inside combos | The top products report lists the combo with its revenue, and separately how much of each product went out inside combos (no revenue, so nothing is counted twice) |
 
 Paid orders that are never completed and cancelled orders are not revenue. A paid order that is later cancelled is shown only in the cancelled count.
 

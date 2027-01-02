@@ -21,7 +21,7 @@ import { PaymentMethodValue } from '../types/order.types'
 import type { GetOrderByIdResponse, PaymentMethod } from '../types/order.types'
 import { getApiErrorMessage } from '../../../utils/apiError'
 import { useLoadEffect } from '../../../hooks/useLoadEffect'
-import { formatQuantity } from '../../../utils/units'
+import { formatComboPart, formatQuantity } from '../../../utils/units'
 
 function formatCurrency(amount: number) {
     return new Intl.NumberFormat('tg-TJ', {
@@ -583,6 +583,27 @@ function OrderDetailsPage() {
                                     <div className="font-semibold">
                                         {item.productName}
                                     </div>
+
+                                    {(item.components?.length ?? 0) > 0 && (
+                                        <div className="mt-2 space-y-1">
+                                            {item.components!.map((part, partIndex) => (
+                                                <div
+                                                    key={`${part.productId}-${partIndex}`}
+                                                    className="flex flex-wrap items-center gap-2 text-xs text-[var(--color-text-secondary)]"
+                                                >
+                                                    <span>
+                                                        · {part.groupName ? `${part.groupName}: ` : ''}
+                                                        {formatComboPart(part.productName, part.quantity, part.unit)}
+                                                    </span>
+                                                    {part.extraPrice > 0 && (
+                                                        <span className="font-medium text-brand-yellow">
+                                                            +{formatCurrency(part.extraPrice)}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
 
                                     {item.note && (
                                         <div className="mt-1 text-xs italic text-amber-500">

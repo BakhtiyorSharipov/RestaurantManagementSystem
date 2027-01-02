@@ -2,6 +2,7 @@ using MediatR;
 using Microsoft.EntityFrameworkCore;
 using RestaurantManagementSystem.Application.Interfaces.Authentication;
 using RestaurantManagementSystem.Application.Interfaces.Data;
+using RestaurantManagementSystem.Application.Services.Products;
 using RestaurantManagementSystem.Application.Responses.Products;
 using RestaurantManagementSystem.Domain.Enums;
 
@@ -32,8 +33,14 @@ public class GetProductByIdQueryHandler(
                 "You are not allowed to view products.");
         }
 
-        var productQuery = context.Products
-            .AsNoTracking()
+        var products = context.Products.AsNoTracking();
+
+        if (isEmployee)
+        {
+            products = products.SellableOnly();
+        }
+
+        var productQuery = products
             .Where(x => x.Id == query.Id)
             .Join(
                 context.Categories.AsNoTracking(),
@@ -75,12 +82,21 @@ public class GetProductByIdQueryHandler(
                     .ToList(),
                 x.Product.Unit,
                 // Parsed after the query (client side, in the final projection).
-                Services.SalesUnits.ParseAmounts(x.Product.QuickAmounts, x.Product.Unit)))
+                Services.SalesUnits.ParseAmounts(x.Product.QuickAmounts, x.Product.Unit),
+                x.Product.IsCombo))
             .FirstOrDefaultAsync(cancellationToken);
 
         if (result is null)
         {
             throw new KeyNotFoundException("Product not found.");
+        }
+
+        if (result.IsCombo)
+        {
+            result = result with
+            {
+                Combo = await ComboMenu.LoadAsync(context, result.Id, isEmployee, cancellationToken)
+            };
         }
 
         return result;

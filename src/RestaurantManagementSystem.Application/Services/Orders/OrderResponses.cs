@@ -28,7 +28,12 @@ public static class OrderResponses
                     option.Type,
                     option.AdditionalPrice)).ToList(),
                 x.Note,
-                x.Unit)).ToList(),
+                x.Unit,
+                x.Components
+                        .OrderBy(c => c.SortOrder)
+                        .Select(c => new OrderItemComponentResponse(
+                            c.ProductId, c.ProductName, c.GroupName, c.Quantity, c.Unit, c.ExtraPrice))
+                        .ToList())).ToList(),
             new CreateOrderPaymentResponse(
                 payment.Method,
                 payment.Status,

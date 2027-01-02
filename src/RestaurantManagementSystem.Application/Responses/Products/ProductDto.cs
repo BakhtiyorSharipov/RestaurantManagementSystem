@@ -14,4 +14,6 @@ public record ProductDto(
     DateTimeOffset? UpdatedAtUtc,
     List<ProductOptionDto> Options,
     RestaurantManagementSystem.Domain.Enums.SalesUnit Unit = RestaurantManagementSystem.Domain.Enums.SalesUnit.Piece,
-    IReadOnlyList<decimal>? QuickAmounts = null);
+    IReadOnlyList<decimal>? QuickAmounts = null,
+    bool IsCombo = false,
+    ComboDto? Combo = null);

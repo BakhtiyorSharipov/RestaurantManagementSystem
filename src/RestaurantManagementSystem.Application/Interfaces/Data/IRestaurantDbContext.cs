@@ -17,6 +17,9 @@ public interface IRestaurantDbContext
     DbSet<RestaurantSettingsEntity> RestaurantSettingsEntities { get; set; }
     public DbSet<ProductOptionEntity> ProductOptions { get; set; }
     public DbSet<OrderItemOptionEntity> OrderItemOptions { get; set; }
+    DbSet<ComboGroupEntity> ComboGroups { get; }
+    DbSet<ComboComponentEntity> ComboComponents { get; }
+    DbSet<OrderItemComponentEntity> OrderItemComponents { get; }
 
     Task<int> GenerateDailyOrderNumberAsync(
         DateOnly businessDate,

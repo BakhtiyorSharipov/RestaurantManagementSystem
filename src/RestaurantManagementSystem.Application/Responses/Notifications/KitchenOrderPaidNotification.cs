@@ -1,3 +1,4 @@
+using RestaurantManagementSystem.Application.Responses.Orders;
 using RestaurantManagementSystem.Domain.Enums;
 
 namespace RestaurantManagementSystem.Application.Responses.Notifications;
@@ -15,7 +16,8 @@ public record KitchenOrderPaidItemNotification(
     decimal Quantity,
     List<KitchenOrderPaidOptionNotification> Options,
     string? Note = null,
-    SalesUnit Unit = SalesUnit.Piece);
+    SalesUnit Unit = SalesUnit.Piece,
+    List<KitchenComponentResponse>? Components = null);
 
 public record KitchenOrderPaidOptionNotification(
     string OptionName,

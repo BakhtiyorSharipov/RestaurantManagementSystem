@@ -45,3 +45,8 @@ export function isValidQuantity(quantity: number, unit: number | undefined | nul
         ? Number.isInteger(quantity)
         : Math.round(quantity * 1000) === quantity * 1000
 }
+
+/** A product inside a combo: "Burger", or "0.2 kg Salad" when it is not one piece. */
+export function formatComboPart(name: string, quantity: number, unit: number | undefined | null): string {
+    return quantity === 1 && (unit ?? 0) === 0 ? name : `${formatQuantity(quantity, unit)} ${name}`
+}

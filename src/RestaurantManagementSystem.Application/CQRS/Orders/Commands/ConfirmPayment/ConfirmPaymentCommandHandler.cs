@@ -129,7 +129,13 @@ public class ConfirmPaymentCommandHandler(
                             option.Type
                         )).ToList(),
                     x.Note,
-                    x.Unit
+                    x.Unit,
+                    x.Components
+                            .Where(c => c.SendToKitchen)
+                            .OrderBy(c => c.SortOrder)
+                            .Select(c => new KitchenComponentResponse(
+                                c.ProductName, c.GroupName, c.Quantity * x.Quantity, c.Unit))
+                            .ToList()
                 ))
                 .ToListAsync(CancellationToken.None);
 

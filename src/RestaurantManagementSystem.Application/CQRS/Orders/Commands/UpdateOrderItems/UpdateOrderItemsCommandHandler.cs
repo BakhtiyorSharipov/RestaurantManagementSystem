@@ -46,6 +46,7 @@ public class UpdateOrderItemsCommandHandler(
 
         var oldItems = await context.OrderItems
             .Include(x => x.Options)
+            .Include(x => x.Components)
             .Where(x => x.OrderId == order.Id)
             .ToListAsync(cancellationToken);
 
