@@ -3,6 +3,7 @@ import { CheckCircle, ChefHat, Clock } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import type { KitchenOrderResponse } from '../types/kitchen.types'
+import { formatQuantity } from '../../../utils/units'
 
 interface KitchenOrderCardProps {
     order: KitchenOrderResponse
@@ -92,7 +93,7 @@ function KitchenOrderCard({
                             </span>
 
                             <span className="rounded-md bg-gray-800 px-2 py-1 text-sm font-semibold text-white">
-                                × {item.quantity}
+                                {item.unit ? formatQuantity(item.quantity, item.unit) : `× ${item.quantity}`}
                             </span>
                         </div>
 

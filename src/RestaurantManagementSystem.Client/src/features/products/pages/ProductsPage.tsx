@@ -45,6 +45,7 @@ import { getApiErrorMessage as getErrorMessage } from '../../../utils/apiError'
 import { useLoadEffect } from '../../../hooks/useLoadEffect'
 import { useDebouncedValue } from '../../../hooks/useDebouncedValue'
 import { useLatestRequest } from '../../../hooks/useLatestRequest'
+import { SALES_UNITS, SalesUnit, isWholeUnit, unitLabel } from '../../../utils/units'
 
 const PAGE_SIZE = 10
 const MAX_IMAGE_SIZE = 5 * 1024 * 1024
@@ -64,6 +65,8 @@ interface ProductFormState {
     price: string
     unitCost: string
     sendToKitchen: boolean
+    unit: number
+    quickAmounts: string
 }
 
 interface ProductOptionFormState {
@@ -78,6 +81,8 @@ const EMPTY_FORM: ProductFormState = {
     price: '',
     unitCost: '',
     sendToKitchen: true,
+    unit: SalesUnit.Piece,
+    quickAmounts: '',
 }
 
 const formatCurrency = (value: number) =>
@@ -275,6 +280,8 @@ const ProductsPage = () => {
                 price: String(details.price),
                 unitCost: String(details.unitCost),
                 sendToKitchen: details.sendToKitchen,
+                unit: details.unit ?? SalesUnit.Piece,
+                quickAmounts: (details.quickAmounts ?? []).join(', '),
             })
 
             setSelectedImage(null)
@@ -496,6 +503,8 @@ const ProductsPage = () => {
                     price: Number(form.price),
                     unitCost: Number(form.unitCost),
                     sendToKitchen: form.sendToKitchen,
+                    unit: form.unit,
+                    quickAmounts: form.quickAmounts,
                     image: selectedImage,
                     removeImage: removeImage && !selectedImage,
                     options: productOptions,
@@ -513,6 +522,8 @@ const ProductsPage = () => {
                     price: Number(form.price),
                     unitCost: Number(form.unitCost),
                     sendToKitchen: form.sendToKitchen,
+                    unit: form.unit,
+                    quickAmounts: form.quickAmounts,
                     image: selectedImage,
                     options: productOptions,
                 }
@@ -851,6 +862,7 @@ const ProductsPage = () => {
 
                                         <td className="px-5 py-4 font-semibold text-text-primary">
                                             {formatCurrency(product.price)}
+                                            {(product.unit ?? 0) !== 0 && ` / ${unitLabel(product.unit)}`}
                                         </td>
 
                                         <td className="px-5 py-4">
@@ -1156,6 +1168,49 @@ const ProductsPage = () => {
                                             required
                                             className="w-full rounded-xl border border-white/10 bg-background px-3 py-2.5 text-sm text-text-primary outline-none placeholder:text-text-secondary focus:border-brand-yellow"
                                         />
+                                    </div>
+                                </div>
+
+                                {/* Sales unit and quick amounts for the till */}
+                                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                                    <div>
+                                        <label className="mb-1.5 block text-sm font-medium text-text-primary" htmlFor="product-unit">
+                                            {t('products.form.unit')}
+                                        </label>
+                                        <select
+                                            id="product-unit"
+                                            value={form.unit}
+                                            onChange={(event) => updateForm('unit', Number(event.target.value))}
+                                            className="w-full rounded-xl border border-white/10 bg-background px-3 py-2.5 text-sm text-text-primary outline-none focus:border-brand-yellow"
+                                        >
+                                            {SALES_UNITS.map((unit) => (
+                                                <option key={unit} value={unit}>
+                                                    {t(`units.long.${unit}`)}
+                                                </option>
+                                            ))}
+                                        </select>
+                                        <p className="mt-1 text-xs text-text-secondary">
+                                            {t('products.form.unitHint')}
+                                        </p>
+                                    </div>
+
+                                    <div>
+                                        <label className="mb-1.5 block text-sm font-medium text-text-primary" htmlFor="product-quick-amounts">
+                                            {t('products.form.quickAmounts')}
+                                        </label>
+                                        <input
+                                            id="product-quick-amounts"
+                                            type="text"
+                                            inputMode="decimal"
+                                            value={form.quickAmounts}
+                                            onChange={(event) => updateForm('quickAmounts', event.target.value)}
+                                            maxLength={100}
+                                            placeholder={isWholeUnit(form.unit) ? '1, 2, 5' : '1, 5, 10, 25'}
+                                            className="w-full rounded-xl border border-white/10 bg-background px-3 py-2.5 text-sm text-text-primary outline-none placeholder:text-text-secondary focus:border-brand-yellow"
+                                        />
+                                        <p className="mt-1 text-xs text-text-secondary">
+                                            {t('products.form.quickAmountsHint', { unit: unitLabel(form.unit) })}
+                                        </p>
                                     </div>
                                 </div>
 

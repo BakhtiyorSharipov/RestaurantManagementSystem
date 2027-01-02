@@ -54,7 +54,8 @@ public class GetOrderByIdQueryHandler(
                     option.Type,
                     option.AdditionalPrice
                 )).ToList(),
-                x.Note
+                x.Note,
+                x.Unit
             ))
             .ToListAsync(cancellationToken);
 

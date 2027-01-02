@@ -8,7 +8,7 @@ public class CreateOrderCommandValidator
     : AbstractValidator<CreateOrderCommand>
 {
     public const int MaxItems = OrderLineValidator.MaxLines;
-    public const int MaxQuantity = OrderLineValidator.MaxQuantity;
+    public const decimal MaxQuantity = OrderLineValidator.MaxQuantity;
 
     public CreateOrderCommandValidator()
     {
@@ -51,7 +51,8 @@ public class CreateOrderCommandValidator
 public class OrderLineValidator : AbstractValidator<CreateOrderItemRequest>
 {
     public const int MaxLines = 100;
-    public const int MaxQuantity = 1000;
+    // Whole-number and decimal rules per unit are checked when the line is priced.
+    public const decimal MaxQuantity = Services.SalesUnits.MaxQuantity;
 
     public OrderLineValidator()
     {
@@ -60,7 +61,8 @@ public class OrderLineValidator : AbstractValidator<CreateOrderItemRequest>
 
         RuleFor(x => x.Quantity)
             .GreaterThan(0)
-            .LessThanOrEqualTo(MaxQuantity);
+            .LessThanOrEqualTo(MaxQuantity)
+            .PrecisionScale(18, 3, true);
 
         RuleFor(x => x.Note)
             .MaximumLength(200);

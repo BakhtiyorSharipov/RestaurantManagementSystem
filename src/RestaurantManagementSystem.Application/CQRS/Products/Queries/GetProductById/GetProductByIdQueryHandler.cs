@@ -72,7 +72,10 @@ public class GetProductByIdQueryHandler(
                         option.Name,
                         option.Type,
                         option.AdditionalPrice))
-                    .ToList()))
+                    .ToList(),
+                x.Product.Unit,
+                // Parsed after the query (client side, in the final projection).
+                Services.SalesUnits.ParseAmounts(x.Product.QuickAmounts, x.Product.Unit)))
             .FirstOrDefaultAsync(cancellationToken);
 
         if (result is null)

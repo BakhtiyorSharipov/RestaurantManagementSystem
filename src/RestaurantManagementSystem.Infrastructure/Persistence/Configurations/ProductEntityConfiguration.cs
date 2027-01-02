@@ -27,6 +27,12 @@ public class ProductEntityConfiguration : IEntityTypeConfiguration<ProductEntity
         builder.Property(x => x.SendToKitchen)
             .IsRequired();
 
+        builder.Property(x => x.Unit)
+            .IsRequired();
+
+        builder.Property(x => x.QuickAmounts)
+            .HasMaxLength(100);
+
         builder.Property(x => x.IsActive)
             .IsRequired();
 

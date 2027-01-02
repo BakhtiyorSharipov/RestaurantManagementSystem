@@ -51,17 +51,20 @@ public class GetTopProductsReportQueryHandler(
             .GroupBy(item => new
             {
                 item.ProductId,
-                item.ProductName
+                item.ProductName,
+                item.Unit
             })
             .Select(group => new
             {
                 group.Key.ProductId,
                 group.Key.ProductName,
+                group.Key.Unit,
                 QuantitySold = group.Sum(x => x.Quantity),
                 TotalRevenue = group.Sum(x => x.LineTotal)
             })
-            .OrderByDescending(x => x.QuantitySold)
-            .ThenByDescending(x => x.TotalRevenue)
+            // Revenue first: quantities in different units (pieces, kg, g) cannot be compared.
+            .OrderByDescending(x => x.TotalRevenue)
+            .ThenByDescending(x => x.QuantitySold)
             .Take(request.Request.Limit)
             .ToListAsync(cancellationToken);
 
@@ -70,7 +73,8 @@ public class GetTopProductsReportQueryHandler(
                 x.ProductId,
                 x.ProductName,
                 x.QuantitySold,
-                x.TotalRevenue))
+                x.TotalRevenue,
+                x.Unit))
             .ToList();
 
         return new TopProductsReportDto(

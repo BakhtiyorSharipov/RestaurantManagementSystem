@@ -56,7 +56,8 @@ public class GetActiveKitchenOrdersQueryHandler(
                                 option.OptionName,
                                 option.Type
                             )).ToList(),
-                        item.Note
+                        item.Note,
+                        item.Unit
                     )).ToList()
             );
 

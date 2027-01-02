@@ -4,6 +4,7 @@ import { MessageSquare, Minus, Plus, ShoppingCart, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import type { CartItem } from '../types/cart.types'
+import { formatQuantity, isWholeUnit } from '../../../utils/units'
 
 interface OrderCartProps {
     items: CartItem[]
@@ -12,6 +13,9 @@ interface OrderCartProps {
     onRemove: (cartItemId: string) => void
     onCustomize: (cartItemId: string) => void
     onNoteChange: (cartItemId: string, note: string) => void
+    /** Opens the amount picker for a line (weight and bulk products). */
+    onEditQuantity: (cartItemId: string) => void
+    formatCurrency: (amount: number) => string
     onClear: () => void
     onContinue: () => void
     isSubmitting: boolean
@@ -28,6 +32,8 @@ function OrderCart({
                        onRemove,
                        onCustomize,
                        onNoteChange,
+                       onEditQuantity,
+                       formatCurrency,
                        onClear,
                        onContinue,
                        isSubmitting,
@@ -38,21 +44,18 @@ function OrderCart({
     // Lines whose note field is open (a line with a note always shows it).
     const [openNotes, setOpenNotes] = useState<string[]>([])
 
+    // Lines, not kilograms: "3 items" for 2 burgers and 5.5 kg of strips would be misleading.
     const totalQuantity = items.reduce(
-        (total, item) => total + item.quantity,
+        (total, item) => total + (isWholeUnit(item.unit) ? item.quantity : 1),
         0,
     )
 
-    const totalAmount = items.reduce(
-        (total, item) => total + item.price * item.quantity,
-        0,
-    )
+    // Each line is rounded to the cent, as the server does (5.5 kg × 12.99).
+    const lineTotal = (item: CartItem) => Math.round(item.price * item.quantity * 100) / 100
 
-    const formatPrice = (price: number) =>
-        new Intl.NumberFormat('tg-TJ', {
-            style: 'currency',
-            currency: 'TJS',
-        }).format(price)
+    const totalAmount = items.reduce((total, item) => total + lineTotal(item), 0)
+
+    const formatPrice = formatCurrency
 
     return (
         <div className="min-w-0 rounded-2xl bg-surface p-4">
@@ -196,9 +199,21 @@ function OrderCart({
                                             <Minus size={16} />
                                         </button>
 
-                                        <span className="min-w-5 text-center font-semibold">
-                                            {item.quantity}
-                                        </span>
+                                        {isWholeUnit(item.unit) && item.quickAmounts.length === 0 ? (
+                                            <span className="min-w-5 text-center font-semibold">
+                                                {item.quantity}
+                                            </span>
+                                        ) : (
+                                            <button
+                                                type="button"
+                                                onClick={() => onEditQuantity(item.id)}
+                                                disabled={isSubmitting}
+                                                className="min-h-11 rounded-lg border border-white/10 px-3 font-semibold underline-offset-2 hover:border-brand-yellow hover:underline disabled:opacity-50"
+                                                aria-label={t('cashier.changeAmount')}
+                                            >
+                                                {formatQuantity(item.quantity, item.unit)}
+                                            </button>
+                                        )}
 
                                         <button
                                             type="button"
@@ -212,7 +227,7 @@ function OrderCart({
                                     </div>
 
                                     <p className="shrink-0 font-bold text-brand-yellow">
-                                        {formatPrice(item.price * item.quantity)}
+                                        {formatPrice(lineTotal(item))}
                                     </p>
                                 </div>
                             </div>

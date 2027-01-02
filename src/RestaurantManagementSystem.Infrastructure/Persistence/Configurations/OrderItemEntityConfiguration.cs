@@ -30,6 +30,11 @@ public class OrderItemEntityConfiguration
             .IsRequired();
 
         builder.Property(x => x.Quantity)
+            .HasPrecision(18, 3)
+            .IsRequired();
+
+        // Existing rows become Piece (0) when the column is added.
+        builder.Property(x => x.Unit)
             .IsRequired();
 
         builder.Property(x => x.Note)

@@ -58,6 +58,8 @@ const productApi = {
         formData.append('price', String(request.price))
         formData.append('unitCost', String(request.unitCost))
         formData.append('sendToKitchen', String(request.sendToKitchen))
+        formData.append('unit', String(request.unit))
+        formData.append('quickAmounts', request.quickAmounts)
 
         if (request.image) {
             formData.append('image', request.image)
@@ -90,6 +92,8 @@ const productApi = {
         formData.append('price', String(request.price))
         formData.append('unitCost', String(request.unitCost))
         formData.append('sendToKitchen', String(request.sendToKitchen))
+        formData.append('unit', String(request.unit))
+        formData.append('quickAmounts', request.quickAmounts)
         formData.append('removeImage', String(request.removeImage))
         formData.append('replaceOptions', 'true')
         

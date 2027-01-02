@@ -45,6 +45,7 @@ Nobody can deactivate themselves or reset their own password through the reset e
   - `Price > 0` and `UnitCost >= 0`, stored as `numeric(18,2)`.
   - `SendToKitchen` decides whether the item appears on the kitchen screen.
   - Optional image: JPEG, PNG or WebP, at most 5 MB. MIME type, extension and file signature are all checked, and the file is stored under a random name in `/uploads/products/`.
+- **Sales unit and quick amounts:** each product has a unit (default piece) and optional one-tap amounts for the till (up to 6, for example "1, 5, 10, 25"), which must fit the unit. At the till, products sold by weight or volume, or with quick amounts, open an amount picker; others are added one at a time.
 - **Product option:**
   - Name 1–150 characters, with type `Remove` (for example "no onion") or `Extra` (for example "extra cheese").
   - `AdditionalPrice >= 0`; it must be `0` for `Remove`.
@@ -57,13 +58,14 @@ Nobody can deactivate themselves or reset their own password through the reset e
 ### Creating an order (`CreateOrderCommandHandler`)
 
 - Order types: `DineIn`, `Takeaway`, `Delivery`. A delivery address is required for `Delivery`.
-- 1–100 lines, each with a quantity of 1–1000.
+- 1–100 lines. Each product has a **sales unit**: piece, kilogram, gram, litre, portion or box. Pieces, portions and boxes are whole numbers; kilograms, grams and litres allow up to 3 decimals (for example 5.5 kg). Quantities go up to 10,000.
 - Customer fields are limited to the database sizes: name 150, phone 30, address 500, instructions 500.
 - Every product must be active and in an active category.
 - Each selected option must belong to the product and be active. Selecting the same option twice is rejected.
 - Each line can carry a free-text **note** (max 200, for example "sauce separately"). It has no price and is shown on the kitchen screen, in order details and on the receipt. Owner-defined options remain the way to offer priced or common choices.
 - A **table number** (max 20) can be given for `DineIn` orders; it is ignored for other types.
 - **Correcting an unpaid order:** `PUT orders/{id}/items` replaces all lines of an order that is still PendingPayment with a Pending payment. The order keeps its number; the total and the payment amount are recalculated.
+- The line total is rounded to the cent (5.5 kg × 12.99 = 71.45); the order total is the sum of the rounded lines.
 - **Price snapshot:** each order item stores the product name, unit price, unit cost and selected options as they were at order time. Later menu changes do not alter existing orders.
 
 ### Pricing
@@ -106,6 +108,7 @@ PendingPayment ──confirm payment──► Paid ──start──► Preparin
 ## Kitchen, hall and realtime updates
 
 - **Kitchen screen:** orders in Paid, Preparing or Ready that have kitchen items, from today and yesterday (business date). Only kitchen items are shown, oldest first. An older order nobody completed drops off the screen but is not completed automatically.
+- **Production today:** above the kitchen board, a total per kitchen product for today's paid orders (for example "Strips 42.5 kg"), with how much is already ready or completed. Cancelled and unpaid orders are not counted (`GET orders/kitchen/production`).
 - **Hall screen:** public, no login. Shows today's and yesterday's order numbers and statuses in Paid, Preparing or Ready, so orders still being made after midnight stay on the board.
 - **SignalR hub `/hubs/restaurant`:** anonymous connections are allowed.
   - Groups are assigned when a connection starts: everyone joins `hall`; Cashier, Admin and SystemAdmin join `cashier:{employeeId}`, so whoever rang up an order hears that it is ready; Cook, Admin and SystemAdmin join `kitchen`.
@@ -146,6 +149,7 @@ All periods are calculated in **Asia/Dushanbe** time and converted to a half-ope
 | Top products | Quantity and revenue per product, ordered by quantity and then revenue. Dashboard limit 1–50 (default 10), report limit 1–100 (default 10) |
 | Revenue by category | Uses the product's **current** category, not the category at order time |
 | Sales trend | Hourly buckets for today, daily buckets for week and month |
+| Top products | Ranked by revenue, then quantity; each quantity is shown in the product's unit, because kilograms and pieces cannot be compared |
 
 Paid orders that are never completed and cancelled orders are not revenue. A paid order that is later cancelled is shown only in the cancelled count.
 

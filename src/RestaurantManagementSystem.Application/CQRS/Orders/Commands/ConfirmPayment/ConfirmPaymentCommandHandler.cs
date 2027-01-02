@@ -128,7 +128,8 @@ public class ConfirmPaymentCommandHandler(
                             option.OptionName,
                             option.Type
                         )).ToList(),
-                    x.Note
+                    x.Note,
+                    x.Unit
                 ))
                 .ToListAsync(CancellationToken.None);
 

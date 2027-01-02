@@ -27,11 +27,12 @@ public record GetOrderItemResponse(
     string ProductName,
     decimal UnitPrice,
     decimal UnitCost,
-    int Quantity,
+    decimal Quantity,
     decimal LineTotal,
     bool SendToKitchen,
     List<GetOrderItemOptionResponse> Options,
-    string? Note = null);
+    string? Note = null,
+    SalesUnit Unit = SalesUnit.Piece);
 
 public record GetOrderItemOptionResponse(
     string OptionName,

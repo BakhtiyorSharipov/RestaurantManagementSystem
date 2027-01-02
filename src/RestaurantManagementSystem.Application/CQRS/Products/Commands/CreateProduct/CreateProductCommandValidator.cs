@@ -11,6 +11,15 @@ public class CreateProductCommandValidator
         RuleFor(x => x.Request.CategoryId)
             .NotEmpty();
 
+        RuleFor(x => x.Request.Unit)
+            .IsInEnum();
+
+        // Whole numbers for pieces, portions and boxes; up to 3 decimals for kg, g and litres.
+        RuleFor(x => x.Request.QuickAmounts)
+            .Must((command, value) => Services.SalesUnits.TryParseAmounts(value, command.Request.Unit, out _))
+            .WithMessage($"Up to {Services.SalesUnits.MaxQuickAmounts} positive amounts that fit the unit, separated by commas.")
+            .MaximumLength(100);
+
         RuleFor(x => x.Request.Name)
             .NotEmpty()
             .MaximumLength(150);

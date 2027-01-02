@@ -16,7 +16,7 @@ import type {
     CancelOrderRequest,
     CancelOrderResponse,
 } from '../../features/orders/types/order.types'
-import type { KitchenOrderResponse } from '../../features/kitchen/types/kitchen.types'
+import type { KitchenOrderResponse, KitchenProductionResponse } from '../../features/kitchen/types/kitchen.types'
 import type { HallActiveOrderResponse } from '../../features/hall/types/hall.types'
 import type { PaginationResponse } from '../../types/pagination.types'
 
@@ -132,6 +132,15 @@ const orderApi = {
 
         return response.data
     },
+    // Today's totals per kitchen product, for planning production.
+    getKitchenProduction: async (): Promise<KitchenProductionResponse[]> => {
+        const response = await apiClient.get<KitchenProductionResponse[]>(
+            '/orders/kitchen/production',
+        )
+
+        return response.data
+    },
+
     getActiveKitchenOrders: async (): Promise<KitchenOrderResponse[]> => {
         const response = await apiClient.get<KitchenOrderResponse[]>(
             '/orders/kitchen/active',
